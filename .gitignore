@@ -1,0 +1,6 @@
+# 루트의 모든 것을 무시
+/*
+
+# Source 폴더와 .gitignore 자체만 예외
+!/Source/
+!/.gitignore

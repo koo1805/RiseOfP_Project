@@ -1,0 +1,131 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <GameFramework/PlayerController.h>
+#include "ROPPlayerController.generated.h"
+
+class UROPInputComponent;
+class UROPInputConfig;
+struct FInputActionValue;
+struct FGameplayTag;
+
+/* Ability Input 델리게이트 */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnAbilityInputEvent, const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+
+/**
+ * 
+ */
+UCLASS(Abstract)
+class RISEOFP_API AROPPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+
+#pragma region [Member Functions]
+private:
+    virtual void SetupInputComponent() override;
+
+    virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
+    virtual void SeamlessTravelTo(class APlayerController* NewPC) override;
+    virtual void SeamlessTravelFrom(class APlayerController* OldPC) override;
+    virtual void PostSeamlessTravel() override;
+    virtual void NotifyLoadedWorld(FName WorldPackageName, bool bFinalDest) override;
+    virtual void UpdateRotation(float DeltaTime) override;
+#pragma endregion
+
+#pragma region [Target Lock]
+private:
+    /* 조종 중인 폰의 타겟잠금 컴포넌트 (없으면 nullptr) */
+    class UROPTargetLockComponent* GetTargetLockComponent() const;
+
+    /* 타겟잠금 중이면 컨트롤 회전을 대상 쪽으로 보간한다. 적용했으면 true */
+    bool UpdateTargetLockRotation(float DeltaTime);
+
+    /**
+     * 이동 입력 기준 Yaw. 평소에는 컨트롤 회전(카메라), 타겟잠금 중에는 폰 → 대상 방향.
+     * 잠금 중 카메라는 보간으로 대상을 늦게 따라가서, 카메라 기준으로 옆 입력을 넣으면
+     * 대상 둘레를 돌 때 이동 방향이 뒤로 기울어(약 14°) 블렌드 스페이스에 뒤-대각선(BR/BL)이 섞이고 다리가 헛돌았다.
+     */
+    float GetMovementBasisYaw() const;
+#pragma endregion
+
+#pragma region [Input Callbacks]
+public:
+    /* AbilityInput - Started 델리게이트 */
+    FOnAbilityInputEvent OnAbilityInputEvent_Started;
+
+    /* AbilityInput - Triggered 델리게이트 */
+    FOnAbilityInputEvent OnAbilityInputEvent_Triggered;
+
+    /* AbilityInput - Completed 델리게이트 */
+    FOnAbilityInputEvent OnAbilityInputEvent_Completed;
+
+    /* AbilityInput - Ongoing 델리게이트 */
+    FOnAbilityInputEvent OnAbilityInputEvent_Ongoing;
+
+    /* AbilityInput - Canceled 델리게이트 */
+    FOnAbilityInputEvent OnAbilityInputEvent_Canceled;
+
+private:
+    void OnNativeActionInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnNativeActionInput_Triggered(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnNativeActionInput_Completed(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnNativeActionInput_Ongoing(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnNativeActionInput_Canceled(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+
+    void OnAbilityInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnAbilityInput_Triggered(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnAbilityInput_Completed(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnAbilityInput_Ongoing(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+    void OnAbilityInput_Canceled(const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
+
+private:
+    /* BaseInput - Move 콜백 */
+    void OnInput_MoveHeld(const FInputActionValue& InputActionValue);
+
+    /* BaseInput - Look 콜백 */
+    void OnInput_LookHeld(const FInputActionValue& InputActionValue);
+#pragma endregion
+
+#pragma region [Variables]
+protected:
+    /* 캐싱된 PlayerInputComponent 약포인터 */
+    TWeakObjectPtr<UROPInputComponent> CachedPlayerInputComponent;
+
+    /* BaseInputConfig을 통해 바인딩된 입력 핸들 정보 */
+    TArray<uint32> BindingBaseInputHandles;
+
+protected:
+    /* 마우스 입력 Yaw Scale */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Input")
+    float MouseInputYawScale = 5.0f;
+
+    /* 마우스 입력 Pitch Scale */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Input")
+    float MouseInputPitchScale = 5.0f;
+
+    /* 타겟잠금 : 카메라가 바라보는 기준점 높이 (폰 위치 기준, 카메라 붐 높이와 맞춤) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockViewHeight = 75.f;
+
+    /* 타겟잠금 : 대상보다 조금 내려다보게 하는 각도 (클수록 더 내려다봄) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockPitchOffset = 10.f;
+
+    /* 타겟잠금 : 카메라 Pitch 범위. 원작 몬스터 BP에서 가장 흔한 값(LockOnPitchMin -30, LockOnPitchMax 15) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockPitchMin = -30.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockPitchMax = 15.f;
+
+    /* 타겟잠금 : 카메라가 대상을 따라가는 보간 속도 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockRotationInterpSpeed = 8.f;
+
+    /* Base Input 설정 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ROP|Input", meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<UROPInputConfig> BaseInputConfig;
+#pragma endregion
+};

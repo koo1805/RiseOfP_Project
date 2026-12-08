@@ -1,0 +1,50 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <Engine/DataTable.h>
+#include <GameplayTagContainer.h>
+#include "ROPMonsterStatData.generated.h"
+
+class UGameplayEffect;
+
+/* 몬스터 스텟 데이터 테이블 행 구조체 */
+USTRUCT(BlueprintType)
+struct FROPMonsterStatData : public FTableRowBase
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditDefaultsOnly, meta = (Categories = "Data.Stat"))
+    TMap<FGameplayTag, float> StatValues;
+
+    /*UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    float MaxHealth = 0.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    float AttackPower = 0.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    float Defense = 0.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly)
+    float MaxGroggyGauge = 0.f;*/
+};
+
+/* 몬스터 스탯 데이터 초기화 구조체 */
+USTRUCT(BlueprintType)
+struct FROPMonsterStatInitializeData
+{
+    GENERATED_BODY()
+
+    /* Stat 초기화에 사용되는 Gameplay Effect(Set-by-Caller) */
+    UPROPERTY(EditDefaultsOnly, Category = "Effects")
+    TSubclassOf<UGameplayEffect> InitStatGameplayEffect;
+
+    /* 참조되는 Stat 정보 DataTable Handle */
+    UPROPERTY(EditDefaultsOnly, Category = "Attributes")
+    FDataTableRowHandle StatDataTableHandle;
+
+public:
+    bool IsValid() const;
+};

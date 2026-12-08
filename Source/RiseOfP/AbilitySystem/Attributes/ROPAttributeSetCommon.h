@@ -1,0 +1,73 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetBase.h>
+#include "ROPAttributeSetCommon.generated.h"
+
+/**
+ * 공통 Attribute (플레이어·몬스터 모두 가진다).
+ *
+ * IncomingDamage는 메타 Attribute: 피해 GameplayEffect가 여기에 값을 더하면
+ * PostGameplayEffectExecute에서 Health를 깎고 0으로 되돌린다(리플리케이트 안 함).
+ */
+UCLASS()
+class RISEOFP_API UROPAttributeSetCommon : public UROPAttributeSetBase
+{
+    GENERATED_BODY()
+
+public:
+    UROPAttributeSetCommon();
+
+#pragma region[Parent Functions Override]
+public:
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
+    virtual void PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue) override;
+    virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
+#pragma endregion
+
+#pragma region[Attributes]
+public:
+    /* 현재 체력 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Health, Category = "Attributes|Common")
+    FGameplayAttributeData Health;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, Health)
+
+    /* 최대 체력 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxHealth, Category = "Attributes|Common")
+    FGameplayAttributeData MaxHealth;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, MaxHealth)
+
+    /* 공격력 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AttackPower, Category = "Attributes|Common")
+    FGameplayAttributeData AttackPower;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, AttackPower)
+
+    /* 방어력 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Defense, Category = "Attributes|Common")
+    FGameplayAttributeData Defense;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, Defense)
+
+    /* 메타 Attribute - 받은 피해 (서버에서만 계산, 리플리케이트 안 함) */
+    UPROPERTY(BlueprintReadOnly, Category = "Attributes|Meta")
+    FGameplayAttributeData IncomingDamage;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, IncomingDamage)
+#pragma endregion
+
+#pragma region[Replication Notify]
+private:
+    UFUNCTION()
+    void OnRep_Health(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_AttackPower(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_Defense(const FGameplayAttributeData& OldValue);
+#pragma endregion
+};

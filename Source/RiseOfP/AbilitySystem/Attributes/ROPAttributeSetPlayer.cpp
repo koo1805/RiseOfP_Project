@@ -1,0 +1,104 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "ROPAttributeSetPlayer.h"
+#include <Net/UnrealNetwork.h>
+#include <GameplayEffectExtension.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <AbilitySystemBlueprintLibrary.h>
+
+UROPAttributeSetPlayer::UROPAttributeSetPlayer()
+{
+    /* 기본값. 실제 값은 초기 GameplayEffect(AbilitySet)로 넣는다 */
+    InitStamina(100.f);
+    InitMaxStamina(100.f);
+    InitFable(0.f);
+    InitMaxFable(100.f);
+}
+
+#pragma region[Parent Functions Override]
+void UROPAttributeSetPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, Stamina, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxStamina, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, Fable, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxFable, COND_None, REPNOTIFY_Always);
+}
+
+void UROPAttributeSetPlayer::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
+{
+    Super::PreAttributeChange(Attribute, NewValue);
+
+    if (Attribute == GetStaminaAttribute())
+    {
+        NewValue = FMath::Clamp(NewValue, 0.f, GetMaxStamina());
+    }
+    else if (Attribute == GetFableAttribute())
+    {
+        NewValue = FMath::Clamp(NewValue, 0.f, GetMaxFable());
+    }
+    else if (Attribute == GetMaxStaminaAttribute() || Attribute == GetMaxFableAttribute())
+    {
+        NewValue = FMath::Max(NewValue, 0.f);
+    }
+}
+
+void UROPAttributeSetPlayer::PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue)
+{
+    Super::PostAttributeChange(Attribute, OldValue, NewValue);
+
+    /* 최대값이 줄면 현재값도 맞춘다 */
+    if (Attribute == GetMaxStaminaAttribute())
+    {
+        ClampCurrentToMax(GetStaminaAttribute(), NewValue);
+    }
+    else if (Attribute == GetMaxFableAttribute())
+    {
+        ClampCurrentToMax(GetFableAttribute(), NewValue);
+    }
+}
+
+void UROPAttributeSetPlayer::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
+{
+    Super::PostGameplayEffectExecute(Data);
+
+    if (Data.EvaluatedData.Attribute == GetStaminaAttribute())
+    {
+        SetStamina(FMath::Clamp(GetStamina(), 0.f, GetMaxStamina()));
+         
+        if (GetStamina() <= 0.f)
+        {
+            //스태미나가 0이되었을때 탈진 이벤트 발생
+            UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(GetOwningActor(), ROPGameplayTags::Event_Character_Stamina_Exhausted, FGameplayEventData());
+        }
+    }
+    else if (Data.EvaluatedData.Attribute == GetFableAttribute())
+    {
+        SetFable(FMath::Clamp(GetFable(), 0.f, GetMaxFable()));
+    }
+}
+#pragma endregion
+
+#pragma region[Replication Notify]
+void UROPAttributeSetPlayer::OnRep_Stamina(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, Stamina, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_MaxStamina(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, MaxStamina, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_Fable(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, Fable, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_MaxFable(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, MaxFable, OldValue);
+}
+#pragma endregion

@@ -1,0 +1,105 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <AbilitySystem/Abilities/ROPGameplayAbility.h>
+#include "ROPGA_ComboAttackBase.generated.h"
+
+class UROPAbilityTask_AdvanceCombo;
+class UAbilityTask_PlayMontageAndWait;
+struct FROPComboData;
+struct FROPComboLink;
+
+/**
+ * 콤보 공격 Ability 베이스 (플레이어 / 몬스터 공용)
+ *
+ * 아바타의 현재 액션 그룹(UROPActionGroupData)에서 콤보 연결(ComboData)과 몽타주(ActionMontages)를 읽는다.
+ *  1. ResolveStartAction()으로 시작 동작을 정하고 그 몽타주를 재생한다 (기본 : 시작 입력 태그 + 캐릭터 태그, 몬스터 : 이벤트로 받은 동작 이름).
+ *     다음 동작으로 넘어갈 때는 연결의 StartSection부터 재생한다.
+ *  2. 넘김 태스크(UROPAbilityTask_AdvanceCombo)가 다음 동작을 알려 주면 그 몽타주로 넘어간다.
+ *  3. 몽타주가 끝까지 재생되거나 끊기면 Ability 종료.
+ *
+ * "언제, 어느 연결로 넘길지"는 자식 클래스가 정한다. 판단이 끝나면 TryAdvance(연결)를 부른다.
+ *  - 플레이어 : 입력과 몽타주의 입력 구간으로 판단 (UROPGA_PlayerComboAttack)
+ *               입력 구간은 몽타주의 "Input Window (ROP)" 노티파이가 알리고, 넘김 태스크가 열린 구간을 기억한다.
+ *  - 몬스터   : 구간이 열릴 때 대상과의 거리·각도 조건(FROPComboLink::Condition)으로 판단 (UROPGA_MonsterComboAttack)
+ *
+ * 실행 중에는 State.UseAbility.Attack이 붙는다. 이동 컴포넌트가 이 태그를 보고 가드 / 질주 상태를 끈다.
+ */
+UCLASS(Abstract)
+class RISEOFP_API UROPGA_ComboAttackBase : public UROPGameplayAbility
+{
+    GENERATED_BODY()
+
+public:
+    UROPGA_ComboAttackBase();
+
+public:
+    virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
+                                const FGameplayAbilityActorInfo* ActorInfo, 
+                                const FGameplayAbilityActivationInfo ActivationInfo, 
+                                const FGameplayEventData* TriggerEventData) override;
+
+    virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, 
+                            const FGameplayAbilityActorInfo* ActorInfo, 
+                            const FGameplayAbilityActivationInfo ActivationInfo, 
+                            bool bReplicateEndAbility, 
+                            bool bWasCancelled) override;
+
+protected:
+    /* 어떤 입력으로 콤보를 시작했는지. 서버와 조작 중인 클라이언트에서 같은 값이 나와야 한다 (기본 ResolveStartAction이 쓴다) */
+    virtual FGameplayTag GetStartInputTag(const FGameplayEventData* TriggerEventData) const { return FGameplayTag(); }
+
+    /* 시작 동작 이름. 기본 : ComboData.Starts에서 시작 입력 태그와 캐릭터 태그로 찾는다. 없으면 NAME_None (발동 취소) */
+    virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const;
+
+    /* 다음 동작으로 넘어간 직후 호출된다 (새 몽타주 재생을 시작한 뒤) */
+    virtual void OnComboAdvanced(const FName& NewAction) {}
+
+    /* 현재 동작의 몽타주에서 입력 구간이 열렸을 때 호출된다 (열린 구간 태그) */
+    virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) {}
+
+    /* 현재 동작의 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
+    bool IsInputWindowOpen(const FGameplayTag& WindowTag) const;
+
+    /* 넘김 요청. Link는 GetCurrentLinks에서 고른 현재 동작의 연결. 넘어갔으면 true */
+    bool TryAdvance(const FROPComboLink& Link);
+
+    /* 현재 동작의 연결 목록. 없으면 nullptr */
+    const TArray<FROPComboLink>* GetCurrentLinks() const;
+
+    /* 넘김 태스크 (Ability 실행 중에만 유효) */
+    FORCEINLINE UROPAbilityTask_AdvanceCombo* GetAdvanceComboTask() const { return AdvanceComboTask; }
+
+    /* 아바타의 현재 액션 그룹의 콤보 데이터. 없으면 nullptr */
+    const FROPComboData* GetComboData() const;
+
+private:
+    /* 동작 몽타주 재생 (StartSection부터, NAME_None이면 처음부터). 이전 몽타주의 대기를 끝내고 새 몽타주로 넘어간다. 몽타주가 없으면 false */
+    bool PlayComboMontage(const FName& ActionName, const FName& StartSection = NAME_None);
+
+    /* 넘김 태스크 콜백 */
+    void HandleComboAdvanced(const FName& NextAction);
+    void HandleComboRejected();
+    void HandleInputWindowOpened(const FGameplayTag& WindowTag);
+
+    /* 몽타주 종료 콜백 */
+    UFUNCTION()
+    void OnComboMontageFinished();
+
+    UFUNCTION()
+    void OnComboMontageCancelled();
+
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<UROPAbilityTask_AdvanceCombo> AdvanceComboTask;
+
+    /* 현재 동작 몽타주의 대기 태스크 */
+    UPROPERTY(Transient)
+    TObjectPtr<UAbilityTask_PlayMontageAndWait> ComboMontageTask;
+
+    /* 몽타주 재생 속도 */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (ClampMin = "0.1"))
+    float ComboMontagePlayRate = 1.f;
+};
