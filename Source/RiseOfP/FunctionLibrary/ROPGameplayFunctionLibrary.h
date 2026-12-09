@@ -13,6 +13,7 @@ class UROPInventoryManagerComponent;
 class UMotionWarpingComponent;
 class UROPMoveMontageComponent;
 class UROPTargetLockComponent;
+class UROPInputComponent;
 
 /**
  * 게임플레이 시스템에서 공통으로 사용하는 유틸리티 함수 라이브러리
@@ -54,4 +55,8 @@ public:
     /* Pawn, Controller, PlayerState등의 참조관계에서 MonsterSkillComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPMonsterSkillComponent* GetMonsterSkillComponent(const AActor* Actor);
+
+    /* Pawn, Controller, PlayerState등의 참조관계에서 InputComponent를 찾아서 반환 */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPInputComponent* GetInputComponent(const AActor* Actor);
 };

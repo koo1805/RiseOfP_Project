@@ -23,6 +23,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Attack_Heavy);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_QuickSlot_Use);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
 #pragma endregion
 
 #pragma region [Monster]

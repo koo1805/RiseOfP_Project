@@ -49,6 +49,27 @@ private:
     /** 서버에서 수신한 이동 입력 플래그를 적용한 뒤 해당 이동을 시뮬레이션한다. 클라이언트 재실행 시에는 PrepMoveFor()에서 복원한 입력을 사용한다. */
     virtual void MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel) override;
 
+    /**
+     * 루트 모션 중 서버 보정 수신 (조작 중인 클라이언트).
+     * 엔진은 클라이언트의 "지금 재생 중인 루트 모션 몽타주" 위치를 서버가 보낸 값으로 맞춘 뒤, 저장된 이동을 재실행하며
+     * 몽타주를 다시 전진시킨다. 우리 구조에서는 이것이 두 가지로 깨진다. (2026-12-08 지연 200ms 로그로 확인)
+     *  1. 서버 값이 어느 몽타주의 위치인지 구분하지 않는다. 지연이 있으면 보정은 과거 이동에 대한 것이라
+     *     클라이언트가 다음 몽타주(콤보 다음 타, 새 공격)로 넘어가 있거나, 서버가 아직 이전 몽타주에 있으면
+     *     새 몽타주가 이전 몽타주의 위치로 튄다. (입력 구간이 한꺼번에 열려 콤보가 엉키고 서버가 넘김을 거부한다)
+     *  2. 다시 전진시킬 때 "지금의 재생 속도"를 쓴다. 재생 속도 노티파이(Anim Play Rate) 구간에서는 재실행분 전체가
+     *     그 배속으로 계산되어 몽타주가 앞서거나 뒤처진다.
+     * 서버의 몽타주는 클라이언트 이동의 시간으로 진행되고 시작 / 넘김은 어빌리티 요청으로 맞추므로,
+     * 몽타주 시각은 이동 보정으로 맞출 필요가 없다 → 위치 / 회전 보정만 받고 몽타주 위치는 건드리지 않는다.
+     */
+    virtual void ClientAdjustRootMotionPosition_Implementation(float TimeStamp, float ServerMontageTrackPosition, FVector ServerLoc, FVector_NetQuantizeNormal ServerRotation, float ServerVelZ, FMovementBaseInterfaceData* ServerMovementBaseInterfaceData, FName ServerBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode) override;
+
+    /* 공격 중 클라이언트 위치 허용 (AttackClientPositionTolerance 설명 참고). 한도 안이면 오류로 보지 않고, 이어서 클라이언트 위치를 채택한다 */
+    virtual bool ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
+    virtual bool ServerShouldUseAuthoritativePosition(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
+
+    /* 임시 측정용 (ROP.Debug.ComboNet) : 서버 보정을 받은 순간의 클라이언트 위치 / 방향과 서버 위치를 찍는다 */
+    virtual void OnClientCorrectionReceived(class FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection) override;
+
     /* 종료 시 ASC 태그 이벤트 연결 해제 */
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
@@ -108,6 +129,16 @@ public:
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
     void OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
+
+    /**
+     * 서버 : 이동을 계산하기 전에 캐릭터 방향(Yaw)을 클라이언트가 그 이동을 시작할 때의 방향으로 맞춘다.
+     * 방향이 몇 도만 달라도 루트 모션(공격 몽타주)이 다른 쪽으로 나가 위치 보정이 이어지기 때문이다. (2026-12-08 지연 로그)
+     * 서버와 클라이언트의 방향이 달라지는 경우 : 공격이 끝나고 걷기 시작할 때 한 틱 어긋남, 잠금 대상 위치가 지연만큼 다름,
+     * 보정 후 재실행에서 회전 워핑이 그대로 재현되지 않음.
+     * 위치는 계속 서버가 계산하고 검증한다. 클라이언트가 정하는 것은 바라보는 방향뿐이다.
+     * 콘솔 변수 ROP.Net.ClientFacing 0 으로 끌 수 있다 (비교 시험용).
+     */
+    void OnMoveAutonomous_FacingUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
 
     /* OnMovementUpdated 후 상태 플래그 업데이트 (Authority 전용) */
     void OnPostUpdateMoveStateFlags();
@@ -190,4 +221,29 @@ private:
     /* 질주 상태를 판단하는 최소 수평 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
     float MinSprintDrainSpeed = 200.f;
+
+private:
+    /**
+     * 공격 중 클라이언트 위치 허용 (서버). State.UseAbility.Attack 동안 서버가 계산한 위치와 클라이언트가 보낸 위치의 차이가
+     * 이 거리(cm) 이내면 보정하지 않고 클라이언트 위치를 받아들인다. 0이면 끔.
+     * 몬스터에 붙어 공격하면 루트 모션이 몬스터 캡슐에 막히는 위치가 서버와 클라이언트에서 달라서(몬스터 위치가 지연만큼 다름)
+     * 보정이 계속 이어진다. 계산을 맞춰서는 없앨 수 없는 차이라 한도 안에서 클라이언트를 따른다.
+     * 한도를 넘는 차이(순간이동 등)는 평소처럼 서버가 보정한다. 콘솔 변수 ROP.Net.AttackClientPosition 0 으로 끌 수 있다.
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float AttackClientPositionTolerance = 30.f;
+
+    /* 받아들인 차이의 누적 상한(cm). 누적이 이 값을 넘으면 그동안은 평소처럼 보정한다 (조금씩 밀어 멀리 가는 것 방지) */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float AttackClientPositionBudget = 500.f;
+
+    /* 누적이 줄어드는 속도(cm/초). 길게 보면 이 속도 이상으로는 위치를 밀 수 없다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float AttackClientPositionBudgetRecoverRate = 250.f;
+
+    /* 지금까지 받아들인 차이의 누적 (서버, 시간이 지나면 줄어든다) */
+    float AttackClientPositionAccumulated = 0.f;
+
+    /* 이번 이동에서 받아들이기로 한 차이. ServerExceedsAllowablePositionError가 정하고 ServerShouldUseAuthoritativePosition이 쓴다 */
+    float PendingAcceptedClientError = -1.f;
 };

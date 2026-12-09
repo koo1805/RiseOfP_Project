@@ -5,6 +5,11 @@
 #include <AbilitySystemComponent.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <MotionWarpingComponent.h>
+#include <GameFramework/CharacterMovementComponent.h>
+#include <Character/Player/ROPPlayerCharacter.h>
+#include <Character/Components/ROPTargetLockComponent.h>
 
 UROPGA_PlayerComboAttack::UROPGA_PlayerComboAttack()
 {
@@ -27,6 +32,9 @@ void UROPGA_PlayerComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle 
         HeldInputTags.AddTag(TriggerEventData->EventTag);
     }
 
+    /* 첫 몽타주의 회전 구간이 쓸 방향 (몽타주는 Super에서 재생된다) */
+    UpdateAttackFacingWarpTarget();
+
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 }
 
@@ -37,6 +45,7 @@ void UROPGA_PlayerComboAttack::EndAbility(const FGameplayAbilitySpecHandle Handl
         /* InstancedPerActor라 다음 발동에 남지 않게 비운다 */
         ReservedInputTag = FGameplayTag();
         HeldInputTags.Reset();
+        ClearAttackFacingWarpTarget();
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -110,6 +119,63 @@ void UROPGA_PlayerComboAttack::OnComboAdvanced(const FName& NewAction)
 
     /* 새 동작에서는 새로 입력을 받는다. (눌려 있는 키 정보는 그대로 둔다) */
     ReservedInputTag = FGameplayTag();
+
+    /* 새 몽타주의 회전 구간이 쓸 방향 (넘어가는 순간의 잠금 대상 / 입력 방향) */
+    UpdateAttackFacingWarpTarget();
+}
+
+void UROPGA_PlayerComboAttack::UpdateAttackFacingWarpTarget()
+{
+    AActor* Avatar = GetAvatarActorFromActorInfo();
+    UMotionWarpingComponent* MotionWarpingComp = UROPGameplayFunctionLibrary::GetMotionWarpingComponent(Avatar);
+    if (!Avatar || !MotionWarpingComp || AttackFacingWarpTargetName.IsNone())
+    {
+        return;
+    }
+
+    /* 잠금 중 : 대상을 따라간다 (구간 동안 대상이 움직여도 계속 그쪽으로 돈다) */
+    if (const AROPPlayerCharacter* PlayerCharacter = Cast<AROPPlayerCharacter>(Avatar))
+    {
+        if (const UROPTargetLockComponent* TargetLockComp = PlayerCharacter->GetTargetLockComponent())
+        {
+            const AActor* Target = TargetLockComp->GetLockedTarget();
+            if (IsValid(Target) && Target->GetRootComponent())
+            {
+                MotionWarpingComp->AddOrUpdateWarpTargetFromComponent(AttackFacingWarpTargetName, Target->GetRootComponent(), NAME_None, true,
+                    EWarpTargetLocationOffsetDirection::TargetsForwardVector, FVector::ZeroVector, FRotator::ZeroRotator);
+                return;
+            }
+        }
+    }
+
+    /* 잠금이 아님 : 지금 이동 입력 방향 (조작 중인 클라이언트와 서버 모두 이동 컴포넌트의 가속도로 안다) */
+    if (const ACharacter* Character = Cast<ACharacter>(Avatar))
+    {
+        if (const UCharacterMovementComponent* MoveComp = Character->GetCharacterMovement())
+        {
+            const FVector Accel = MoveComp->GetCurrentAcceleration().GetSafeNormal2D();
+            if (!Accel.IsNearlyZero() && MoveComp->GetCurrentAcceleration().Size2D() > MinInputAcceleration)
+            {
+                MotionWarpingComp->AddOrUpdateWarpTargetFromLocation(AttackFacingWarpTargetName,
+                    Avatar->GetActorLocation() + Accel * InputFacingDistance);
+                return;
+            }
+        }
+    }
+
+    /* 입력도 없음 : 이전 동작의 방향이 남지 않게 지운다 (회전 구간은 아무것도 안 함) */
+    MotionWarpingComp->RemoveWarpTarget(AttackFacingWarpTargetName);
+}
+
+void UROPGA_PlayerComboAttack::ClearAttackFacingWarpTarget()
+{
+    if (UMotionWarpingComponent* MotionWarpingComp = UROPGameplayFunctionLibrary::GetMotionWarpingComponent(GetAvatarActorFromActorInfo()))
+    {
+        if (!AttackFacingWarpTargetName.IsNone())
+        {
+            MotionWarpingComp->RemoveWarpTarget(AttackFacingWarpTargetName);
+        }
+    }
 }
 
 void UROPGA_PlayerComboAttack::OnInputWindowOpened(const FGameplayTag& WindowTag)

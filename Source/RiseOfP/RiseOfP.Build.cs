@@ -29,8 +29,9 @@ public class RiseOfP : ModuleRules
             "PhysicsCore",
             "LevelSequence",
             "MovieScene",
-            /* 원작 나이아가라 노티파이 대응 클래스(ROPAnimNotify_PlayNiagaraEffect 등)가 엔진 노티파이를 상속 */
-            "NiagaraAnimNotifies"
+            "NiagaraAnimNotifies",
+            "ModelViewViewModel",
+            "FieldNotification"
         });
 
         PrivateDependencyModuleNames.AddRange(new string[]

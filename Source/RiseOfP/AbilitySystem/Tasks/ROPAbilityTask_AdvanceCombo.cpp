@@ -14,6 +14,12 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
+
+/* 임시 측정용 (2026-12-08). ROPComboNetDebug.h 참고 */
+static TAutoConsoleVariable<int32> CVarROPComboNetDebug(
+    TEXT("ROP.Debug.ComboNet"), 0,
+    TEXT("1 = log combo montage / input window / advance request timing on server and client (temporary)"));
 
 UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction)
 {
@@ -116,6 +122,9 @@ bool UROPAbilityTask_AdvanceCombo::RequestAdvance(const FROPComboLink& Link)
     AdvancePayload.ApplyWindowTag = ApplyWindowTag;
     AdvancePayload.AdvanceCount = AdvanceCount;
 
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Client RequestAdvance %s -> %s count=%d window=%s"),
+        *CurrentAction.ToString(), *NextAction.ToString(), AdvanceCount, *ApplyWindowTag.ToString());
+
     if (!OwningAbility->SendClientEventToServer(ROPGameplayTags::Event_Ability_Combo_Advance, FInstancedStruct::Make(AdvancePayload)))
     {
         return false;
@@ -198,6 +207,9 @@ void UROPAbilityTask_AdvanceCombo::OnInputWindowEvent(FGameplayTag EventTag, con
         return;
     }
 
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Window %s %s (action=%s)"),
+        EventTag == ROPGameplayTags::Event_InputWindow_Close ? TEXT("CLOSE") : TEXT("OPEN"), *WindowTag.ToString(), *CurrentAction.ToString());
+
     if (EventTag == ROPGameplayTags::Event_InputWindow_Close)
     {
         OpenInputWindows.RemoveTag(WindowTag);
@@ -249,6 +261,10 @@ void UROPAbilityTask_AdvanceCombo::OnClientEventReceived(const FGameplayTag& Eve
         Reject(TEXT("invalid payload"));
         return;
     }
+
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Server RecvAdvance action=%s clientCount=%d serverCount=%d window=%s open=%d pending=%d"),
+        *CurrentAction.ToString(), AdvancePayload->AdvanceCount, AdvanceCount, *AdvancePayload->ApplyWindowTag.ToString(),
+        IsInputWindowOpen(AdvancePayload->ApplyWindowTag) ? 1 : 0, PendingRequest.IsSet() ? 1 : 0);
 
     /* 앞 요청이 아직 구간을 기다리는 중인데 또 왔다 */
     if (PendingRequest.IsSet())
@@ -305,6 +321,8 @@ void UROPAbilityTask_AdvanceCombo::ResolvePendingRequest()
     const FPendingRequest Request = PendingRequest.GetValue();
     ClearPendingRequest();
 
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Server ResolvePending (window opened after wait) action=%s"), *CurrentAction.ToString());
+
     /* 기다리는 동안 현재 동작은 바뀌지 않았으므로 요청을 받았을 때와 같은 연결이 나온다 */
     const FROPComboLink* Link = FindLink(Request.InputTag, Request.ApplyWindowTag);
     if (!Link || Link->NextAction.IsNone())
@@ -342,6 +360,7 @@ void UROPAbilityTask_AdvanceCombo::ClearPendingRequest()
 void UROPAbilityTask_AdvanceCombo::Reject(const TCHAR* Reason)
 {
     UE_LOG(LogROPAbility, Warning, TEXT("Combo advance rejected : %s (Action : %s, Count : %d)"), Reason, *CurrentAction.ToString(), AdvanceCount);
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Server Reject reason=%s"), Reason);
 
     if (ShouldBroadcastAbilityTaskDelegates())
     {

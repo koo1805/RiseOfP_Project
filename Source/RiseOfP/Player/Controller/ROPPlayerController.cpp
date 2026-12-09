@@ -3,6 +3,7 @@
 
 #include "ROPPlayerController.h"
 #include <AbilitySystemInterface.h>
+#include <GameFramework/PlayerState.h>
 #include <Kismet/KismetMathLibrary.h>
 #include <Player/Input/ROPInputComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -108,6 +109,50 @@ void AROPPlayerController::UpdateRotation(float DeltaTime)
 
     Super::UpdateRotation(DeltaTime);
 }
+
+void AROPPlayerController::InitPlayerState()
+{
+    /* 서버·스탠드얼론에서만 불린다(클라이언트는 복제된 PlayerState를 OnRep으로 받음) */
+    Super::InitPlayerState();
+
+    NotifyPlayerStateChanged();
+}
+
+void AROPPlayerController::CleanupPlayerState()
+{
+    /* 컨트롤러 파괴 시 서버에서 불린다. Super가 PlayerState를 nullptr로 비운다 */
+    Super::CleanupPlayerState();
+
+    NotifyPlayerStateChanged();
+}
+
+void AROPPlayerController::OnRep_PlayerState()
+{
+    /* 이 시점에 PlayerState는 이미 새 값이다(nullptr이면 해제) */
+    Super::OnRep_PlayerState();
+
+    NotifyPlayerStateChanged();
+}
+#pragma endregion
+
+#pragma region [PlayerState]
+void AROPPlayerController::NotifyPlayerStateChanged()
+{
+    APlayerState* PrevPlayerState = NotifiedPlayerState.Get();
+    APlayerState* CurrentPlayerState = PlayerState;
+
+    /* 같은 값으로 두 번 오는 경우(리슨 서버의 Init + 복제 등)는 무시 */
+    if (PrevPlayerState == CurrentPlayerState)
+    {
+        return;
+    }
+
+    NotifiedPlayerState = CurrentPlayerState;
+
+    ROP_LOG(LogROPPlayer, Log, TEXT("PlayerState changed : [%s] -> [%s]"), *GetNameSafe(PrevPlayerState), *GetNameSafe(CurrentPlayerState));
+
+    OnSetPlayerStateDelegate.Broadcast(PrevPlayerState, CurrentPlayerState);
+}
 #pragma endregion
 
 #pragma region [Target Lock]
@@ -163,7 +208,12 @@ float AROPPlayerController::GetMovementBasisYaw() const
 
 #pragma endregion
 
-#pragma region [Input Callbacks]
+#pragma region [Input]
+UROPInputComponent* AROPPlayerController::GetInputComponent() const
+{
+    return CachedPlayerInputComponent.Get();
+}
+
 void AROPPlayerController::OnNativeActionInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
 
@@ -251,12 +301,12 @@ void AROPPlayerController::OnInput_LookHeld(const FInputActionValue& InputAction
 {
     const FVector2D LookAxisVector = InputActionValue.Get<FVector2D>();
 
-    /* 타겟잠금 중에는 카메라를 돌리지 않고 가로 입력을 타겟 전환에 쓴다 */
-    if (UROPTargetLockComponent* TargetLockComponent = GetTargetLockComponent())
+    /* 타겟잠금 중에는 카메라를 돌리지 않는다. 전환 입력은 잠금 어빌리티(ROPGA_TargetLock)의 전용 입력 설정이 받는다
+       (그 매핑 컨텍스트가 같은 키를 소비하면 여기까지 오지 않는다. 소비하지 않는 키가 남아도 카메라와 다투지 않게 버린다) */
+    if (const UROPTargetLockComponent* TargetLockComponent = GetTargetLockComponent())
     {
         if (TargetLockComponent->HasLockedTarget())
         {
-            TargetLockComponent->AddSwitchInput(LookAxisVector.X);
             return;
         }
     }

@@ -3,6 +3,7 @@
 
 #include "ROPCharacterMovementComponent.h"
 #include <GameFramework/Character.h>
+#include <Animation/AnimMontage.h>
 #include <AbilitySystemInterface.h>
 #include <AbilitySystemComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -10,6 +11,12 @@
 #include <Net/UnrealNetwork.h>
 #include <Character/Components/ROPTargetLockComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
+
+/* 1 = 서버가 원격 플레이어의 캐릭터 방향을 클라이언트가 보낸 값으로 맞춘다 (OnMoveAutonomous_FacingUpdate). 0 = 끔 (비교 시험용) */
+static TAutoConsoleVariable<int32> CVarROPNetClientFacing(
+    TEXT("ROP.Net.ClientFacing"), 1,
+    TEXT("1 = server uses the client's facing (yaw) sent with each move for remote players, 0 = server computes facing itself"));
 
 float UROPCharacterMovementComponent::GetMaxSpeed() const
 {
@@ -79,7 +86,23 @@ bool UROPCharacterMovementComponent::ClientUpdatePositionAfterServerUpdate()
     const EROPMovementInputFlags InputFlagsBeforeReplay = MovementInputFlags;
     const EROPMovementStateFlags StateFlagsBeforeReplay = MovementStateFlags;
 
+    /* 임시 측정용 (ROP.Debug.ComboNet) : 재실행 전후의 위치 / 방향 */
+    const FNetworkPredictionData_Client_Character* DebugClientData = HasPredictionData_Client() ? GetPredictionData_Client_Character() : nullptr;
+    const bool bDebugReplay = DebugClientData && DebugClientData->bUpdatePosition && UpdatedComponent && ROPComboNetDebug::IsEnabled();
+    const FVector DebugLocBefore = bDebugReplay ? UpdatedComponent->GetComponentLocation() : FVector::ZeroVector;
+    const float DebugYawBefore = bDebugReplay ? UpdatedComponent->GetComponentRotation().Yaw : 0.f;
+    const int32 DebugNumMoves = bDebugReplay ? DebugClientData->SavedMoves.Num() : 0;
+    const float DebugFirstTime = (bDebugReplay && DebugNumMoves > 0) ? DebugClientData->SavedMoves[0]->TimeStamp : -1.f;
+
     const bool Result = Super::ClientUpdatePositionAfterServerUpdate();
+
+    if (bDebugReplay)
+    {
+        const FVector LocAfter = UpdatedComponent->GetComponentLocation();
+        UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | Replay moves=%d from=%.3f start=(%.0f,%.0f) yaw=%.1f -> end=(%.0f,%.0f) yaw=%.1f moved=%.1f"),
+            *ROPComboNetDebug::Describe(CharacterOwner), DebugNumMoves, DebugFirstTime, DebugLocBefore.X, DebugLocBefore.Y, DebugYawBefore,
+            LocAfter.X, LocAfter.Y, UpdatedComponent->GetComponentRotation().Yaw, FVector::Dist2D(DebugLocBefore, LocAfter));
+    }
 
     /* SavedMove실행 직후 이전 이동 입력/상태 플래그 복원 */
     MovementInputFlags = InputFlagsBeforeReplay;
@@ -116,9 +139,37 @@ void UROPCharacterMovementComponent::MoveAutonomous(float ClientTimeStamp,
     {
         /* 이동입력 플래그 갱신 */
         OnMoveAutonomous_MovementInputUpdate(*CurrentCustomNetworkMoveData);
+
+        /* 캐릭터 방향을 클라이언트의 이동 시작 방향으로 (서버가 원격 플레이어의 이동을 처리할 때만) */
+        OnMoveAutonomous_FacingUpdate(*CurrentCustomNetworkMoveData);
     }
 
     Super::MoveAutonomous(ClientTimeStamp, DeltaTime, CompressedFlags, NewAccel);
+}
+
+void UROPCharacterMovementComponent::ClientAdjustRootMotionPosition_Implementation(float TimeStamp, float ServerMontageTrackPosition, FVector ServerLoc, FVector_NetQuantizeNormal ServerRotation, float ServerVelZ, FMovementBaseInterfaceData* ServerMovementBaseInterfaceData, FName ServerBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode)
+{
+    if (!HasValidData() || !IsActive())
+    {
+        return;
+    }
+
+    /* 엔진 처리에서 "몽타주 위치를 서버 값으로 맞추고 루트 모션을 다시 계산"하는 부분만 뺀 것 (위치 + 회전 보정).
+       재실행은 저장된 이동에 들어 있는 루트 모션(그 이동 때 클라이언트가 뽑아 둔 값)으로 한다. 이유는 헤더 설명 참고 */
+    ClientAdjustPosition_Implementation(TimeStamp, ServerLoc, ServerVelZ * -GetGravityDirection(), ServerMovementBaseInterfaceData, ServerBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode);
+
+    FNetworkPredictionData_Client_Character* ClientData = GetPredictionData_Client_Character();
+    check(ClientData);
+
+    /* 받아들여지지 않은(이미 지난) 보정이면 여기서 끝 */
+    if (!ClientData->LastAckedMove.IsValid() || ClientData->LastAckedMove->TimeStamp != TimeStamp)
+    {
+        return;
+    }
+
+    /* 루트 모션 재실행은 폰의 회전을 기준으로 하므로 회전도 서버 값으로 맞춘다 (엔진과 같음) */
+    const FRotator DecompressedRot(ServerRotation.X * 180.f, ServerRotation.Y * 180.f, ServerRotation.Z * 180.f);
+    CharacterOwner->SetActorRotation(DecompressedRot);
 }
 
 void UROPCharacterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -211,6 +262,29 @@ bool UROPCharacterMovementComponent::IsUsingAbility() const
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
 {
     MovementInputFlags = InNetworkMoveData.MovementInputFlags;
+}
+
+void UROPCharacterMovementComponent::OnMoveAutonomous_FacingUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
+{
+    /* 서버가 원격 플레이어의 이동을 처리할 때만. (클라이언트의 재실행에서는 하지 않는다) */
+    if (!CharacterOwner || !UpdatedComponent || !CharacterOwner->HasAuthority() || CharacterOwner->bClientUpdating)
+    {
+        return;
+    }
+
+    if (CVarROPNetClientFacing.GetValueOnGameThread() == 0)
+    {
+        return;
+    }
+
+    FRotator Rotation = UpdatedComponent->GetComponentRotation();
+    if (FMath::IsNearlyZero(FRotator::NormalizeAxis(Rotation.Yaw - InNetworkMoveData.StartYaw), 0.01f))
+    {
+        return;
+    }
+
+    Rotation.Yaw = InNetworkMoveData.StartYaw;
+    MoveUpdatedComponent(FVector::ZeroVector, Rotation, false);
 }
 
 void UROPCharacterMovementComponent::OnPostUpdateMoveStateFlags()
@@ -416,4 +490,98 @@ bool UROPCharacterMovementComponent::IsSprintBlocked() const
 
     /* 부모 태그로 검사하므로 State.Sprint.Block.Exhausted 등 하위 태그가 하나라도 있으면 차단 */
     return ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Sprint_Block);
+}
+
+void UROPCharacterMovementComponent::OnClientCorrectionReceived(FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection)
+{
+    /* 임시 측정용 (ROP.Debug.ComboNet) */
+    if (UpdatedComponent && ROPComboNetDebug::IsEnabled())
+    {
+        const FVector ClientLoc = UpdatedComponent->GetComponentLocation();
+        const FSavedMove_Character* AckedMove = ClientData.LastAckedMove.Get();
+
+        UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | Correction ackT=%.3f serverLoc=(%.0f,%.0f) ackedClientLoc=(%.0f,%.0f) ackedYaw=%.1f ackedMontage=%s ackedPos=%.3f | now loc=(%.0f,%.0f) yaw=%.1f"),
+            *ROPComboNetDebug::Describe(CharacterOwner), TimeStamp, NewLocation.X, NewLocation.Y,
+            AckedMove ? AckedMove->SavedLocation.X : 0.f, AckedMove ? AckedMove->SavedLocation.Y : 0.f,
+            AckedMove ? AckedMove->SavedRotation.Yaw : 0.f,
+            AckedMove ? *GetNameSafe(AckedMove->RootMotionMontage.Get()) : TEXT("?"),
+            AckedMove ? AckedMove->RootMotionTrackPosition : -1.f,
+            ClientLoc.X, ClientLoc.Y, UpdatedComponent->GetComponentRotation().Yaw);
+    }
+
+    Super::OnClientCorrectionReceived(ClientData, TimeStamp, NewLocation, NewVelocity, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode, ServerGravityDirection);
+}
+
+/* 1 = 공격 중 한도 안에서 클라이언트 위치를 받아들인다 (AttackClientPositionTolerance). 0 = 끔 (비교 시험용) */
+static TAutoConsoleVariable<int32> CVarROPNetAttackClientPosition(
+    TEXT("ROP.Net.AttackClientPosition"), 1,
+    TEXT("1 = while attacking, the server accepts the client's position within a tolerance and budget, 0 = always correct"));
+
+bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode)
+{
+    PendingAcceptedClientError = -1.f;
+
+    /* 누적은 시간이 지나면 줄어든다 */
+    AttackClientPositionAccumulated = FMath::Max(0.f, AttackClientPositionAccumulated - AttackClientPositionBudgetRecoverRate * DeltaTime);
+
+    const bool bExceeds = Super::ServerExceedsAllowablePositionError(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation, ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
+    if (!bExceeds)
+    {
+        return false;
+    }
+
+    /* 공격 중이 아니거나 기능이 꺼져 있으면 평소대로 */
+    if (AttackClientPositionTolerance <= 0.f || CVarROPNetAttackClientPosition.GetValueOnGameThread() == 0 || !UpdatedComponent)
+    {
+        return true;
+    }
+
+    if (!HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack))
+    {
+        return true;
+    }
+
+    /* 이동 모드가 다른 것(낙하 등)은 위치 차이가 아니므로 평소대로 보정한다 */
+    if (PackNetworkMovementMode() != ClientMovementMode)
+    {
+        return true;
+    }
+
+    /* 한 번 허용 거리와 누적 상한 안일 때만 받아들인다 */
+    const float Error = FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation);
+    if (Error > AttackClientPositionTolerance || AttackClientPositionAccumulated + Error > AttackClientPositionBudget)
+    {
+        if (ROPComboNetDebug::IsEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | AttackLeniency REFUSED error=%.1f accumulated=%.1f"),
+                *ROPComboNetDebug::Describe(CharacterOwner), Error, AttackClientPositionAccumulated);
+        }
+
+        return true;
+    }
+
+    /* 오류로 보지 않는다. 이어서 호출되는 ServerShouldUseAuthoritativePosition에서 클라이언트 위치를 채택한다 */
+    PendingAcceptedClientError = Error;
+    bNetworkLargeClientCorrection = false;
+
+    return false;
+}
+
+bool UROPCharacterMovementComponent::ServerShouldUseAuthoritativePosition(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode)
+{
+    if (PendingAcceptedClientError >= 0.f)
+    {
+        AttackClientPositionAccumulated += PendingAcceptedClientError;
+
+        if (ROPComboNetDebug::IsEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | AttackLeniency accepted error=%.1f accumulated=%.1f"),
+                *ROPComboNetDebug::Describe(CharacterOwner), PendingAcceptedClientError, AttackClientPositionAccumulated);
+        }
+
+        PendingAcceptedClientError = -1.f;
+        return true;
+    }
+
+    return Super::ServerShouldUseAuthoritativePosition(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation, ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
 }

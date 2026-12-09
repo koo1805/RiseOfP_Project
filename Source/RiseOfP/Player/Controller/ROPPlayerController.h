@@ -14,6 +14,9 @@ struct FGameplayTag;
 /* Ability Input 델리게이트 */
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnAbilityInputEvent, const FInputActionValue& InputActionValue, FGameplayTag InInputTag);
 
+/* PlayerState 설정 이벤트 델리게이트 */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FOnSetPlayerStateControllerSignature, APlayerState* PrevState, APlayerState* CurrentState);
+
 /**
  * 
  */
@@ -25,13 +28,15 @@ class RISEOFP_API AROPPlayerController : public APlayerController
 #pragma region [Member Functions]
 private:
     virtual void SetupInputComponent() override;
-
     virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
     virtual void SeamlessTravelTo(class APlayerController* NewPC) override;
     virtual void SeamlessTravelFrom(class APlayerController* OldPC) override;
     virtual void PostSeamlessTravel() override;
     virtual void NotifyLoadedWorld(FName WorldPackageName, bool bFinalDest) override;
     virtual void UpdateRotation(float DeltaTime) override;
+    virtual void InitPlayerState() override;
+    virtual void CleanupPlayerState() override;
+    virtual void OnRep_PlayerState() override;
 #pragma endregion
 
 #pragma region [Target Lock]
@@ -50,7 +55,27 @@ private:
     float GetMovementBasisYaw() const;
 #pragma endregion
 
-#pragma region [Input Callbacks]
+#pragma region [PlayerState]
+public:
+    /**
+     * PlayerState가 바뀔 때마다 (이전, 현재)로 한 번 알린다. 현재가 nullptr이면 해제.
+     * 서버·스탠드얼론 = InitPlayerState / CleanupPlayerState, 클라이언트 = OnRep_PlayerState에서 온다.
+     * 이미 설정된 뒤에 구독한 쪽은 이 이벤트를 다시 받지 못하므로, 구독 직후 GetPlayerState()로 현재 값을 직접 처리할 것.
+     */
+    FOnSetPlayerStateControllerSignature OnSetPlayerStateDelegate;
+
+private:
+    /* 현재 PlayerState가 마지막으로 알린 것과 다르면 (이전, 현재)로 브로드캐스트한다 */
+    void NotifyPlayerStateChanged();
+
+    /* 마지막으로 알린 PlayerState (OnRep에서는 이전 값을 알 수 없어서 직접 기억) */
+    TWeakObjectPtr<APlayerState> NotifiedPlayerState;
+#pragma endregion
+
+#pragma region [Input]
+public:
+    UROPInputComponent* GetInputComponent() const;
+
 public:
     /* AbilityInput - Started 델리게이트 */
     FOnAbilityInputEvent OnAbilityInputEvent_Started;

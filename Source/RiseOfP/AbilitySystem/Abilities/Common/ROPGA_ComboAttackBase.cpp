@@ -12,6 +12,7 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
 
 UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
 {
@@ -81,6 +82,8 @@ void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
 {
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
+        ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("EndAbility cancelled=%d"), bWasCancelled ? 1 : 0);
+
         /* 태스크는 어빌리티 종료와 함께 끝난다. InstancedPerActor라 다음 발동에 이전 태스크를 가리키지 않게 비운다 */
         AdvanceComboTask = nullptr;
         ComboMontageTask = nullptr;
@@ -157,6 +160,8 @@ bool UROPGA_ComboAttackBase::PlayComboMontage(const FName& ActionName, const FNa
     ComboMontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnComboMontageCancelled);
     ComboMontageTask->ReadyForActivation();
 
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("PlayMontage action=%s section=%s"), *ActionName.ToString(), *StartSection.ToString());
+
     return true;
 }
 
@@ -177,15 +182,18 @@ void UROPGA_ComboAttackBase::HandleComboRejected()
 {
     /* 서버가 클라이언트의 넘김을 받아들이지 않았다. 서버에서 취소하면 클라이언트로 복제되어
        클라이언트가 먼저 재생한 다음 몽타주도 함께 멈춘다. (정상 플레이에서는 나오지 않아야 한다) */
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("ComboRejected -> CancelAbility"));
     CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);
 }
 
 void UROPGA_ComboAttackBase::OnComboMontageFinished()
 {
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("MontageFinished (completed / blend out)"));
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UROPGA_ComboAttackBase::OnComboMontageCancelled()
 {
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("MontageCancelled (interrupted / cancelled)"));
     CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);
 }

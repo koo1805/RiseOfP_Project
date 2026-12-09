@@ -1,0 +1,48 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <MVVMViewModelBase.h>
+#include "ROPViewModelPlayerStatus.generated.h"
+
+/**
+ * 플레이어 주요상태에 대한 ViewModel
+ */
+UCLASS(BlueprintType)
+class RISEOFP_API UROPViewModelPlayerStatus : public UMVVMViewModelBase
+{
+	GENERATED_BODY()
+	
+public:
+    // 게이지가 바로 쓰는 비율 (0~1)
+    UFUNCTION(BlueprintPure, FieldNotify)
+    float GetHealthPercent() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
+
+    UFUNCTION(BlueprintPure, FieldNotify)
+    float GetStaminaPercent() const { return MaxStamina > 0.f ? Stamina / MaxStamina : 0.f; }
+
+public:
+    void SetHealth(float NewValue);
+    void SetMaxHealth(float NewValue);
+    void SetStamina(float NewValue);
+    void SetMaxStamina(float NewValue);
+
+    float GetHealth() const { return Health; }
+    float GetMaxHealth() const { return MaxHealth; }
+    float GetStamina() const { return Stamina; }
+    float GetMaxStamina() const { return MaxStamina; }
+
+private:
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float Health = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float MaxHealth = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float Stamina = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float MaxStamina = 0.f;
+};

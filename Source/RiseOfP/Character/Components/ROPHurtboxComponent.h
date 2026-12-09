@@ -167,8 +167,8 @@ public:
     // 판정 기준 Mesh 가져오기
     USkeletalMeshComponent* GetTargetMesh() const;
 
-    UFUNCTION(BlueprintCallable, Category = "Hurtbox")
     // 판정 On / Off -> 사망시 끔
+    UFUNCTION(BlueprintCallable, Category = "Hurtbox")
     void SetHurtboxEnabled(bool bEnable) { bHurtboxEnabled = bEnable; }
 
     // 판정이 켜져있는지 여부
@@ -222,6 +222,7 @@ private:
     uint8 bAllowBoxShape : 1 = false;
 
     // PhysicsAsset이 없을 때 캐릭터 Capsule로 대체할 지 -> false면 최종 판정 없음
+    UPROPERTY(EditAnywhere, Category = "Hurtbox")
     uint8 bUseCharacterCapsule : 1 = false;
 
     // Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO를 끔

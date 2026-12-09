@@ -60,6 +60,29 @@ private:
     /* 차지 구간이 열려 있고 차지 연결의 입력 키가 떼어져 있으면 그 연결로 넘긴다 */
     void TryChargeCancel();
 
+    /**
+     * 공격 방향 모션 워핑 대상(AttackFacingWarpTargetName)을 지정한다. 몽타주를 시작하거나 다음 동작으로 넘어갈 때마다 부른다.
+     *  - 잠금 대상이 있으면 그 대상을 따라간다 (서버도 검증된 잠금 대상을 안다)
+     *  - 없으면 지금 이동 입력 방향의 먼 지점 (서버는 이동 패킷의 가속도로 같은 값을 안다)
+     *  - 둘 다 없으면 대상을 지운다 → 몽타주의 회전 구간은 아무것도 안 하고 앞으로 휘두른다
+     * 몽타주의 회전 구간(원작 AllowInput_Rotation → 모션 워핑, Scripts/place_attack_rotate_warp.py)이 이 대상을 쓴다.
+     */
+    void UpdateAttackFacingWarpTarget();
+    void ClearAttackFacingWarpTarget();
+
+protected:
+    /* 몽타주 회전 구간 노티파이의 워핑 대상 이름 */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing")
+    FName AttackFacingWarpTargetName = TEXT("AttackFacing");
+
+    /* 잠금이 아닐 때 입력 방향으로 놓는 목표점까지의 거리 (멀수록 루트 모션 이동에 방향이 덜 흔들린다) */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing", meta = (ClampMin = "100.0"))
+    float InputFacingDistance = 1000.f;
+
+    /* 이보다 작은 가속도는 입력 없음으로 본다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing", meta = (ClampMin = "0.0"))
+    float MinInputAcceleration = 10.f;
+
 private:
     /* 예약 구간에서 기억해 둔 입력. 그 연결의 적용 구간이 열리면 이 입력으로 넘긴다 */
     FGameplayTag ReservedInputTag;

@@ -7,16 +7,18 @@ void UROPInputComponent::UnbindingInputMapping(const UROPInputConfig* InInputCon
 {
     checkf(InInputConfig, TEXT("Input config invalid, can not proceed with binding"));
 
-    APlayerController* OwnerPlayerController = GetOwner<APlayerController>();
-    checkf(OwnerPlayerController, TEXT("PlayerController invalid, can not proceed with binding"));
-
-    UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(OwnerPlayerController->GetLocalPlayer());
-    verifyf(Subsystem, TEXT("Invalid EnhancedInput Subsystem, can not Input Unbinding"));
-
     for (const uint32 BindingHandle : InBindingHandles)
     {
         RemoveBindingByHandle(BindingHandle);
     }
 
-    Subsystem->RemoveMappingContext(InInputConfig->MappingContext);
+    APlayerController* OwnerPlayerController = GetOwner<APlayerController>();
+    if (OwnerPlayerController)
+    {
+        UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(OwnerPlayerController->GetLocalPlayer());
+        if (Subsystem)
+        {
+            Subsystem->RemoveMappingContext(InInputConfig->MappingContext);
+        }
+    }
 }

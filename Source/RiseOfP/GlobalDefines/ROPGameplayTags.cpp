@@ -20,6 +20,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Attack_Heavy, "Input.Ability.Attack.Heavy");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_QuickSlot_Use, "Input.Ability.QuickSlot.Use");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_TargetLock, "Input.Ability.TargetLock");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_TargetLock_Switch, "Input.Ability.TargetLock.Switch");
 #pragma endregion
 
 #pragma region [Monster]
