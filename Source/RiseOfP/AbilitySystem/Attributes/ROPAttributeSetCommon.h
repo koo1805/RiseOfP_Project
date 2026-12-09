@@ -56,6 +56,17 @@ public:
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetCommon, IncomingDamage)
 #pragma endregion
 
+#pragma region[Health Depleted]
+private:
+    bool IsDownedOrDead() const;
+
+    /**
+     * 체력이 0이 되면 소유 액터(ASC)로 Event.Character.Health.Depleted를 보낸다 (서버).
+     * 이후 처리(바로 사망 / 기절 후 소생 대기)는 이 이벤트로 발동하는 공통 체력 0 처리 어빌리티가 맡는다.
+     */
+    void SendHealthDepletedEvent(const FGameplayEffectModCallbackData& Data, float Damage) const;
+#pragma endregion
+
 #pragma region[Replication Notify]
 private:
     UFUNCTION()

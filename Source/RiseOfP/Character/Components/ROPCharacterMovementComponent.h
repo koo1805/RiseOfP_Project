@@ -79,6 +79,9 @@ private:
      */
     virtual FRotator ComputeOrientToMovementRotation(const FRotator& CurrentRotation, float DeltaTime, FRotator& DeltaRotation) const override;
 
+    /* 행동 불능(기절·사망) 상태면 회전하지 않는다 (컨트롤러 방향·이동 방향·잠금 대상 모두) */
+    virtual void PhysicsRotation(float DeltaTime) override;
+
 public:
     /**
      * 캐릭터가 자신의 ASC를 알게 된 시점에 호출한다. (플레이어: PlayerState 지정 시)
@@ -107,6 +110,14 @@ public:
     /* 현재 전신 어빌리티(공격 등) 실행 중인지 여부 반환 (이동 상태 플래그 기준) */
     UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
     bool IsUsingAbility() const;
+
+    /* 현재 행동 불능(기절·사망) 상태인지 여부 반환 (이동 상태 플래그 기준) */
+    UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
+    bool IsIncapacitated() const;
+
+    /* 현재 이동 정지(상호작용 등) 상태인지 여부 반환 (이동 상태 플래그 기준) */
+    UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
+    bool IsImmobile() const;
 
 public:
     /* 현재 실제로 질주 상태인지 여부 반환 (이동 상태 플래그 기준) */
@@ -168,6 +179,9 @@ private:
 
     /* 이동 입력 플래그 설정 */
     void SetMovementInputFlag(EROPMovementInputFlags InputFlag, bool bEnable);
+
+    /* 연결된 ASC에 이 입력 플래그를 켜는 태그(MovementInputTagBindings)가 하나라도 있는지 (같은 플래그를 켜는 태그가 여럿일 수 있다) */
+    bool HasAnyTagForInputFlag(EROPMovementInputFlags InputFlag) const;
 
 private:
     /* 태그 하나와 그 태그가 켜고 끄는 이동 입력 플래그의 연결 정보 */

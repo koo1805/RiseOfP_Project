@@ -10,7 +10,7 @@ UROPGA_SprintInput::UROPGA_SprintInput()
     SetActivateInputTrigger(ETriggerEvent::Triggered);
 
     /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Sprint));
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Action_Sprint));
 
     /* 질주 입력 누르는동안 부여되는 상태 태그.
        이동 컴포넌트가 이 태그의 추가/제거를 감시해서 질주 입력 플래그를 켜고 끈다. 

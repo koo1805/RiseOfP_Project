@@ -205,6 +205,34 @@ float UROPMoveMontageComponent::GetTimeSinceLastTurn() const
     return static_cast<float>(World->GetTimeSeconds() - LastTurnEndTime);
 }
 
+bool UROPMoveMontageComponent::JumpMoveMontageToSection(FName SectionKey)
+{
+    if (!HasAuthority() || !IsMoveMontagePlaying() || SectionKey.IsNone())
+    {
+        return false;
+    }
+
+    UAnimInstance* AnimInstance = GetAnimInstance();
+    UAnimMontage* Montage = MoveMontageInfo.Montage;
+
+    /* 섹션 키 없으면 실패 */
+    if (!AnimInstance || Montage->GetSectionIndex(SectionKey) == INDEX_NONE)
+    {
+        return false;
+    }
+
+    /* 서버에서 섹션 점프 */
+    AnimInstance->Montage_JumpToSection(SectionKey, Montage);
+    MoveMontageInfo.OpeningSection = SectionKey;
+
+    if (AActor* Owner = GetOwner())
+    {
+        Owner->ForceNetUpdate();
+    }
+
+    return true;
+}
+
 void UROPMoveMontageComponent::OnRep_MoveMontageInfo(const FROPMoveMontageRepInfo& OldInfo)
 {
     /* 이전 몽타주가 바뀌었거나 없어졌으면 멈추고, 새 몽타주가 있으면 재생 */
@@ -212,11 +240,24 @@ void UROPMoveMontageComponent::OnRep_MoveMontageInfo(const FROPMoveMontageRepInf
     {
         StopMoveMontageLocal(OldInfo.Montage, OldInfo.StopBlendOutTime);
     }
-
     if (MoveMontageInfo.Montage)
     {
-        ApplyMoveMontage(MoveMontageInfo);
+        if (!ApplyMoveMontage(MoveMontageInfo))
+        {
+            return;
+        }
+        // 섹션 점프. (섹션이름이 비지 않았을 때와 섹션 이름이 같은데 몽타주 변경됏을때, 섹션 이름이 다를 떄)
+        if (!MoveMontageInfo.OpeningSection.IsNone()
+            && (OldInfo.Montage != MoveMontageInfo.Montage
+            || OldInfo.OpeningSection != MoveMontageInfo.OpeningSection))
+        {
+            if (UAnimInstance* AnimInstance = GetAnimInstance())
+            {
+                AnimInstance->Montage_JumpToSection(MoveMontageInfo.OpeningSection, MoveMontageInfo.Montage);
+            }
+        }
     }
+
 }
 
 bool UROPMoveMontageComponent::ApplyMoveMontage(const FROPMoveMontageRepInfo& Info)
@@ -238,6 +279,7 @@ bool UROPMoveMontageComponent::ApplyMoveMontage(const FROPMoveMontageRepInfo& In
     {
         return false;
     }
+    
 
     /* 끊김은 서버만 감지한다 (클라이언트는 서버가 정보를 비우면 따라서 멈춤) */
     if (HasAuthority())

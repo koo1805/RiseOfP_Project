@@ -11,6 +11,12 @@
 #include <Game/Instance/ROPGameInstance.h>
 #include <Character/Components/ROPTargetLockComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <AbilitySystemBlueprintLibrary.h>
+#include <GameplayEffect.h>
+#include <Character/Monster/ROPMonsterBase.h>
+#include <EngineUtils.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -313,5 +319,174 @@ void AROPPlayerController::OnInput_LookHeld(const FInputActionValue& InputAction
 
     AddYawInput(LookAxisVector.X * MouseInputYawScale);
     AddPitchInput(LookAxisVector.Y * MouseInputPitchScale);
+}
+#pragma endregion
+#pragma region [Test Commands]
+void AROPPlayerController::ROPDamageSelf(float Amount)
+{
+#if !UE_BUILD_SHIPPING
+    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 */
+    Amount = Amount > 0.f ? Amount : 30.f;
+
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPDamageSelf %f"), Amount)))
+    {
+        return;
+    }
+
+    ApplyTestDamage(GetPawn(), Amount);
+#endif
+}
+
+void AROPPlayerController::ROPDamageTarget(float Amount)
+{
+#if !UE_BUILD_SHIPPING
+    Amount = Amount > 0.f ? Amount : 30.f;
+
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPDamageTarget %f"), Amount)))
+    {
+        return;
+    }
+
+    AActor* Target = FindTestDamageTarget();
+    if (!Target)
+    {
+        ClientMessage(TEXT("ROPDamageTarget : no target"));
+        return;
+    }
+
+    ApplyTestDamage(Target, Amount);
+#endif
+}
+
+void AROPPlayerController::ROPKillSelf()
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(TEXT("ROPKillSelf")))
+    {
+        return;
+    }
+
+    const AROPCharacterBase* MyCharacter = GetPawn<AROPCharacterBase>();
+    if (MyCharacter)
+    {
+        /* 방어력 등 계산이 생겨도 확실히 0이 되도록 넉넉히 */
+        ApplyTestDamage(GetPawn(), FMath::Max(MyCharacter->GetMaxHealth(), 1.f) * 10.f);
+    }
+#endif
+}
+
+void AROPPlayerController::ROPReviveSelf()
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(TEXT("ROPReviveSelf")))
+    {
+        return;
+    }
+
+    APawn* MyPawn = GetPawn();
+    if (!MyPawn)
+    {
+        return;
+    }
+
+    FGameplayEventData EventData;
+    EventData.EventTag = ROPGameplayTags::Event_Character_Revive;
+    EventData.Instigator = MyPawn;
+    EventData.Target = MyPawn;
+
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(MyPawn, ROPGameplayTags::Event_Character_Revive, EventData);
+#endif
+}
+
+bool AROPPlayerController::ForwardTestCommandToServer(const FString& Command)
+{
+    if (HasAuthority())
+    {
+        return false;
+    }
+
+    ServerExec(Command);
+    return true;
+}
+
+void AROPPlayerController::ApplyTestDamage(AActor* Target, float Amount)
+{
+    if (!TestDamageEffectClass)
+    {
+        ClientMessage(TEXT("ROP test damage : TestDamageEffectClass is not set (BP_PlayerController)"));
+        return;
+    }
+
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (!TargetASC || Amount <= 0.f)
+    {
+        ClientMessage(FString::Printf(TEXT("ROP test damage : invalid target or amount (%s, %.1f)"), *GetNameSafe(Target), Amount));
+        return;
+    }
+
+    /* 가해자 ASC = 내 PlayerState의 ASC (없으면 대상 자신) */
+    UAbilitySystemComponent* SourceASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerState);
+    if (!SourceASC)
+    {
+        SourceASC = TargetASC;
+    }
+
+    FGameplayEffectContextHandle Context = SourceASC->MakeEffectContext();
+    Context.AddInstigator(PlayerState, GetPawn());
+
+    const FGameplayEffectSpecHandle SpecHandle = SourceASC->MakeOutgoingSpec(TestDamageEffectClass, 1.f, Context);
+    if (!SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Amount);
+    SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
+
+    const AROPCharacterBase* TargetCharacter = Cast<AROPCharacterBase>(Target);
+    ClientMessage(FString::Printf(TEXT("ROP test damage : %s -%.1f -> HP %.1f / %.1f"),
+        *GetNameSafe(Target), Amount,
+        TargetCharacter ? TargetCharacter->GetHealth() : -1.f,
+        TargetCharacter ? TargetCharacter->GetMaxHealth() : -1.f));
+}
+
+AActor* AROPPlayerController::FindTestDamageTarget() const
+{
+    /* 1. 타겟잠금 대상 */
+    if (const UROPTargetLockComponent* TargetLockComponent = GetTargetLockComponent())
+    {
+        if (AActor* LockedTarget = TargetLockComponent->GetLockedTarget())
+        {
+            return LockedTarget;
+        }
+    }
+
+    /* 2. 가장 가까운 살아 있는 몬스터 */
+    const APawn* MyPawn = GetPawn();
+    if (!MyPawn)
+    {
+        return nullptr;
+    }
+
+    AActor* Nearest = nullptr;
+    double NearestDistSq = FMath::Square(static_cast<double>(TestDamageTargetRange));
+
+    for (TActorIterator<AROPMonsterBase> It(GetWorld()); It; ++It)
+    {
+        AROPMonsterBase* Monster = *It;
+        if (!IsValid(Monster) || Monster->GetHealth() <= 0.f)
+        {
+            continue;
+        }
+
+        const double DistSq = FVector::DistSquared(MyPawn->GetActorLocation(), Monster->GetActorLocation());
+        if (DistSq < NearestDistSq)
+        {
+            Nearest = Monster;
+            NearestDistSq = DistSq;
+        }
+    }
+
+    return Nearest;
 }
 #pragma endregion

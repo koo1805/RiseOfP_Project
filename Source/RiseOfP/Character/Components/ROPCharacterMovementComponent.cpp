@@ -20,6 +20,12 @@ static TAutoConsoleVariable<int32> CVarROPNetClientFacing(
 
 float UROPCharacterMovementComponent::GetMaxSpeed() const
 {
+    /* 행동 불능(기절·사망) : 걸어서 움직이지 않는다 (몽타주 루트 모션은 별도로 적용된다) */
+    if (IsIncapacitated() || IsImmobile())
+    {
+        return 0.f;
+    }
+
     switch (MovementMode)
 	{
 	case MOVE_Walking:
@@ -201,6 +207,11 @@ void UROPCharacterMovementComponent::BindAbilitySystem(UAbilitySystemComponent* 
     MovementInputTagBindings.Add({ ROPGameplayTags::State_Action, EROPMovementInputFlags::Action });
     MovementInputTagBindings.Add({ ROPGameplayTags::State_UseAbility, EROPMovementInputFlags::UseAbility });
     MovementInputTagBindings.Add({ ROPGameplayTags::State_TargetLock, EROPMovementInputFlags::Focus });
+    /* 행동 불능 : 두 태그가 같은 플래그를 켠다 (OnMovementInputTagChanged가 둘 중 하나라도 있으면 켜 둔다) */
+    MovementInputTagBindings.Add({ ROPGameplayTags::State_Downed, EROPMovementInputFlags::Incapacitated });
+    MovementInputTagBindings.Add({ ROPGameplayTags::State_Dead, EROPMovementInputFlags::Incapacitated });
+    /* 이동 정지 (상호작용 어빌리티 등이 붙인다) */
+    MovementInputTagBindings.Add({ ROPGameplayTags::State_Movement_Immobile, EROPMovementInputFlags::Immobile });
 
     for (FMovementInputTagBinding& Binding : MovementInputTagBindings)
     {
@@ -208,10 +219,33 @@ void UROPCharacterMovementComponent::BindAbilitySystem(UAbilitySystemComponent* 
         Binding.EventHandle = InAbilitySystemComponent
             ->RegisterGameplayTagEvent(Binding.Tag, EGameplayTagEventType::NewOrRemoved)
             .AddUObject(this, &ThisClass::OnMovementInputTagChanged);
-
-        /* 이벤트는 변화가 있을 때만 오므로, 연결 시점의 상태를 한 번 반영한다 */
-        SetMovementInputFlag(Binding.InputFlag, InAbilitySystemComponent->HasMatchingGameplayTag(Binding.Tag));
     }
+
+    /* 이벤트는 변화가 있을 때만 오므로, 연결 시점의 상태를 한 번 반영한다
+       (같은 플래그를 켜는 태그가 여럿일 수 있으므로 등록을 마친 뒤 플래그별로 계산한다) */
+    for (const FMovementInputTagBinding& Binding : MovementInputTagBindings)
+    {
+        SetMovementInputFlag(Binding.InputFlag, HasAnyTagForInputFlag(Binding.InputFlag));
+    }
+}
+
+bool UROPCharacterMovementComponent::HasAnyTagForInputFlag(EROPMovementInputFlags InputFlag) const
+{
+    const UAbilitySystemComponent* ASC = BoundAbilitySystemComponent.Get();
+    if (!ASC)
+    {
+        return false;
+    }
+
+    for (const FMovementInputTagBinding& Binding : MovementInputTagBindings)
+    {
+        if (Binding.InputFlag == InputFlag && ASC->HasMatchingGameplayTag(Binding.Tag))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 void UROPCharacterMovementComponent::UnbindAbilitySystem()
@@ -257,6 +291,16 @@ bool UROPCharacterMovementComponent::IsGuarding() const
 bool UROPCharacterMovementComponent::IsUsingAbility() const
 {
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::UseAbility);
+}
+
+bool UROPCharacterMovementComponent::IsIncapacitated() const
+{
+    return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Incapacitated);
+}
+
+bool UROPCharacterMovementComponent::IsImmobile() const
+{
+    return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Immobile);
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
@@ -365,11 +409,31 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
 {
     EROPMovementStateFlags NewStateFlags = EROPMovementStateFlags::None;
 
+    const bool bIsAuthority = (ROLE_Authority == GetOwnerRole());
+
+    /* Incapacitated(기절·사망) : Action과 같은 방식. 입력 플래그를 따르되 서버는 자신의 태그로도 검사한다.
+       이 상태면 질주·가드·포커스 상태가 모두 꺼진다 */
+    const bool bIncapacitatedInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Incapacitated);
+    const bool bIncapacitatedForcedByServer = bIsAuthority
+        && (HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Dead));
+    const bool bIncapacitated = bIncapacitatedInput || bIncapacitatedForcedByServer;
+    if (bIncapacitated)
+    {
+        NewStateFlags |= EROPMovementStateFlags::Incapacitated;
+    }
+
+    /* Immobile(이동 정지, 상호작용 등) : 같은 방식. 질주·가드는 함께 붙는 State.Action이 끈다 */
+    const bool bImmobileInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Immobile);
+    const bool bImmobileForcedByServer = bIsAuthority && HasOwnerGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+    if (bImmobileInput || bImmobileForcedByServer)
+    {
+        NewStateFlags |= EROPMovementStateFlags::Immobile;
+    }
+
     /* Action : 조작 중인 클라이언트가 보낸 입력 플래그를 따른다.
        서버는 자신의 ASC 태그로도 검사해서, 클라이언트가 플래그를 빼고 보내도 느린 속도로 계산한다.
        (AI가 조작하는 몬스터는 입력 플래그가 없으므로 이 서버 검사만으로 적용된다) */
     const bool bActionInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Action);
-    const bool bIsAuthority = (ROLE_Authority == GetOwnerRole());
     const bool bActionForcedByServer = bIsAuthority && HasOwnerGameplayTag(ROPGameplayTags::State_Action);
     const bool bAction = bActionInput || bActionForcedByServer;
     if (bAction)
@@ -391,7 +455,7 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
        행동 중이거나 전신 어빌리티 실행 중에는 가드 이동 상태가 되지 않는다. */
     const bool bGuardInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Guard);
     const bool bGuardForcedByServer = bIsAuthority && HasOwnerGameplayTag(ROPGameplayTags::State_Guard_InputPress);
-    const bool bGuard = (bGuardInput || bGuardForcedByServer) && !bAction && !bUseAbility;
+    const bool bGuard = (bGuardInput || bGuardForcedByServer) && !bAction && !bUseAbility && !bIncapacitated;
     if (bGuard)
     {
         NewStateFlags |= EROPMovementStateFlags::Guard;
@@ -400,7 +464,7 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
     /* Sprint : 입력이 켜져 있고, 행동/전신 어빌리티/가드 중이 아니고, 질주 차단 태그가 없을 때만 실제 질주 상태가 된다.
        행동/전신 어빌리티/가드 중에는 질주 상태 자체가 꺼지므로 스태미나 소모 등 질주에 딸린 처리도 함께 멈춘다.
        질주 어빌리티는 끝나지 않으므로, 질주 키를 누른 채 가드를 풀면 바로 질주로 돌아간다. */
-    const bool bSprint = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Sprint) && !bAction && !bUseAbility && !bGuard && !IsSprintBlocked();
+    const bool bSprint = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Sprint) && !bAction && !bUseAbility && !bGuard && !bIncapacitated && !IsSprintBlocked();
     if (bSprint)
     {
         NewStateFlags |= EROPMovementStateFlags::Sprint;
@@ -409,7 +473,7 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
     /* Focus(타겟잠금) : 입력 플래그가 켜져 있고, 이 머신의 타겟잠금 컴포넌트에 대상이 있을 때만.
        (조작 중인 머신 = 자기가 고른 대상, 서버 = 검증해 받은 대상) 질주 중에는 이동 방향으로 달린다. */
     FVector TargetLockLocation;
-    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Focus) && !bSprint && GetTargetLockLocation(TargetLockLocation))
+    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Focus) && !bSprint && !bIncapacitated && GetTargetLockLocation(TargetLockLocation))
     {
         NewStateFlags |= EROPMovementStateFlags::Focus;
     }
@@ -456,6 +520,18 @@ FRotator UROPCharacterMovementComponent::ComputeOrientToMovementRotation(const F
     return Super::ComputeOrientToMovementRotation(CurrentRotation, DeltaTime, DeltaRotation);
 }
 
+void UROPCharacterMovementComponent::PhysicsRotation(float DeltaTime)
+{
+    /* 행동 불능(기절·사망)·이동 정지(상호작용 등) : 컨트롤러 방향·이동 방향·잠금 대상 어느 쪽으로도 돌지 않는다.
+       (몽타주 루트 모션의 회전은 여기가 아니라 루트 모션 처리에서 적용된다) */
+    if (IsIncapacitated() || IsImmobile())
+    {
+        return;
+    }
+
+    Super::PhysicsRotation(DeltaTime);
+}
+
 void UROPCharacterMovementComponent::OnMovementInputTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
     /* Tag는 등록한 태그 그대로 온다. (하위 태그가 붙어도 등록한 상위 태그로 호출된다) */
@@ -463,7 +539,8 @@ void UROPCharacterMovementComponent::OnMovementInputTagChanged(const FGameplayTa
     {
         if (Binding.Tag == Tag)
         {
-            SetMovementInputFlag(Binding.InputFlag, NewCount > 0);
+            /* 같은 플래그를 켜는 다른 태그가 남아 있으면 켜 둔다 (예 : 기절 → 사망으로 넘어갈 때 State.Downed가 빠져도 State.Dead) */
+            SetMovementInputFlag(Binding.InputFlag, NewCount > 0 || HasAnyTagForInputFlag(Binding.InputFlag));
             return;
         }
     }

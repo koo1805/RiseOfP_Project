@@ -17,7 +17,7 @@
 UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
 {
     /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Attack_Combo));
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Action_Attack_Combo));
 
     /* 어빌리티 실행 동안 지정되는 상태 태그.
        이동 컴포넌트가 State.UseAbility를 감시해서 가드 / 질주 상태를 끈다. (UROPCharacterMovementComponent::BindAbilitySystem) */

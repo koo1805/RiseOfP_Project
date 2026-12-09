@@ -4,6 +4,8 @@
 #include "ROPAttributeSetCommon.h"
 #include <Net/UnrealNetwork.h>
 #include <GameplayEffectExtension.h>
+#include <AbilitySystemBlueprintLibrary.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 UROPAttributeSetCommon::UROPAttributeSetCommon()
 {
@@ -61,15 +63,59 @@ void UROPAttributeSetCommon::PostGameplayEffectExecute(const FGameplayEffectModC
         const float Damage = GetIncomingDamage();
         SetIncomingDamage(0.f);
 
-        if (Damage > 0.f)
+        /* 쓰러졌거나 죽은 뒤에는 피해를 받지 않는다 */
+        if (Damage > 0.f && !IsDownedOrDead())
         {
             SetHealth(FMath::Clamp(GetHealth() - Damage, 0.f, GetMaxHealth()));
+
+            if (GetHealth() <= 0.f)
+            {
+                SendHealthDepletedEvent(Data, Damage);
+            }
         }
     }
     else if (Data.EvaluatedData.Attribute == GetHealthAttribute())
     {
         SetHealth(FMath::Clamp(GetHealth(), 0.f, GetMaxHealth()));
+
+        /* 피해 경로가 아닌 GE가 Health를 직접 0으로 만든 경우 (즉사 GE 등) */
+        if (GetHealth() <= 0.f && !IsDownedOrDead())
+        {
+            SendHealthDepletedEvent(Data, FMath::Abs(Data.EvaluatedData.Magnitude));
+        }
     }
+}
+#pragma endregion
+
+#pragma region[Health Depleted]
+bool UROPAttributeSetCommon::IsDownedOrDead() const
+{
+    const UAbilitySystemComponent* OwnerASC = GetOwningAbilitySystemComponent();
+    if (!IsValid(OwnerASC))
+    {
+        return false;
+    }
+
+    return OwnerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed)
+        || OwnerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead);
+}
+
+void UROPAttributeSetCommon::SendHealthDepletedEvent(const FGameplayEffectModCallbackData& Data, float Damage) const
+{
+    const FGameplayEffectContextHandle& ContextHandle = Data.EffectSpec.GetContext();
+
+    FGameplayEventData EventData;
+    EventData.EventTag = ROPGameplayTags::Event_Character_Health_Depleted;
+    EventData.Instigator = ContextHandle.GetOriginalInstigator();      // 피해를 준 쪽 (ASC 소유 액터)
+    EventData.Target = Data.Target.GetAvatarActor();                     // 쓰러진 캐릭터
+    EventData.OptionalObject = ContextHandle.GetEffectCauser();          // 피해를 낸 것 (무기, 투사체 등)
+    EventData.ContextHandle = ContextHandle;
+    EventData.EventMagnitude = Damage;                                   // 마지막 피해량
+    Data.EffectSpec.GetAllAssetTags(EventData.InstigatorTags);           // 피해 GE의 태그 (피해 종류 구분용)
+
+    /* 같은 프레임에 피해가 여러 번 들어와도 체력 0 처리 어빌리티는 이미 실행 중이라 다시 발동하지 않는다.
+       어빌리티가 State.Downed / State.Dead를 붙인 뒤로는 IsDownedOrDead()에서 걸러진다 */
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(GetOwningActor(), ROPGameplayTags::Event_Character_Health_Depleted, EventData);
 }
 #pragma endregion
 

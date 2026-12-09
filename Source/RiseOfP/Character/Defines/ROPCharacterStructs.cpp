@@ -8,4 +8,5 @@ void FROPMoveMontageRepInfo::Reset()
     Montage = nullptr;
     PlayRate = 1.f;
     StopBlendOutTime = -1.f;
+    OpeningSection = NAME_None;
 }

@@ -27,6 +27,10 @@ public:
     UPROPERTY()
     float StopBlendOutTime = -1.f;
 
+    /* 오프닝 몽타주 섹션 이름 */
+    UPROPERTY()
+    FName OpeningSection;
+
 public:
     void Reset();
 };

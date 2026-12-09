@@ -25,6 +25,12 @@ enum class EROPMovementInputFlags : uint8
     /* 전신 어빌리티(공격 등) 실행 중. Action과 같은 이유로 입력 플래그에 둔다.
        조작 중인 머신의 태그(State.UseAbility 및 하위 태그)로 켜진다. */
     UseAbility = 1 << 4,
+
+    /* 행동 불능 (기절·사망). 조작 중인 머신의 태그(State.Downed, State.Dead)로 켜진다. Action과 같은 이유로 입력 플래그에 둔다. */
+    Incapacitated = 1 << 5,
+
+    /* 이동 정지 (상호작용 등). 조작 중인 머신의 태그(State.Movement.Immobile)로 켜진다. Action과 같은 이유로 입력 플래그에 둔다. */
+    Immobile = 1 << 6,
 };
 ENUM_CLASS_FLAGS(EROPMovementInputFlags);
 
@@ -51,5 +57,12 @@ enum class EROPMovementStateFlags : uint8
 
     /* 전신 어빌리티(공격 등) 실행 중. 속도 제한은 없고, 이 상태인 동안 가드·질주 상태가 꺼진다 */
     UseAbility = 1 << 4,
+
+    /* 행동 불능 (기절·사망). 최대 속도 0, 회전 안 함, 질주·가드·포커스 상태가 꺼진다 (몽타주 루트 모션은 그대로 적용) */
+    Incapacitated = 1 << 5,
+
+    /* 이동 정지 (상호작용 등). 최대 속도 0, 회전 안 함 (몽타주 루트 모션은 그대로 적용).
+       질주·가드는 함께 붙는 State.Action으로 꺼진다 */
+    Immobile = 1 << 6,
 };
 ENUM_CLASS_FLAGS(EROPMovementStateFlags);

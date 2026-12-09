@@ -10,7 +10,7 @@ UROPGA_GuardInput::UROPGA_GuardInput()
     SetActivateInputTrigger(ETriggerEvent::Started);
 
     /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Guard));
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Action_Guard));
 
     /* 가드 입력을 누르는 동안 부여되는 상태 태그.
        이동 컴포넌트가 이 태그의 추가/제거를 감시해서 가드 입력 플래그를 켜고 끈다.

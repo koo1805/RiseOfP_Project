@@ -18,7 +18,7 @@ UROPGA_SwitchWeapon::UROPGA_SwitchWeapon()
     SetActivateInputTrigger(ETriggerEvent::Triggered);
 
     /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_SwitchWeapon));
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Action_SwitchWeapon));
 
     /* 어빌리티 실행 동안 지정되는 상태 태그 */
     ActivationOwnedTags.AddTag(ROPGameplayTags::State_Action_WeaponSwitch);

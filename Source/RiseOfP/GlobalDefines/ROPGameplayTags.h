@@ -24,6 +24,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_QuickSlot_Use);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Interact);
 #pragma endregion
 
 #pragma region [Monster]
@@ -34,12 +35,27 @@ namespace ROPGameplayTags
 
 #pragma region [Ability]
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Sprint);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_SwitchWeapon);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Guard);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Attack_Combo);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_TargetLock);
+    /* 행동 : 캐릭터가 스스로 하는 것. 기절·사망·피격 등 Reaction이 통째로 취소·차단한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Sprint);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_SwitchWeapon);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Guard);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack_Combo);
+    /* 상호작용 어빌리티 (실행 중 State.Action.Interact). 종류별 하위 태그 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact);
+    /* 기절한 동료 소생 (살려 주는 쪽) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
+
+    /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Mode);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Mode_TargetLock);
+
+    /* 반응 : 몸에 일어나는 일. Action을 끊는 쪽 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_HealthDepleted);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Revived);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Death);
 #pragma endregion
 
 #pragma region [State]
@@ -54,10 +70,22 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard_Guarding);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_WeaponSwitch);
+    /* 상호작용 중. State.Action 아래라 공격·무기 교체가 막히고 질주·가드 상태가 꺼진다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Interact);
+    /* 이동 제한 상태. Immobile = 이동·회전 불가 (이동 컴포넌트가 감시) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement_Immobile);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Attack);
-    /* 타겟잠금 중 (UROPGA_TargetLock). 이동 컴포넌트가 감시해 Focus 입력 플래그를 켠다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_TargetLock);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
+    /* 쓰러진 방향 (체력 0 처리 Ability가 정한다). 몽타주 접미사 : Front = _F(앞에서 맞아 위를 보고 쓰러짐), Back = _B(엎드려 쓰러짐).
+       기절 중 ASC에 붙고(소생 Ability가 읽고 뗀다), 사망 이벤트의 TargetTags에도 실린다.
+       State.Downed 아래에 두지 않는다 (State.Downed 부모 검사에 걸려 일어난 뒤에도 기절로 판정되기 때문) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Front);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Back);
 #pragma endregion
 
 #pragma region [InputWindow]
@@ -83,6 +111,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Player_Fable);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Monster);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Monster_GroggyGauge);
+    /* 피해량 (피해 GE의 SetByCaller) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
 #pragma endregion
 
 #pragma region [Event]
@@ -95,6 +125,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_SprintEnd);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_GuardStart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_GuardEnd);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Revive);
 
     /* 어빌리티 실행 중 조작 중인 클라이언트가 서버의 같은 어빌리티로 보내는 이벤트 (SendClientEventToServer) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);
@@ -108,6 +142,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_InputWindow);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_InputWindow_Open);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_InputWindow_Close);
+
+    /* 상호작용 이벤트. 상호작용 대상(IROPInteractableInterface)이 돌려주는 태그이자 실제 상호작용 어빌리티의 트리거.
+       이벤트 데이터 : Instigator = 상호작용하는 캐릭터, Target = 상호작용 대상 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Revive);
 #pragma endregion
 
 #pragma region [Item]

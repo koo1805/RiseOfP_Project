@@ -113,6 +113,48 @@ private:
     void OnInput_LookHeld(const FInputActionValue& InputActionValue);
 #pragma endregion
 
+#pragma region [Test Commands]
+    /*
+     * 체력·기절·사망·소생 시험용 콘솔 명령 (개발 빌드 전용, Shipping에서는 아무것도 하지 않는다).
+     * 클라이언트에서 입력하면 같은 명령을 ServerExec로 서버의 이 컨트롤러에 넘겨 서버에서 실행한다.
+     * (직접 "ServerExec ROPDamageSelf 30"으로 입력해도 같다)
+     */
+public:
+    /* 내 캐릭터에게 피해 */
+    UFUNCTION(Exec)
+    void ROPDamageSelf(float Amount = 30.f);
+
+    /* 타겟잠금 대상, 없으면 가장 가까운 살아 있는 몬스터(TestDamageTargetRange 안)에게 피해 */
+    UFUNCTION(Exec)
+    void ROPDamageTarget(float Amount = 30.f);
+
+    /* 내 캐릭터의 체력을 0으로 만든다 (최대 체력만큼 피해) */
+    UFUNCTION(Exec)
+    void ROPKillSelf();
+
+    /* 내 캐릭터에게 소생 이벤트(Event.Character.Revive)를 보낸다 (기절 중일 때만 소생됨) */
+    UFUNCTION(Exec)
+    void ROPReviveSelf();
+
+private:
+    /* 클라이언트면 명령을 서버로 넘기고 true를 반환한다 */
+    bool ForwardTestCommandToServer(const FString& Command);
+
+    /* 서버 : 대상에게 테스트 피해 GE를 적용한다 (가해자 = 이 컨트롤러의 PlayerState ASC) */
+    void ApplyTestDamage(AActor* Target, float Amount);
+
+    /* 서버 : ROPDamageTarget의 대상 (타겟잠금 대상 → 가장 가까운 살아 있는 몬스터) */
+    AActor* FindTestDamageTarget() const;
+
+    /* ROPDamageTarget에서 잠금 대상이 없을 때 몬스터를 찾는 거리 (cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Test")
+    float TestDamageTargetRange = 2000.f;
+
+    /* 테스트 피해 GE (Instant, IncomingDamage += SetByCaller Data.Damage). BP_PlayerController에서 지정 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Test")
+    TSubclassOf<class UGameplayEffect> TestDamageEffectClass;
+#pragma endregion
+
 #pragma region [Variables]
 protected:
     /* 캐싱된 PlayerInputComponent 약포인터 */

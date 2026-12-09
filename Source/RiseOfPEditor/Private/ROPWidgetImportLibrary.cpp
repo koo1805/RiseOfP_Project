@@ -16,6 +16,10 @@
 #include "Components/Button.h"
 #include "Components/Image.h"
 #include "Components/TextBlock.h"
+#include "Components/ListViewBase.h"
+#include "Blueprint/IUserObjectListEntry.h"
+#include "Animation/MovieSceneWidgetMaterialTrack.h"
+#include "Sections/MovieSceneParameterSection.h"
 #include "Channels/MovieSceneChannelProxy.h"
 #include "Dom/JsonObject.h"
 #include "FileHelpers.h"
@@ -364,6 +368,38 @@ namespace ROPWidgetImport
 		const FString* M = Map.Find(Type);
 		UClass* C = FindFirstObject<UClass>(M ? **M : *Type, EFindFirstObjectOptions::ExactClass);
 		return C && C->IsChildOf(UWidget::StaticClass()) && !C->HasAnyClassFlags(CLASS_Abstract) ? C : nullptr;
+	}
+
+	/** 위젯 트리의 ListView/TileView 항목 위젯 블루프린트에 User Object List Entry 인터페이스가 없으면 추가하고 다시 컴파일·저장한다 */
+	static void EnsureListEntryInterfaces(UWidgetBlueprint* BP, FContext& Ctx)
+	{
+		if (!BP || !BP->WidgetTree)
+		{
+			return;
+		}
+		TSet<UBlueprint*> Done;
+		BP->WidgetTree->ForEachWidget([&](UWidget* W)
+		{
+			const UListViewBase* List = Cast<UListViewBase>(W);
+			UClass* EntryClass = List ? List->GetEntryWidgetClass().Get() : nullptr;
+			UBlueprint* EntryBP = EntryClass ? UBlueprint::GetBlueprintFromClass(EntryClass) : nullptr;
+			if (!EntryBP || Done.Contains(EntryBP) || EntryClass->ImplementsInterface(UUserObjectListEntry::StaticClass()))
+			{
+				return;
+			}
+			Done.Add(EntryBP);
+			if (FBlueprintEditorUtils::ImplementNewInterface(EntryBP, UUserObjectListEntry::StaticClass()->GetClassPathName()))
+			{
+				FKismetEditorUtilities::CompileBlueprint(EntryBP);
+				EntryBP->MarkPackageDirty();
+				UEditorLoadingAndSavingUtils::SavePackages({ EntryBP->GetPackage() }, false);
+				Ctx.Notes.Add(FString::Printf(TEXT("list entry interface added: %s (for %s)"), *EntryBP->GetName(), *W->GetName()));
+			}
+			else
+			{
+				Ctx.Notes.Add(FString::Printf(TEXT("list entry interface FAILED: %s (for %s)"), *EntryBP->GetName(), *W->GetName()));
+			}
+		});
 	}
 
 	static ERichCurveExtrapolation Extrap(const TSharedPtr<FJsonObject>& C, const TCHAR* Field)
@@ -822,10 +858,131 @@ namespace ROPWidgetImport
 			return W;
 		}
 
+		/**
+		 * 위젯 머티리얼 트랙(브러시 머티리얼의 스칼라·색 파라미터 애니메이션, 예: 디졸브 Dissolve_Control) 복원.
+		 * 파라미터 섹션에 파라미터마다 키 하나로 항목을 만든 뒤, 원작 커브(시간·값·탄젠트·보간)를 FillChannel로 통째로 덮어쓴다.
+		 */
+		void BuildWidgetMaterialTrack(UMovieScene* MS, const FGuid& Guid, const FExports& Ex, const TSharedPtr<FJsonObject>& TE, FContext& Ctx, int32& TrackCount)
+		{
+			UMovieSceneWidgetMaterialTrack* Track = MS->AddTrack<UMovieSceneWidgetMaterialTrack>(Guid);
+			if (!Track)
+			{
+				Ctx.Notes.Add(TEXT("could not add track MovieSceneWidgetMaterialTrack"));
+				return;
+			}
+			const TSharedPtr<FJsonObject> TP = Props(TE);
+			TArray<FName> Path;
+			const TArray<TSharedPtr<FJsonValue>>* PathJson = nullptr;
+			if (TP->TryGetArrayField(TEXT("BrushPropertyNamePath"), PathJson))
+			{
+				for (const TSharedPtr<FJsonValue>& V : *PathJson)
+				{
+					Path.Add(FName(*V->AsString()));
+				}
+			}
+			if (Path.Num() == 0)
+			{
+				Path.Add(TEXT("Brush"));
+			}
+			Track->SetBrushPropertyNamePath(Path);
+			++TrackCount;
+
+			const TArray<TSharedPtr<FJsonValue>>* Sections = nullptr;
+			if (!TP->TryGetArrayField(TEXT("Sections"), Sections))
+			{
+				return;
+			}
+			for (const TSharedPtr<FJsonValue>& SRef : *Sections)
+			{
+				const TSharedPtr<FJsonObject> SE = At(Ex, SRef);
+				if (!SE.IsValid())
+				{
+					continue;
+				}
+				UMovieSceneParameterSection* Section = Cast<UMovieSceneParameterSection>(Track->CreateNewSection());
+				if (!Section)
+				{
+					continue;
+				}
+				const TSharedPtr<FJsonObject> SP = Props(SE);
+				const TArray<TSharedPtr<FJsonValue>>* Scalars = nullptr;
+				if (SP->TryGetArrayField(TEXT("ScalarParameterNamesAndCurves"), Scalars))
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Scalars)
+					{
+						const TSharedPtr<FJsonObject> E = Obj(V);
+						const TSharedPtr<FJsonObject>* Curve = nullptr;
+						if (!E.IsValid() || !E->TryGetObjectField(TEXT("ParameterCurve"), Curve))
+						{
+							continue;
+						}
+						const FName Name(*Str(E, TEXT("ParameterName")));
+						Section->AddScalarParameterKey(Name, FFrameNumber(0), 0.f);
+						for (FScalarParameterNameAndCurve& S : Section->GetScalarParameterNamesAndCurves())
+						{
+							if (S.ParameterName == Name)
+							{
+								S.ParameterCurve.Reset();
+								FillChannel(FMovieSceneFloatChannel::StaticStruct(), &S.ParameterCurve, *Curve, Ctx);
+							}
+						}
+					}
+				}
+				const TArray<TSharedPtr<FJsonValue>>* Colors = nullptr;
+				if (SP->TryGetArrayField(TEXT("ColorParameterNamesAndCurves"), Colors))
+				{
+					for (const TSharedPtr<FJsonValue>& V : *Colors)
+					{
+						const TSharedPtr<FJsonObject> E = Obj(V);
+						if (!E.IsValid())
+						{
+							continue;
+						}
+						const FName Name(*Str(E, TEXT("ParameterName")));
+						Section->AddColorParameterKey(Name, FFrameNumber(0), FLinearColor::White);
+						for (FColorParameterNameAndCurves& C : Section->GetColorParameterNamesAndCurves())
+						{
+							if (C.ParameterName != Name)
+							{
+								continue;
+							}
+							const TCHAR* Fields[] = { TEXT("RedCurve"), TEXT("GreenCurve"), TEXT("BlueCurve"), TEXT("AlphaCurve") };
+							FMovieSceneFloatChannel* Channels[] = { &C.RedCurve, &C.GreenCurve, &C.BlueCurve, &C.AlphaCurve };
+							for (int32 i = 0; i < 4; ++i)
+							{
+								const TSharedPtr<FJsonObject>* Curve = nullptr;
+								if (E->TryGetObjectField(Fields[i], Curve))
+								{
+									Channels[i]->Reset();
+									FillChannel(FMovieSceneFloatChannel::StaticStruct(), Channels[i], *Curve, Ctx);
+								}
+							}
+						}
+					}
+				}
+				const TSharedPtr<FJsonObject>* RangeO = nullptr;
+				const TSharedPtr<FJsonObject>* RangeV = nullptr;
+				if (SP->TryGetObjectField(TEXT("SectionRange"), RangeO) && (*RangeO)->TryGetObjectField(TEXT("Value"), RangeV))
+				{
+					Section->SetRange(ReadRange(*RangeV));
+				}
+				else
+				{
+					Section->SetRange(TRange<FFrameNumber>::All());
+				}
+				Track->AddSection(*Section);
+			}
+		}
+
 		void BuildTrack(UMovieScene* MS, const FGuid& Guid, const FExports& Ex, const TSharedPtr<FJsonObject>& TE, FContext& Ctx, int32& TrackCount)
 		{
 			const FString Type = Str(TE, TEXT("Type"));
-			if (Type == TEXT("MovieSceneEventTrack") || Type == TEXT("MovieSceneWidgetMaterialTrack") || Type == TEXT("MovieSceneMaterialParameterCollectionTrack"))
+			if (Type == TEXT("MovieSceneWidgetMaterialTrack"))
+			{
+				BuildWidgetMaterialTrack(MS, Guid, Ex, TE, Ctx, TrackCount);
+				return;
+			}
+			if (Type == TEXT("MovieSceneEventTrack") || Type == TEXT("MovieSceneMaterialParameterCollectionTrack"))
 			{
 				Ctx.Notes.Add(TEXT("anim track left out: ") + Type);
 				return;
@@ -1207,6 +1364,10 @@ namespace ROPWidgetImport
 					BP->OnVariableRemoved(Old);
 				}
 			}
+
+			// 엔진 ListView/TileView는 항목 위젯이 User Object List Entry 인터페이스를 구현해야 컴파일된다
+			// (원작 LListView는 이 조건이 없었다) → 항목 위젯 블루프린트에 인터페이스를 넣는다
+			EnsureListEntryInterfaces(BP, Ctx);
 
 			FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(BP);
 			FKismetEditorUtilities::CompileBlueprint(BP);

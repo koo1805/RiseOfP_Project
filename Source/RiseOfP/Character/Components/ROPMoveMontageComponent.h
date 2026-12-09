@@ -75,6 +75,9 @@ public:
     /* 서버: 마지막 턴이 끝난 뒤 지난 시간(초). 턴 중이면 0, 한 번도 안 돌았으면 아주 큰 값 (회전 쿨타임 판정용) */
     float GetTimeSinceLastTurn() const;
 
+    /* 다음 섹션으로 건너뛰는 함수 */
+    bool JumpMoveMontageToSection(FName SectionKey);
+
 private:
     UFUNCTION()
     void OnRep_MoveMontageInfo(const FROPMoveMontageRepInfo& OldInfo);

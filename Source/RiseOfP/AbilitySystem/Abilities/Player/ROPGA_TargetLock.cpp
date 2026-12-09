@@ -15,7 +15,7 @@ UROPGA_TargetLock::UROPGA_TargetLock()
     SetActivateInputTrigger(ETriggerEvent::Triggered);
 
     /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_TargetLock));
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Mode_TargetLock));
 
     /* 잠긴 동안 부여되는 상태 태그. 이동 컴포넌트가 감시해 Focus 입력 플래그를 켜고 끈다 */
     ActivationOwnedTags.AddTag(ROPGameplayTags::State_TargetLock);
