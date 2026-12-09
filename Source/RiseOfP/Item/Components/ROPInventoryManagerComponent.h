@@ -100,6 +100,16 @@ public:
 
     /* 묶음 안에서 아이템이 장착된 다음 슬롯으로 변경 (무기 전환 Ability 등). 순서는 EquipmentSlots에 적힌 순서 */
     bool SwitchToNextSlot(const FGameplayTag& GroupTag);
+    
+    /* 사용 아이템 처리 함수 -> 현재 선택된 슬롯에 아이템 장착 여부를 검증하고 OnUse 시 효과 적용 및 아이템 수량 감소 */
+    bool UseItem(const FGuid& EntryId, int32 Quantity = 1);
+    
+    /* 그라인더와 같은 Hold 방식의 아이템 사용 시작과 종료) */
+    bool BeginUseItem(const FGuid& EntryId);
+    void EndUseItem(const FGuid& EntryId, bool bConsume);
+    
+    /* 퀵슬롯 그룹을 전환 Upper와 Lower간 전환, 같은 그룹 내이면 다음 슬롯으로 전환(ex. Upper.1 -> Upper.2) */
+    bool SwitchQuickSlotGroup(const FGameplayTag& GroupTag);
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -109,6 +119,9 @@ public:
 
     /* 장착 해제 요청 (서버에서 부르면 바로 적용) */
     void RequestUnequipItem(const FGameplayTag& SlotTag);
+    
+    /* 퀵슬롯 그룹 전환 요청 (ex. Upper에서 Lower로 전환) / 같은 묶음 내에서 호출되면 다음 슬롯으로 전환 (서버에서 부르면 바로 적용) */
+    void RequestSwitchQuickSlotGroup(const FGameplayTag& GroupTag);
 
 private:
     UFUNCTION(Server, Reliable)
@@ -116,6 +129,9 @@ private:
 
     UFUNCTION(Server, Reliable)
     void ServerRequestUnequipItem(FGameplayTag SlotTag);
+    
+    UFUNCTION(Server, Reliable)
+    void ServerRequestSwitchQuickSlotGroup(FGameplayTag GroupTag, uint8 RequestId);
 #pragma endregion
 
 #pragma region[Query Functions]
@@ -152,6 +168,12 @@ public:
 
     /* 현재 인벤토리 내용을 로그로 출력 (디버그용. 콘솔 명령 ROP.DumpInventory) */
     void DumpInventory() const;
+    
+    /* 현재 선택된 퀵슬롯 그룹 */
+    const FGameplayTag& GetSelectedQuickSlotGroup() const {return SelectedQuickSlotGroup; }
+    
+    /* 퀵슬롯 전환 응답을 기다리는 중인지 확인*/
+    bool IsQuickSlotSwitchPending() const {return bQuickSlotSwitchPending; }
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -189,10 +211,16 @@ private:
     void HandleEntryAdded(const FROPInventoryEntry& Entry);
     void HandleEntryRemoved(const FROPInventoryEntry& Entry);
     void HandleEntryChanged(const FROPInventoryEntry& Entry);
+    
+    /* 이 머신의 선택 묶음 갱신 및 통지 */
+    void SetSelectedQuickSlotGroup(const FGameplayTag& GroupTag);
 
 private:
     UFUNCTION()
     void OnRep_ActiveSlots(const TArray<FROPActiveEquipmentSlot>& PreviousActiveSlots);
+    
+    UFUNCTION()
+    void OnRep_QuickSlotRequestId();
 #pragma endregion
 
 public:
@@ -219,6 +247,11 @@ private:
     /* 슬롯 묶음별 활성 슬롯 (묶음이 몇 개 안 되므로 배열로 둔다) */
     UPROPERTY(ReplicatedUsing = OnRep_ActiveSlots)
     TArray<FROPActiveEquipmentSlot> ActiveSlots;
+    
+    /* 서버가 마지막으로 처리한 퀵슬롯 묶음 키 요청 번호 (소유 클라이언트에게만 복제)
+       같은 프레임에 바뀐 ActiveSlots와 함께 도착한다 */
+    UPROPERTY(ReplicatedUsing = OnRep_QuickSlotRequestId)
+    uint8 QuickSlotRequestId = 0;
 
 private:
     /* 사용할 장비 슬롯 목록. 같은 묶음 안에서는 여기 적힌 순서가 슬롯 전환 순서가 된다 */
@@ -232,8 +265,25 @@ private:
     /* 초기 보유 아이템 */
     UPROPERTY(EditDefaultsOnly, Category = "Inventory|Initial")
     TArray<FROPInitialItemEntry> InitialItems;
+    
+    /* 퀵슬롯 묶음들의 부모 태그. 이 태그 바로 아래 묶음만 선택 / 사용 대상 */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory|QuickSlot", meta = (Categories = "Item.EquipmentSlots"))
+    FGameplayTag QuickSlotRootTag;
+
+    /* 시작 선택 묶음 */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory|QuickSlot", meta = (Categories = "Item.EquipmentSlots"))
+    FGameplayTag InitialQuickSlotGroup;
 
 private:
     /* 아이템 속성(Ability / GameplayEffect) 적용 헬퍼. 적용한 핸들을 항목별로 보관한다 (서버에서만 값이 있다) */
     FROPItemEffectApplier ItemEffectApplier;
+    
+private:
+    /* 이 머신의 선택 묶음 (클라이언트는 예측값).
+      예측값을 ActiveSlots에 직접 쓰지 않는다 : 예측이 어긋났는데 서버 값이 그대로면 그 값은 다시 오지 않는다 */
+    FGameplayTag SelectedQuickSlotGroup;
+    
+    /* 소유 클라이언트 : 마지막으로 보낸 요청 번호 / 묶음 안 슬롯 전환 응답 대기 */
+    uint8 LastQuickSlotRequestId = 0;
+    bool bQuickSlotSwitchPending = false;
 };

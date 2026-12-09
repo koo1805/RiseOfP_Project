@@ -10,6 +10,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Native, "Input.Native");
     UE_DEFINE_GAMEPLAY_TAG(Input_Native_Move, "Input.Native.Move");
     UE_DEFINE_GAMEPLAY_TAG(Input_Native_Look, "Input.Native.Look");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Native_QuickSlot_Upper, "Input.Native.QuickSlot.Upper");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Native_QuickSlot_Lower, "Input.Native.QuickSlot.Lower");
 
     /* Ability 입력들 */
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability, "Input.Ability");
@@ -76,6 +78,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Back, "State.FallDirection.Back");
+
+    UE_DEFINE_GAMEPLAY_TAG(State_Item, "State.Item");
+    UE_DEFINE_GAMEPLAY_TAG(State_Item_Use, "State.Item.Use");
+    UE_DEFINE_GAMEPLAY_TAG(State_Item_Pickup, "State.Item.Pickup");
 #pragma endregion
 
 #pragma region [InputWindow]
@@ -122,6 +128,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo, "Event.Ability.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo_Advance, "Event.Ability.Combo.Advance");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_QuickSlot, "Event.Ability.QuickSlot");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_QuickSlot_UseItem, "Event.Ability.QuickSlot.UseItem");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_InputWindow, "Event.InputWindow");
@@ -146,5 +154,14 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons_2, "Item.EquipmentSlots.Weapons.2");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_LegionArm, "Item.EquipmentSlots.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_LegionArm_1, "Item.EquipmentSlots.LegionArm.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots, "Item.EquipmentSlots.QuickSlots");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots, "Item.EquipmentSlots.QuickSlots.UpperSlots");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots_1, "Item.EquipmentSlots.QuickSlots.UpperSlots.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots_2, "Item.EquipmentSlots.QuickSlots.UpperSlots.2");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots_3, "Item.EquipmentSlots.QuickSlots.UpperSlots.3");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots, "Item.EquipmentSlots.QuickSlots.LowerSlots");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_1, "Item.EquipmentSlots.QuickSlots.LowerSlots.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_2, "Item.EquipmentSlots.QuickSlots.LowerSlots.2");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_3, "Item.EquipmentSlots.QuickSlots.LowerSlots.3");
 #pragma endregion
 }

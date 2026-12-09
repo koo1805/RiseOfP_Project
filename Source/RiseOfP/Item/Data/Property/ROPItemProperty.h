@@ -57,6 +57,29 @@ public:
     TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
 };
 
+// 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용
+UENUM()
+enum class EROPItemUseMode : uint8
+{
+    Instant = 0,
+    Hold
+};
+
+USTRUCT(BlueprintType, DisplayName=QuickSlotItem)
+struct FROPItemProperty_SlotItem : public FROPItemProperty
+{
+    GENERATED_BODY()
+    
+    // 아이템이 즉발형인지, 혹은 홀드에 의한 지속형인지 분기
+    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    EROPItemUseMode UseMode = EROPItemUseMode::Instant;
+    
+    // 아이템 사용에 대한 애니메이션 정보를 담을 ActionGroup
+    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
+    
+};
+
 /* GameplayAbility 부여 속성 */
 USTRUCT(BlueprintType, DisplayName = "GrantAbility")
 struct FROPItemProperty_GrantAbility : public FROPItemProperty

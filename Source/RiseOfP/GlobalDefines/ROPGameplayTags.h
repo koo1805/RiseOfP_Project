@@ -13,6 +13,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_Move);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_Look);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_QuickSlot_Upper);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_QuickSlot_Lower);
 
     /* Ability 입력들 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability);
@@ -86,6 +88,12 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Front);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Back);
+
+
+    // 아이템 관련 상태
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item_Use);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item_Pickup);
 #pragma endregion
 
 #pragma region [InputWindow]
@@ -134,6 +142,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo_Advance);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_QuickSlot);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_QuickSlot_UseItem);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterSkill);
 
@@ -163,6 +173,15 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons_2);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_LegionArm);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_LegionArm_1);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_UpperSlots);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_UpperSlots_1);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_UpperSlots_2);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_UpperSlots_3);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots_1);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots_2);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots_3);
 #pragma endregion
 
 }
