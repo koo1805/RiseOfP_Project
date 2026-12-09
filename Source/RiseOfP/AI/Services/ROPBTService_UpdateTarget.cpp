@@ -65,4 +65,15 @@ void UROPBTService_UpdateTarget::UpdateTarget(UBehaviorTreeComponent& OwnerComp)
         /* 이전 타겟을 초기화한다. */
         BlackboardComp->ClearValue(BlackboardKey.SelectedKeyName);
     }
+
+
+    AActor* Target = Cast<AActor>(BlackboardComp->GetValueAsObject(BlackboardKey.SelectedKeyName));
+
+    const float Distance = IsValid(Target) ?
+        static_cast<float>(FVector::Dist2D(
+            OwnerPawn->GetActorLocation(),
+            Target->GetActorLocation()
+        )) : TNumericLimits<float>::Max();
+
+    BlackboardComp->SetValueAsFloat(TEXT("TargetDistance"), Distance);
 }
