@@ -135,6 +135,10 @@ struct FROPHurtboxCacheReport
     // 지원하지 않는 도형이라 무시한 요소 수
     UPROPERTY(BlueprintReadOnly)
     int32 NumNoSupportedShapes = 0;
+
+    // 반지름이 지정된 값보다 작아서 무시한 도형 수
+    UPROPERTY(BlueprintReadOnly)
+    int32 NumTinyShapes = 0;
 };
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
@@ -216,6 +220,10 @@ private:
     // 판정에서 뺄 Bone -> [장신구, 머리카락, 옷 등]
     UPROPERTY(EditAnywhere, Category = "Hurtbox")
     TArray<FName> IgnoredBones;
+
+    // 해당 수치보다 작은 반지름의 도형을 판정에서 빼기 위한 변수
+    UPROPERTY(EditAnywhere, Category = "Hurtbox", meta = (ClampMin = "0.0", Units = "cm"))
+    float MinShapeRadius = 2.0f;
 
     // Box 도형 허용 여부 플래그 -> false 일 때 box무시
     UPROPERTY(EditAnywhere, Category = "Hurtbox")

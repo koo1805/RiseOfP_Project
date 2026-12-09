@@ -197,6 +197,12 @@ void UROPHurtboxComponent::ForceRebuildCache()
         ROP_SUBLOG(LogROPCharacter, Log, TEXT("[%s] HitPhysicsAsset is Not set. Using Mesh Physics Asset: [ %s ]"), *GetNameSafe(GetOwner()), *GetNameSafe(PhysicsAsset));
     }
 
+    if (CacheReport.NumTinyShapes > 0)
+    {
+        ROP_SUBLOG(LogROPCharacter, Log, TEXT("[%s] Hurtbox <<%s>> Tiny Shapes : %d Ignored (Radius < %.1f cm)"), 
+            *GetNameSafe(GetOwner()), *GetNameSafe(PhysicsAsset), CacheReport.NumTinyShapes, MinShapeRadius);
+    }
+
     if (CacheReport.NumMissingBoneBodies > 0 || CacheReport.NumNoSupportedShapes > 0)
     {
         ROP_SUBLOG(LogROPCharacter, Warning, TEXT("[%s] Hurtbox <<%s>> shapes: %d | Missing Bone: %d | NotSupportShape: %d | Ignored Bone: %d"),
@@ -312,6 +318,14 @@ void UROPHurtboxComponent::CacheShapesFromPhysicsAsset(UPhysicsAsset* PhysicsAss
         // Sphere
         for (const FKSphereElem& Elem : AggGeom.SphereElems)
         {
+            // 너무 작은 도형은 뺌
+            if (Elem.Radius < MinShapeRadius)
+            {
+                ++CacheReport.NumTinyShapes;
+                ++NumSupported;
+                continue;
+            }
+
             FROPHurtboxShape& Shape = CachedShapes.AddDefaulted_GetRef();
             Shape.BoneName = BoneName;
             Shape.BoneIndex = BoneIndex;
@@ -324,6 +338,14 @@ void UROPHurtboxComponent::CacheShapesFromPhysicsAsset(UPhysicsAsset* PhysicsAss
         // Capsule [Sphyl] -> 길이는 두 Sphere사이의 거리
         for (const FKSphylElem& Elem : AggGeom.SphylElems)
         {
+            // 너무 작은 도형은 뺌
+            if (Elem.Radius < MinShapeRadius)
+            {
+                ++CacheReport.NumTinyShapes;
+                ++NumSupported;
+                continue;
+            }
+
             FROPHurtboxShape& Shape = CachedShapes.AddDefaulted_GetRef();
             Shape.BoneName = BoneName;
             Shape.BoneIndex = BoneIndex;
