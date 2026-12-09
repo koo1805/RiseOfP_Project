@@ -38,6 +38,11 @@ public:
 	static bool AddRenderScaleTrack(UWidgetBlueprint* WidgetBlueprint, FName AnimName, FName WidgetName,
 		const TArray<float>& Times, const TArray<float>& ScaleX, const TArray<float>& ScaleY);
 
+	/** Adds a Render Transform track on widget WidgetName that keys only the translation (X[i], Y[i] in slate units at Times[i]). */
+	UFUNCTION(BlueprintCallable, Category = "ROP|WidgetAnimation")
+	static bool AddRenderTranslationTrack(UWidgetBlueprint* WidgetBlueprint, FName AnimName, FName WidgetName,
+		const TArray<float>& Times, const TArray<float>& X, const TArray<float>& Y);
+
 	/** One line per animation: name, playback range, bindings and tracks with their keys. */
 	UFUNCTION(BlueprintCallable, Category = "ROP|WidgetAnimation")
 	static FString DescribeWidgetAnimations(UWidgetBlueprint* WidgetBlueprint);

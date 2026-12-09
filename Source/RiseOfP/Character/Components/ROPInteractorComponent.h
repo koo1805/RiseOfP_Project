@@ -57,6 +57,17 @@ public:
     UFUNCTION(BlueprintPure, Category = "Interaction")
     FGameplayTag GetCurrentEventTag() const;
 
+    /* 현재 대상의 표시 이름 (대상이 없거나 이름이 없으면 빈 문구) */
+    UFUNCTION(BlueprintPure, Category = "Interaction")
+    FText GetCurrentDisplayName() const;
+
+    /**
+     * 감지를 막는다 (예 : 내가 기절·사망한 동안). 막으면 콜리전을 끄고 후보·대상을 비운다.
+     * 조작 중인 머신이 아니면 막지 않아도 원래 꺼져 있다.
+     */
+    UFUNCTION(BlueprintCallable, Category = "Interaction")
+    void SetDetectionBlocked(bool bBlocked);
+
     /* 서버 검증 거리 (상호작용자 위치 ~ 대상 GetInteractionLocation()) */
     float GetMaxInteractDistance() const { return MaxInteractDistance; }
 
@@ -72,7 +83,7 @@ public:
     FROPOnInteractionTargetChanged OnInteractionTargetChanged;
 
 private:
-    /* 소유 폰이 이 머신에서 조작 중이면 감지를 켜고, 아니면 끈다 */
+    /* 소유 폰이 이 머신에서 조작 중이고 막혀 있지 않으면 감지를 켜고, 아니면 끈다 */
     void UpdateDetectionEnabled();
 
     UFUNCTION()
@@ -98,9 +109,10 @@ private:
 
 #pragma region[Member Variables]
 protected:
-    /* 서버 검증 거리 (cm). 캡슐 앞쪽 끝 + 대상 트리거 반경보다 조금 크게 */
+    /* 검증 거리 (cm, 상호작용자 액터 위치 ~ 대상 GetInteractionLocation()).
+       감지가 닿는 거리(캡슐 앞 85 + 반지름 55 + 대상 트리거 반경 120 = 약 260)보다 커야 감지된 대상이 검증에서 떨어지지 않는다 */
     UPROPERTY(EditDefaultsOnly, Category = "Interaction", meta = (ClampMin = "0"))
-    float MaxInteractDistance = 250.f;
+    float MaxInteractDistance = 300.f;
 
     /* 점수의 거리 기준 (cm). 거리 / 이 값 = 거리 점수 */
     UPROPERTY(EditDefaultsOnly, Category = "Interaction", meta = (ClampMin = "1"))
@@ -122,5 +134,8 @@ private:
     TWeakObjectPtr<AActor> CurrentTarget;
 
     bool bDetectionEnabled = false;
+
+    /* SetDetectionBlocked로 막힘 */
+    bool bDetectionBlocked = false;
 #pragma endregion
 };

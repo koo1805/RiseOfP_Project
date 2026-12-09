@@ -53,6 +53,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "AbilitySystem|Attributes")
     float GetMaxHealth() const;
 
+    /* 기절(State.Downed) 또는 사망(State.Dead) 상태인지. AbilitySystemComponent가 없으면(NPC, PlayerState 연결 전) false */
+    UFUNCTION(BlueprintPure, Category = "AbilitySystem|State")
+    bool IsDownedOrDead() const;
+
 public:
     /*
      * 공통 AttributeSet. AttributeSet은 AbilitySystemComponent의 소유 액터에 있으므로

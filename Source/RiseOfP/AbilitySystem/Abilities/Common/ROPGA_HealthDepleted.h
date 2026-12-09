@@ -16,6 +16,9 @@
  *  - bWaitForRevive = true  (플레이어)    : 기절 상태(State.Downed)로 기다린다. 기절 몽타주 Downed_F / Downed_B.
  *      · 소생 → 소생되는 쪽 Ability(UROPGA_Revived)가 이 Ability를 취소한다
  *      · BleedOutTime 경과 → Event.Character.Death를 보내 사망으로 넘긴다
+ *      · 기절 몽타주 끝 노티파이(Event.Character.Downed.Settled)를 받으면 State.Downed.Settled를 붙이고,
+ *        조작 중인 클라이언트는 SelfReviveInputConfig를 바인딩한다 → 전용 입력으로 셀프 소생(UROPGA_SelfRevive).
+ *        이 Ability가 끝나거나 취소되면(소생·사망) 태그를 떼고 입력을 해제한다.
  *
  * State.Downed는 ActivationOwnedTags로 붙는다 (실행 중에만 있고, 끝나거나 취소되면 자동으로 빠진다).
  * 프로젝트 설정 ReplicateActivationOwnedTags(기본 켜짐)로 다른 클라이언트에도 복제된다.
@@ -40,6 +43,7 @@ public:
 
 public:
     virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+    virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 public:
     /* 가해자가 대상의 앞에 있으면 State.FallDirection.Front, 뒤에 있으면 Back (가해자가 없으면 Front) */
@@ -56,6 +60,25 @@ private:
     UFUNCTION()
     void OnBleedOut();
 
+    /* 기절 몽타주가 끝남 (노티파이 이벤트). 서버·조작 중인 클라이언트 각각 */
+    UFUNCTION()
+    void OnDownedSettled(FGameplayEventData Payload);
+
+    /* 자리 잡음 처리 : State.Downed.Settled 부착 + (조작 중인 클라이언트) 셀프 소생 입력 바인딩. 한 번만 */
+    void SettleDowned();
+
+    /* 셀프 소생 전용 입력 바인딩 / 해제 (조작 중인 클라이언트) */
+    void BindSelfReviveInput();
+    void UnbindSelfReviveInput();
+
+    /* 전용 입력을 ASC의 일반 입력 처리로 넘긴다 → 입력 태그가 지정된 Ability(셀프 소생)가 발동 */
+    void ForwardSelfReviveInput(const FInputActionValue& InputActionValue, FGameplayTag InInputTag, ETriggerEvent InputTrigger);
+    void OnSelfReviveInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag) { ForwardSelfReviveInput(InputActionValue, InInputTag, ETriggerEvent::Started); }
+    void OnSelfReviveInput_Triggered(const FInputActionValue& InputActionValue, FGameplayTag InInputTag) { ForwardSelfReviveInput(InputActionValue, InInputTag, ETriggerEvent::Triggered); }
+    void OnSelfReviveInput_Completed(const FInputActionValue& InputActionValue, FGameplayTag InInputTag) { ForwardSelfReviveInput(InputActionValue, InInputTag, ETriggerEvent::Completed); }
+    void OnSelfReviveInput_Ongoing(const FInputActionValue& InputActionValue, FGameplayTag InInputTag) { ForwardSelfReviveInput(InputActionValue, InInputTag, ETriggerEvent::Ongoing); }
+    void OnSelfReviveInput_Canceled(const FInputActionValue& InputActionValue, FGameplayTag InInputTag) { ForwardSelfReviveInput(InputActionValue, InInputTag, ETriggerEvent::Canceled); }
+
 private:
     /* 켜면 기절 상태로 소생을 기다린다 (플레이어). 끄면 바로 사망 (몬스터) */
     UPROPERTY(EditDefaultsOnly, Category = "Health Depleted")
@@ -70,10 +93,35 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
     FName DownedActionName = TEXT("Downed");
 
+    /**
+     * 기절 몽타주가 끝난 뒤 조작 중인 클라이언트에 추가하는 입력 설정 (매핑 컨텍스트 + Ability 입력 Input.Ability.SelfRevive).
+     * 매핑 우선순위를 높게 두고 상호작용과 같은 키(E)를 쓰면 기절해 있는 동안 그 키가 셀프 소생이 된다.
+     * 비우면 셀프 소생 입력 없음
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
+    TObjectPtr<class UROPInputConfig> SelfReviveInputConfig;
+
+    /**
+     * 기절 몽타주가 끝나 자리 잡을 때 서버가 적용하는 효과 (무한 지속, State.Downed.Settled 부여).
+     * 효과 태그는 다른 클라이언트에도 복제되어 동료 소생 가능 여부·셀프 소생·HUD 안내가 같은 태그를 본다.
+     * 이 Ability가 끝나면 제거한다 (BP GE_DownedSettled : State.Downed가 없어지면 스스로 제거)
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
+    TSubclassOf<class UGameplayEffect> SettledEffectClass;
+
 private:
     /* 발동시킨 이벤트 데이터 (사망 이벤트에 그대로 넘긴다) */
     FGameplayEventData DepletedEventData;
 
     /* 쓰러진 방향 (State.FallDirection.Front / Back) */
     FGameplayTag FallDirection;
+
+    /* 기절 몽타주가 끝나 자리 잡음 처리를 했는지 */
+    bool bSettled = false;
+
+    /* 서버 : 적용한 자리 잡음 효과 */
+    FActiveGameplayEffectHandle SettledEffectHandle;
+
+    /* 바인딩한 셀프 소생 입력 핸들 (해제용) */
+    TArray<uint32> SelfReviveInputHandles;
 };

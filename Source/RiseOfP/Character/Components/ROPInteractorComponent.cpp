@@ -16,9 +16,10 @@ UROPInteractorComponent::UROPInteractorComponent(const FObjectInitializer& Objec
 
     InitCapsuleSize(55.f, 75.f);
     SetRelativeLocation(FVector(85.f, 0.f, 0.f));
+    /* 주의 : 생성자에서 SetCollisionProfileName 뒤에 SetCollisionEnabled를 부르면
+       프로필이 Custom으로 바뀌어 적용되지 않는다 (오브젝트 타입 WorldStatic, 응답 전부 Block).
+       콜리전은 BeginPlay에서 끄고 조작 중인 머신에서만 켠다 (UpdateDetectionEnabled) */
     SetCollisionProfileName(ROPCollision::Profile::InteractCapsule);
-    // 조작 중인 머신에서만 켠다 (UpdateDetectionEnabled)
-    SetCollisionEnabled(ECollisionEnabled::NoCollision);
     SetGenerateOverlapEvents(true);
     SetCanEverAffectNavigation(false);
     SetHiddenInGame(true);
@@ -38,6 +39,11 @@ void UROPInteractorComponent::BeginPlay()
         OwnerPawn->ReceiveControllerChangedDelegate.AddDynamic(this, &ThisClass::HandleControllerChanged);
     }
 
+    /* 일단 끄고(bDetectionEnabled = false와 맞춤), 조작 중인 머신이면 다시 켠다 */
+    /* (BeginPlay 전에 SetDetectionBlocked 등으로 먼저 켜졌어도 여기서 다시 판단) */
+    bDetectionEnabled = false;
+    ClearCandidates();
+    SetCollisionEnabled(ECollisionEnabled::NoCollision);
     UpdateDetectionEnabled();
 }
 
@@ -103,7 +109,13 @@ void UROPInteractorComponent::RefreshTarget()
 FGameplayTag UROPInteractorComponent::GetCurrentEventTag() const
 {
     const IROPInteractableInterface* Interactable = Cast<IROPInteractableInterface>(CurrentTarget.Get());
-    return Interactable ? Interactable->GetInteractionEventTag(GetOwner()) : FGameplayTag();
+    return Interactable ? Interactable->GetInteractionEventTag(GetOwner()) : FGameplayTag::EmptyTag;
+}
+
+FText UROPInteractorComponent::GetCurrentDisplayName() const
+{
+    const IROPInteractableInterface* Interactable = Cast<IROPInteractableInterface>(CurrentTarget.Get());
+    return Interactable ? Interactable->GetInteractionDisplayName() : FText::GetEmpty();
 }
 
 bool UROPInteractorComponent::ValidateInteraction(const AActor* Interactor, const AActor* Target, float MaxDistance, FGameplayTag& OutEventTag)
@@ -136,10 +148,21 @@ bool UROPInteractorComponent::ValidateInteraction(const AActor* Interactor, cons
     return true;
 }
 
+void UROPInteractorComponent::SetDetectionBlocked(bool bBlocked)
+{
+    if (bDetectionBlocked == bBlocked)
+    {
+        return;
+    }
+
+    bDetectionBlocked = bBlocked;
+    UpdateDetectionEnabled();
+}
+
 void UROPInteractorComponent::UpdateDetectionEnabled()
 {
     const APawn* OwnerPawn = Cast<APawn>(GetOwner());
-    const bool bShouldEnable = OwnerPawn && OwnerPawn->IsLocallyControlled();
+    const bool bShouldEnable = !bDetectionBlocked && OwnerPawn && OwnerPawn->IsLocallyControlled();
 
     if (bShouldEnable == bDetectionEnabled)
     {

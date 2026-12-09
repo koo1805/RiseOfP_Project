@@ -24,6 +24,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_TargetLock, "Input.Ability.TargetLock");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_TargetLock_Switch, "Input.Ability.TargetLock.Switch");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Interact, "Input.Ability.Interact");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SelfRevive, "Input.Ability.SelfRevive");
 #pragma endregion
 
 #pragma region [Monster]
@@ -53,6 +54,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_HealthDepleted, "Ability.Reaction.HealthDepleted");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Revived, "Ability.Reaction.Revived");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Death, "Ability.Reaction.Death");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_SelfRevive, "Ability.Reaction.SelfRevive");
 #pragma endregion
 
 #pragma region [State]
@@ -74,6 +76,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Attack, "State.UseAbility.Attack");
     UE_DEFINE_GAMEPLAY_TAG(State_TargetLock, "State.TargetLock");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
+    UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
     UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
@@ -124,6 +127,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Health_Depleted, "Event.Character.Health.Depleted");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Death, "Event.Character.Death");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Revive, "Event.Character.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Downed_Settled, "Event.Character.Downed.Settled");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo, "Event.Ability.Combo");

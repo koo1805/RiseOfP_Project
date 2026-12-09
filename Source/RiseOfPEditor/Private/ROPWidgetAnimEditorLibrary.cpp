@@ -221,6 +221,44 @@ bool UROPWidgetAnimEditorLibrary::AddRenderScaleTrack(UWidgetBlueprint* WidgetBl
 	return true;
 }
 
+bool UROPWidgetAnimEditorLibrary::AddRenderTranslationTrack(UWidgetBlueprint* WidgetBlueprint, FName AnimName, FName WidgetName,
+	const TArray<float>& Times, const TArray<float>& X, const TArray<float>& Y)
+{
+	UWidgetAnimation* Animation = ROPWidgetAnim::FindAnimation(WidgetBlueprint, AnimName);
+	if (nullptr == Animation || Times.Num() == 0 || Times.Num() != X.Num() || Times.Num() != Y.Num())
+	{
+		return false;
+	}
+
+	Animation->Modify();
+	UMovieScene* MovieScene = Animation->MovieScene;
+	MovieScene->Modify();
+
+	const FGuid Guid = ROPWidgetAnim::FindOrAddBinding(WidgetBlueprint, Animation, WidgetName);
+	if (!Guid.IsValid())
+	{
+		return false;
+	}
+
+	UMovieScene2DTransformTrack* Track = MovieScene->AddTrack<UMovieScene2DTransformTrack>(Guid);
+	if (nullptr == Track)
+	{
+		return false;
+	}
+	Track->SetPropertyNameAndPath(TEXT("RenderTransform"), TEXT("RenderTransform"));
+
+	UMovieScene2DTransformSection* Section = Cast<UMovieScene2DTransformSection>(Track->CreateNewSection());
+	Section->SetRange(TRange<FFrameNumber>::All());
+	Section->SetMask(FMovieScene2DTransformMask(EMovieScene2DTransformChannel::Translation));
+	Track->AddSection(*Section);
+
+	ROPWidgetAnim::AddKeys(Section->Translation[0], MovieScene, Times, X);
+	ROPWidgetAnim::AddKeys(Section->Translation[1], MovieScene, Times, Y);
+
+	ROPWidgetAnim::MarkModified(WidgetBlueprint);
+	return true;
+}
+
 FString UROPWidgetAnimEditorLibrary::DescribeWidgetAnimations(UWidgetBlueprint* WidgetBlueprint)
 {
 	if (nullptr == WidgetBlueprint)

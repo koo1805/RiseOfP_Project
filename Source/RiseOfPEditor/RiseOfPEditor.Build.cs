@@ -27,6 +27,8 @@ public class RiseOfPEditor : ModuleRules
 			"ContentBrowser",
 			"DesktopPlatform",
 			"Foliage",
+			"GameplayAbilities",
+			"GameplayTags",
 			"Json",
 			"Landscape",
 			"JsonUtilities",

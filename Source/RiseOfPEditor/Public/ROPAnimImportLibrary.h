@@ -89,4 +89,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ROP|AnimImport")
 	static bool SetAdditiveSettings(UAnimSequence* Sequence, int32 AdditiveType, int32 BasePoseType, UAnimSequence* RefSequence,
 		int32 RefFrameIndex);
+
+	/** Moves the horizontal motion of SourceBone (e.g. "Bip001") into the skeleton root bone track, frame by frame,
+	 *  so that root motion can carry the capsule. The pose on screen does not change: SourceBone's local translation is
+	 *  recomputed so its component-space position stays the same. Root rotation and height are kept (bIncludeZ moves Z too).
+	 *  Bones between the root and SourceBone without a track use the reference pose.
+	 *  (2026-12-09: AS_Pino_Downed_F/B moved only Bip001 1.3-1.7 m, Root stayed at 0 -> root motion had nothing to move.)
+	 *  Does not save. Returns false and fills OutReport on failure. */
+	UFUNCTION(BlueprintCallable, Category = "ROP|AnimImport")
+	static bool BakeBoneMotionToRoot(UAnimSequence* Sequence, FName SourceBone, bool bIncludeZ, FString& OutReport);
 };

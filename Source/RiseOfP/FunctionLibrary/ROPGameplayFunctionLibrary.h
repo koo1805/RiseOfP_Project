@@ -14,6 +14,7 @@ class UMotionWarpingComponent;
 class UROPMoveMontageComponent;
 class UROPTargetLockComponent;
 class UROPInputComponent;
+class UROPInteractorComponent;
 
 /**
  * 게임플레이 시스템에서 공통으로 사용하는 유틸리티 함수 라이브러리
@@ -59,4 +60,11 @@ public:
     /* Pawn, Controller, PlayerState등의 참조관계에서 InputComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPInputComponent* GetInputComponent(const AActor* Actor);
+
+    /* Pawn, Controller, PlayerState등의 참조관계에서 캐릭터를 찾아 기절(State.Downed) 또는 사망(State.Dead) 상태인지 반환. 캐릭터가 없으면 false */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static bool IsDownedOrDead(const AActor* Actor);
+
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPInteractorComponent* GetInteractorComponent(const AActor* Actor);
 };

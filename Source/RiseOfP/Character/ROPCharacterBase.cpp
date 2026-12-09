@@ -74,6 +74,12 @@ float AROPCharacterBase::GetMaxHealth() const
     return Common ? Common->GetMaxHealth() : 0.f;
 }
 
+bool AROPCharacterBase::IsDownedOrDead() const
+{
+    const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+    return ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
+}
+
 const UROPAttributeSetCommon* AROPCharacterBase::GetCommonAttributeSet() const
 {
     const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();

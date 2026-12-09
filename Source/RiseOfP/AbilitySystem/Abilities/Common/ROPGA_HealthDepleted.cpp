@@ -6,9 +6,15 @@
 #include <AbilitySystemBlueprintLibrary.h>
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
 #include <Abilities/Tasks/AbilityTask_WaitDelay.h>
+#include <Abilities/Tasks/AbilityTask_WaitGameplayEvent.h>
+#include <InputActionValue.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Player/Input/ROPInputComponent.h>
+#include <Player/Input/ROPInputConfig.h>
 
 UROPGA_HealthDepleted::UROPGA_HealthDepleted()
 {
@@ -82,6 +88,14 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_FallDirection_Back);
     ASC->AddLooseGameplayTag(FallDirection);
 
+    /* 기절 몽타주 끝 노티파이 → 자리 잡음 (이후 셀프 소생 가능). 서버·조작 중인 클라이언트 각자 자기 몽타주 기준 */
+    bSettled = false;
+    if (UAbilityTask_WaitGameplayEvent* SettledTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ROPGameplayTags::Event_Character_Downed_Settled, nullptr, true, true))
+    {
+        SettledTask->EventReceived.AddDynamic(this, &ThisClass::OnDownedSettled);
+        SettledTask->ReadyForActivation();
+    }
+
     /* 기절 몽타주 : 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생한다.
        몽타주는 자동 블렌드 아웃이 꺼져 있어 마지막 자세로 멈춰 있다.
        끝나도 Ability는 계속 기절 상태로 남는다 (소생 Ability가 취소하거나 출혈 사망까지) */
@@ -92,6 +106,11 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
         {
             DownedMontageTask->ReadyForActivation();
         }
+    }
+    else
+    {
+        /* 몽타주가 없으면 기다릴 끝이 없으므로 바로 자리 잡음 */
+        SettleDowned();
     }
 
     if (!bServer)
@@ -174,5 +193,118 @@ void UROPGA_HealthDepleted::OnBleedOut()
     if (IsActive())
     {
         EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+    }
+}
+
+void UROPGA_HealthDepleted::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+    if (IsEndAbilityValid(Handle, ActorInfo))
+    {
+        /* 소생·사망으로 끝나면 셀프 소생 입력과 자리 잡음 태그를 정리한다 */
+        UnbindSelfReviveInput();
+
+        /* 서버 : 자리 잡음 효과 제거 (State.Downed.Settled가 빠지고 복제된다) */
+        if (SettledEffectHandle.IsValid())
+        {
+            if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+            {
+                ASC->RemoveActiveGameplayEffect(SettledEffectHandle);
+            }
+            SettledEffectHandle.Invalidate();
+        }
+        bSettled = false;
+    }
+
+    Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UROPGA_HealthDepleted::OnDownedSettled(FGameplayEventData Payload)
+{
+    SettleDowned();
+}
+
+void UROPGA_HealthDepleted::SettleDowned()
+{
+    if (bSettled || !IsActive())
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (!ASC)
+    {
+        return;
+    }
+
+    bSettled = true;
+
+    /* 입력을 먼저 바인딩한다 (리슨 서버·스탠드얼론은 아래 태그 이벤트에서 HUD가 바로 셀프 소생 키를 찾으므로) */
+    if (IsLocallyControlled())
+    {
+        BindSelfReviveInput();
+    }
+
+    /* 자리 잡음 효과 (State.Downed.Settled) : 서버만 적용하고 태그는 복제된다.
+       서버 = 셀프 소생 검사, 본인 클라이언트 = HUD 안내, 다른 클라이언트 = 동료 소생 가능 여부(상호작용 트리거) */
+    if (HasAuthority(&CurrentActivationInfo) && SettledEffectClass)
+    {
+        const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(SettledEffectClass, GetAbilityLevel());
+        if (SpecHandle.IsValid())
+        {
+            SettledEffectHandle = ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+        }
+    }
+}
+
+void UROPGA_HealthDepleted::BindSelfReviveInput()
+{
+    if (nullptr == SelfReviveInputConfig || SelfReviveInputHandles.Num() > 0)
+    {
+        return;
+    }
+
+    const APlayerController* PlayerController = CurrentActorInfo ? CurrentActorInfo->PlayerController.Get() : nullptr;
+    UROPInputComponent* InputComponent = UROPGameplayFunctionLibrary::GetInputComponent(PlayerController);
+    if (nullptr == InputComponent)
+    {
+        return;
+    }
+
+    /* 입력 설정에서 켠 트리거 이벤트는 모두 받아야 한다 (없는 이벤트를 켜면 바인딩에서 FindChecked 실패) */
+    static const FROPInputBindFunctions<ThisClass> SelfReviveInputBindFunctions(
+        {
+            {ETriggerEvent::Started, &ThisClass::OnSelfReviveInput_Started},
+            {ETriggerEvent::Triggered, &ThisClass::OnSelfReviveInput_Triggered},
+            {ETriggerEvent::Completed, &ThisClass::OnSelfReviveInput_Completed},
+            {ETriggerEvent::Ongoing, &ThisClass::OnSelfReviveInput_Ongoing},
+            {ETriggerEvent::Canceled, &ThisClass::OnSelfReviveInput_Canceled},
+        }
+    );
+
+    InputComponent->BindingInputConfig(SelfReviveInputConfig, this, SelfReviveInputBindFunctions, SelfReviveInputBindFunctions, SelfReviveInputHandles);
+}
+
+void UROPGA_HealthDepleted::UnbindSelfReviveInput()
+{
+    if (nullptr == SelfReviveInputConfig || SelfReviveInputHandles.Num() == 0)
+    {
+        return;
+    }
+
+    /* PIE 종료 등으로 입력 컴포넌트가 없으면 해제할 것도 없다 (UnbindingInputMapping은 서브시스템이 없으면 컨텍스트 제거를 건너뛴다) */
+    const APlayerController* PlayerController = CurrentActorInfo ? CurrentActorInfo->PlayerController.Get() : nullptr;
+    if (UROPInputComponent* InputComponent = UROPGameplayFunctionLibrary::GetInputComponent(PlayerController))
+    {
+        InputComponent->UnbindingInputMapping(SelfReviveInputConfig, SelfReviveInputHandles);
+    }
+
+    SelfReviveInputHandles.Reset();
+}
+
+void UROPGA_HealthDepleted::ForwardSelfReviveInput(const FInputActionValue& InputActionValue, FGameplayTag InInputTag, ETriggerEvent InputTrigger)
+{
+    if (UROPAbilitySystemComponent* ROPASC = Cast<UROPAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+    {
+        ROPASC->OnAbilityInput(InputActionValue, InInputTag, InputTrigger);
     }
 }

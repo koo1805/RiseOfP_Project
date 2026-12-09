@@ -27,6 +27,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Interact);
+    /* 기절 중 셀프 소생 (기절 Ability가 몽타주가 끝난 뒤 바인딩하는 전용 입력) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_SelfRevive);
 #pragma endregion
 
 #pragma region [Monster]
@@ -58,6 +60,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_HealthDepleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Revived);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Death);
+    /* 기절 중 스스로 일어나기 (기절 상태에서 발동하므로 Action이 아니라 Reaction 아래) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_SelfRevive);
 #pragma endregion
 
 #pragma region [State]
@@ -81,6 +85,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Attack);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_TargetLock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
+    /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
     /* 쓰러진 방향 (체력 0 처리 Ability가 정한다). 몽타주 접미사 : Front = _F(앞에서 맞아 위를 보고 쓰러짐), Back = _B(엎드려 쓰러짐).
        기절 중 ASC에 붙고(소생 Ability가 읽고 뗀다), 사망 이벤트의 TargetTags에도 실린다.
@@ -137,6 +143,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Revive);
+    /* 기절 몽타주 끝 노티파이가 보낸다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Downed_Settled);
 
     /* 어빌리티 실행 중 조작 중인 클라이언트가 서버의 같은 어빌리티로 보내는 이벤트 (SendClientEventToServer) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);

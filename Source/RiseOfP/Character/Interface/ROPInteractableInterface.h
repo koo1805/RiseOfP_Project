@@ -33,4 +33,10 @@ public:
 
     /* 거리 판정과 UI 표시 기준점 (월드). 기본 = 액터 위치 */
     virtual FVector GetInteractionLocation() const;
+
+    /**
+     * 대상의 표시 이름 (예 : NPC 이름). 기본은 빈 문구.
+     * 안내 문구는 HUD가 이벤트 태그로 정하고(AROPHUD::InteractionTexts), 문구의 {Name} 자리에 이 이름을 넣는다.
+     */
+    virtual FText GetInteractionDisplayName() const { return FText::GetEmpty(); }
 };

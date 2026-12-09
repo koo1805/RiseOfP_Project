@@ -1,6 +1,7 @@
 #include "ROPAnimImportLibrary.h"
 
 #include "Animation/AnimData/IAnimationDataController.h"
+#include "Animation/AnimData/IAnimationDataModel.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/Skeleton.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -855,4 +856,129 @@ FString UROPAnimImportLibrary::ApplyBoneRetargetingModesFromFModel(USkeleton* Sk
 	return FString::Printf(TEXT("%s: original bones %d (%s ), %s %d, already equal %d, bones not in our skeleton %d, unknown modes %d\n%s"),
 		*Skeleton->GetName(), Infos->Num(), *CountText, bApply ? TEXT("changed") : TEXT("would change"), Changed, Same, MissingBones, BadModes,
 		*FString::Join(Lines, TEXT("\n")));
+}
+bool UROPAnimImportLibrary::BakeBoneMotionToRoot(UAnimSequence* Seq, FName SourceBone, bool bIncludeZ, FString& OutReport)
+{
+	OutReport.Reset();
+	USkeleton* Skeleton = Seq ? Seq->GetSkeleton() : nullptr;
+	if (!Seq || !Skeleton)
+	{
+		OutReport = TEXT("no sequence or skeleton");
+		return false;
+	}
+
+	const FReferenceSkeleton& Ref = Skeleton->GetReferenceSkeleton();
+	const int32 SourceIndex = Ref.FindBoneIndex(SourceBone);
+	if (SourceIndex <= 0)
+	{
+		OutReport = FString::Printf(TEXT("bone %s not found (or is the root)"), *SourceBone.ToString());
+		return false;
+	}
+	const FName RootBone = Ref.GetBoneName(0);
+
+	// chain root -> ... -> parent of SourceBone
+	TArray<int32> Chain;
+	for (int32 i = Ref.GetParentIndex(SourceIndex); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+	{
+		Chain.Insert(i, 0);
+	}
+	if (Chain.Num() == 0 || Chain[0] != 0)
+	{
+		OutReport = TEXT("SourceBone is not under the root bone");
+		return false;
+	}
+
+	const IAnimationDataModel* Model = Seq->GetDataModel();
+	const int32 NumKeys = Model ? Model->GetNumberOfKeys() : 0;
+	if (NumKeys <= 0 || !Model->IsValidBoneTrackName(SourceBone))
+	{
+		OutReport = FString::Printf(TEXT("no keys or no track for %s"), *SourceBone.ToString());
+		return false;
+	}
+
+	// local transforms per key (reference pose if the bone has no track)
+	auto ReadTrack = [&](int32 BoneIndex, TArray<FTransform>& Out)
+	{
+		const FName Name = Ref.GetBoneName(BoneIndex);
+		if (Model->IsValidBoneTrackName(Name))
+		{
+			Model->GetBoneTrackTransforms(Name, Out);
+		}
+		if (Out.Num() != NumKeys)
+		{
+			Out.Init(Ref.GetRefBonePose()[BoneIndex], NumKeys);
+		}
+	};
+
+	TArray<TArray<FTransform>> ChainLocal;
+	ChainLocal.SetNum(Chain.Num());
+	for (int32 c = 0; c < Chain.Num(); ++c)
+	{
+		ReadTrack(Chain[c], ChainLocal[c]);
+	}
+	TArray<FTransform> SourceLocal;
+	ReadTrack(SourceIndex, SourceLocal);
+
+	TArray<FVector> RootPos, SourcePos;
+	TArray<FQuat> RootRot, SourceRot;
+	TArray<FVector> RootScl, SourceScl;
+	RootPos.SetNum(NumKeys); RootRot.SetNum(NumKeys); RootScl.SetNum(NumKeys);
+	SourcePos.SetNum(NumKeys); SourceRot.SetNum(NumKeys); SourceScl.SetNum(NumKeys);
+
+	FVector FirstRoot = FVector::ZeroVector, LastRoot = FVector::ZeroVector;
+	double MaxError = 0.0;
+	for (int32 k = 0; k < NumKeys; ++k)
+	{
+		// old component-space transforms
+		FTransform ParentCS = FTransform::Identity;
+		for (int32 c = 0; c < Chain.Num(); ++c)
+		{
+			ParentCS = ChainLocal[c][k] * ParentCS;
+		}
+		const FTransform OldSourceCS = SourceLocal[k] * ParentCS;
+		const FVector SourceCSPos = OldSourceCS.GetLocation();
+
+		// new root : horizontal (and optionally vertical) position of the source bone, root rotation/scale kept
+		FTransform NewRoot = ChainLocal[0][k];
+		FVector NewRootPos = NewRoot.GetLocation();
+		NewRootPos.X = SourceCSPos.X;
+		NewRootPos.Y = SourceCSPos.Y;
+		if (bIncludeZ)
+		{
+			NewRootPos.Z = SourceCSPos.Z;
+		}
+		NewRoot.SetLocation(NewRootPos);
+
+		// new parent chain, then the source local translation that keeps the same component-space position
+		FTransform NewParentCS = NewRoot;
+		for (int32 c = 1; c < Chain.Num(); ++c)
+		{
+			NewParentCS = ChainLocal[c][k] * NewParentCS;
+		}
+		FTransform NewSourceLocal = SourceLocal[k];
+		NewSourceLocal.SetLocation(NewParentCS.InverseTransformPosition(SourceCSPos));
+
+		MaxError = FMath::Max(MaxError, ((NewSourceLocal * NewParentCS).GetLocation() - SourceCSPos).Size());
+
+		RootPos[k] = NewRoot.GetLocation(); RootRot[k] = NewRoot.GetRotation(); RootScl[k] = NewRoot.GetScale3D();
+		SourcePos[k] = NewSourceLocal.GetLocation(); SourceRot[k] = NewSourceLocal.GetRotation(); SourceScl[k] = NewSourceLocal.GetScale3D();
+		if (k == 0) { FirstRoot = RootPos[k]; }
+		LastRoot = RootPos[k];
+	}
+
+	IAnimationDataController& C = Seq->GetController();
+	C.OpenBracket(NSLOCTEXT("ROPAnimImport", "BakeRootMotion", "Bake bone motion to root"), false);
+	if (!Model->IsValidBoneTrackName(RootBone))
+	{
+		C.AddBoneCurve(RootBone, false);
+	}
+	const bool bRootOk = C.SetBoneTrackKeys(RootBone, RootPos, RootRot, RootScl, false);
+	const bool bSourceOk = C.SetBoneTrackKeys(SourceBone, SourcePos, SourceRot, SourceScl, false);
+	C.CloseBracket(false);
+	Seq->MarkPackageDirty();
+
+	OutReport = FString::Printf(TEXT("%s: keys %d, root %s (%.1f, %.1f, %.1f) -> (%.1f, %.1f, %.1f), max pose error %.4f cm, set root=%d source=%d"),
+		*Seq->GetName(), NumKeys, *RootBone.ToString(), FirstRoot.X, FirstRoot.Y, FirstRoot.Z, LastRoot.X, LastRoot.Y, LastRoot.Z,
+		MaxError, bRootOk ? 1 : 0, bSourceOk ? 1 : 0);
+	return bRootOk && bSourceOk;
 }

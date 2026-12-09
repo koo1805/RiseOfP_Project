@@ -315,3 +315,67 @@ UROPInputComponent* UROPGameplayFunctionLibrary::GetInputComponent(const AActor*
 
     return nullptr;
 }
+
+bool UROPGameplayFunctionLibrary::IsDownedOrDead(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return false;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPCharacterBase* CharacterBase = Cast<AROPCharacterBase>(Actor))
+    {
+        return CharacterBase->IsDownedOrDead();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        const AROPCharacterBase* CharacterBase = Controller->GetPawn<AROPCharacterBase>();
+        return CharacterBase && CharacterBase->IsDownedOrDead();
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        const AROPCharacterBase* CharacterBase = PlayerState->GetPawn<AROPCharacterBase>();
+        return CharacterBase && CharacterBase->IsDownedOrDead();
+    }
+
+    return false;
+}
+
+UROPInteractorComponent* UROPGameplayFunctionLibrary::GetInteractorComponent(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPPlayerCharacter* PlayerCharacter = Cast<AROPPlayerCharacter>(Actor))
+    {
+        return PlayerCharacter->GetInteractorComponent();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        if (const AROPPlayerCharacter* PlayerCharacter = Controller->GetPawn<AROPPlayerCharacter>())
+        {
+            return PlayerCharacter->GetInteractorComponent();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const AROPPlayerCharacter* PlayerCharacter = PlayerState->GetPawn<AROPPlayerCharacter>())
+        {
+            return PlayerCharacter->GetInteractorComponent();
+        }
+    }
+
+    return nullptr;
+}
