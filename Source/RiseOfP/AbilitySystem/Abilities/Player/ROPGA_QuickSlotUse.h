@@ -65,6 +65,9 @@ private:
 
     /* 서버 : Hold 사용 효과를 시작했는지 (EndAbility에서 EndUseItem을 부를지) */
     bool bUseApplied = false;
+    
+    /* 아이템 사용 시 움직일 수 없는 상태가 추가되었는지 저장하는 플래그 */
+    bool bAddedImmobileTag = false;
 
     /* 사용 몽타주 이름 (SlotItem 속성의 ActionGroup에서 찾는다) */
     UPROPERTY(EditDefaultsOnly, Category = "UseItem")

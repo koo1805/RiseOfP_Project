@@ -65,22 +65,26 @@ enum class EROPItemUseMode : uint8
     Hold
 };
 
-USTRUCT(BlueprintType, DisplayName=QuickSlotItem)
+USTRUCT(BlueprintType, DisplayName=Item)
 struct FROPItemProperty_SlotItem : public FROPItemProperty
 {
     GENERATED_BODY()
     
     // 아이템이 즉발형인지, 혹은 홀드에 의한 지속형인지 분기
-    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    UPROPERTY(EditDefaultsOnly, Category="Item")
     EROPItemUseMode UseMode = EROPItemUseMode::Instant;
     
+    // 아이템 사용 중 이동이 가능한지 여부
+    UPROPERTY(EditDefaultsOnly, Category="Item")
+    bool bStopMovementWhileUsing = false;
+    
     // 아이템 사용에 대한 애니메이션 정보를 담을 ActionGroup
-    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    UPROPERTY(EditDefaultsOnly, Category="Item")
     TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
     
     // 사용 동작 이름 (ActionGroup.ActionMontages의 키). 비워 두면 어빌리티 기본 이름(UseItem / HoldUseItem)
     // ActionGroup에 없으면 캐릭터의 현재 ActionGroup → CommonMontages에서 같은 이름으로 찾는다
-    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    UPROPERTY(EditDefaultsOnly, Category="Item")
     FName UseActionName;
     
 };

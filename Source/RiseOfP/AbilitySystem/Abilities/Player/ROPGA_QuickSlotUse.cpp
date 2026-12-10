@@ -3,6 +3,7 @@
 
 #include "ROPGA_QuickSlotUse.h"
 
+#include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimMontage.h"
@@ -24,7 +25,7 @@ UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
     SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Input_Ability_QuickSlot_Use));
 
     /* 어빌리티 실행 동안 지정되는 상태 태그 */
-    ActivationOwnedTags.AddTag(ROPGameplayTags::State_Item_Use);
+    ActivationOwnedTags.AddTag(ROPGameplayTags::State_Action_Item);
 
     /* Owner가 특정 상태일 때 어빌리티 실행되지 않도록 막기 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
@@ -84,6 +85,15 @@ void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handl
     UsingEntryId = Entry->EntryId;
     UsingMode = SlotItemProperty->UseMode;
     bUseApplied = false;
+    
+    if (SlotItemProperty->bStopMovementWhileUsing)
+    {
+        if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+        {
+            ASC->AddLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+            bAddedImmobileTag = true;
+        }
+    }
 
     if (UsingMode == EROPItemUseMode::Hold)
     {
@@ -114,6 +124,16 @@ void UROPGA_QuickSlotUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
         UsingEntryId.Invalidate();
         UsingMode = EROPItemUseMode::Instant;
         bUseApplied = false;
+        
+        // 이동 불가 상태라면 해제
+        if (bAddedImmobileTag)
+        {
+            if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+            {
+                ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+            }
+            bAddedImmobileTag = false;
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

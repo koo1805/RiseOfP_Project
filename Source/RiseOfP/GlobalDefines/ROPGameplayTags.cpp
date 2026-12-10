@@ -70,6 +70,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Action, "State.Action");
     UE_DEFINE_GAMEPLAY_TAG(State_Action_WeaponSwitch, "State.Action.WeaponSwitch");
     UE_DEFINE_GAMEPLAY_TAG(State_Action_Interact, "State.Action.Interact");
+    UE_DEFINE_GAMEPLAY_TAG(State_Action_Item, "State.Action.Item");
     UE_DEFINE_GAMEPLAY_TAG(State_Movement, "State.Movement");
     UE_DEFINE_GAMEPLAY_TAG(State_Movement_Immobile, "State.Movement.Immobile");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility, "State.UseAbility");
@@ -81,10 +82,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Back, "State.FallDirection.Back");
-
-    UE_DEFINE_GAMEPLAY_TAG(State_Item, "State.Item");
-    UE_DEFINE_GAMEPLAY_TAG(State_Item_Use, "State.Item.Use");
-    UE_DEFINE_GAMEPLAY_TAG(State_Item_Pickup, "State.Item.Pickup");
 #pragma endregion
 
 #pragma region [InputWindow]

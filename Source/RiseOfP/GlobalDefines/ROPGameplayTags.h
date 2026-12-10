@@ -78,6 +78,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_WeaponSwitch);
     /* 상호작용 중. State.Action 아래라 공격·무기 교체가 막히고 질주·가드 상태가 꺼진다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Interact);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Item);
     /* 이동 제한 상태. Immobile = 이동·회전 불가 (이동 컴포넌트가 감시) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement_Immobile);
@@ -94,12 +95,6 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Front);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Back);
-
-
-    // 아이템 관련 상태
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item_Use);
-    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Item_Pickup);
 #pragma endregion
 
 #pragma region [InputWindow]
