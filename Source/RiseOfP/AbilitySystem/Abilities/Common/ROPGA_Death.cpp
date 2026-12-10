@@ -9,7 +9,7 @@
 #include <GameFramework/Character.h>
 #include <GameFramework/CharacterMovementComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
-#include <AbilitySystem/Abilities/Common/ROPGA_HealthDepleted.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 UROPGA_Death::UROPGA_Death()
 {
@@ -72,10 +72,10 @@ void UROPGA_Death::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
     }
     else
     {
-        FallDirection = UROPGA_HealthDepleted::ResolveFallDirection(GetAvatarActorFromActorInfo(), TriggerEventData ? TriggerEventData->Instigator.Get() : nullptr);
+        FallDirection = UROPGameplayFunctionLibrary::ResolveFallDirection(GetAvatarActorFromActorInfo(), TriggerEventData ? TriggerEventData->Instigator.Get() : nullptr);
     }
 
-    const FName MontageActionName = UROPGA_HealthDepleted::MakeDirectionalActionName(bWasDowned ? DownedDeathActionName : DeathActionName, FallDirection);
+    const FName MontageActionName = UROPGameplayFunctionLibrary::MakeDirectionalActionName(bWasDowned ? DownedDeathActionName : DeathActionName, FallDirection);
 
     /* 사망 몽타주 : 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생.
        몽타주는 자동 블렌드 아웃을 꺼서 마지막 자세로 멈춰 있게 만들 것.

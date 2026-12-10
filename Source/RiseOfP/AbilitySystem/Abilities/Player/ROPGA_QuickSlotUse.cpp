@@ -6,6 +6,7 @@
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimMontage.h"
+#include "Character/Components/ROPActionGroupComponent.h"
 #include "Data/ActionGroup/ROPActionGroupData.h"
 #include "FunctionLibrary/ROPGameplayFunctionLibrary.h"
 #include "GlobalDefines/ROPGameplayTags.h"
@@ -135,7 +136,7 @@ void UROPGA_QuickSlotUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotI
     if (HasAuthority(&CurrentActivationInfo))
     {
         UAbilityTask_WaitGameplayEvent* WaitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-            this, ROPGameplayTags::Event_Ability_QuickSlot_UseItem, nullptr, true, true);
+            this, ROPGameplayTags::Event_Ability_Item_UseItem, nullptr, true, true);
         if (WaitEventTask)
         {
             WaitEventTask->EventReceived.AddDynamic(this, &ThisClass::OnUseItemEvent);
@@ -179,7 +180,9 @@ void UROPGA_QuickSlotUse::StartHoldUse(const FROPItemProperty_SlotItem& SlotItem
 
 bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty, bool bEndOnMontageFinished)
 {
-    const FName ActionName = (UsingMode == EROPItemUseMode::Hold) ? HoldUseItemMontageName : UseItemMontageName;
+    /* 아이템이 지정한 이름 우선. 비어 있으면 사용 방식별 기본 이름 */
+    const FName DefaultName = (UsingMode == EROPItemUseMode::Hold) ? HoldUseItemMontageName : UseItemMontageName;
+    const FName ActionName = SlotItemProperty.UseActionName.IsNone() ? DefaultName : SlotItemProperty.UseActionName;
     UAnimMontage* UseMontage = FindUseItemMontage(SlotItemProperty, ActionName);
     if (!UseMontage)
     {
@@ -211,7 +214,18 @@ bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& Sl
 UAnimMontage* UROPGA_QuickSlotUse::FindUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty,
     const FName& ActionName)
 {
-    /* 1순위 : 아이템 전용 연출 (Weapon 속성과 같은 방식) */
+    /* 1순위 : 현재 무기 ActionGroup (자세별 / 무기 전용 연출) */
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActorFromActorInfo());
+    const UROPActionGroupData* CurrentActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    if (CurrentActionGroup)
+    {
+        if (UAnimMontage* Montage = CurrentActionGroup->FindActionMontage(ActionName))
+        {
+            return Montage;
+        }
+    }
+
+    /* 2순위 : 아이템 ActionGroup (공용 연출) */
     if (SlotItemProperty.ActionGroup)
     {
         if (UAnimMontage* Montage = SlotItemProperty.ActionGroup->FindActionMontage(ActionName))
@@ -220,7 +234,7 @@ UAnimMontage* UROPGA_QuickSlotUse::FindUseItemMontage(const FROPItemProperty_Slo
         }
     }
 
-    /* 2순위 : 캐릭터의 현재 ActionGroup(무기 / 자세) → 3순위 : 공용 몽타주 */
+    /* 3순위 : 현재 그룹 → CommonMontages (현재 그룹은 이미 봤으므로 사실상 CommonMontages) */
     return FindActionMontage(ActionName);
 }
 

@@ -4,10 +4,10 @@
 #include "Data/HitZone/ROPHitZoneData.h"
 
 #include <Components/SkinnedMeshComponent.h>
+#include <Animation/Skeleton.h>
 
 #if WITH_EDITOR
 #include <Misc/DataValidation.h>
-#include <Animation/Skeleton.h>
 #endif
 
 #pragma region[FROPHitZone]
@@ -85,7 +85,8 @@ int32 UROPHitZoneData::FindHitZoneIndexByBone(const FName& BoneName) const
 
     for (int32 HitZoneIndex = 0; HitZoneIndex < HitZones.Num(); ++HitZoneIndex)
     {
-        if (HitZones[HitZoneIndex].Bones.Contains(BoneName))
+        const bool bContains = HitZones[HitZoneIndex].Bones.ContainsByPredicate([&BoneName](const FBoneReference& BoneRef) { return BoneRef.BoneName == BoneName; });
+        if (bContains)
         {
             return HitZoneIndex;
         }
@@ -97,6 +98,18 @@ int32 UROPHitZoneData::FindHitZoneIndexByBone(const FName& BoneName) const
 const FROPHitZone& UROPHitZoneData::GetHitZone(int32 HitZoneIndex) const
 {
     return HitZones.IsValidIndex(HitZoneIndex) ? HitZones[HitZoneIndex] : DefaultHitZone;
+}
+
+USkeleton* UROPHitZoneData::GetSkeleton(bool& bInvalidSkeletonIsError, const IPropertyHandle* PropertyHandle)
+{
+    // 스켈레톤이 없으면 선택창에 에러로 표시 -> ValidationSkeleton을 먼저 지정하라는 신호
+    bInvalidSkeletonIsError = true;
+
+#if WITH_EDITORONLY_DATA
+    return ValidationSkeleton.LoadSynchronous();
+#else
+    return nullptr;
+#endif
 }
 
 #if WITH_EDITOR
@@ -145,8 +158,10 @@ EDataValidationResult UROPHitZoneData::IsDataValid(FDataValidationContext& Conte
             UsedHitZoneTags.Add(HitZone.HitZoneTag);
         }
 
-        for (const FName& Bone : HitZone.Bones)
+        for (const FBoneReference& BoneRef : HitZone.Bones)
         {
+            const FName& Bone = BoneRef.BoneName;
+
             if (Bone.IsNone())
             {
                 AddError(FString::Printf(TEXT("%s : empty bone name"), *ZoneLabel));

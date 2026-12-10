@@ -5,7 +5,7 @@
 #include <AbilitySystemComponent.h>
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
 #include <GlobalDefines/ROPGameplayTags.h>
-#include <AbilitySystem/Abilities/Common/ROPGA_HealthDepleted.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 UROPGA_Revived::UROPGA_Revived()
 {
@@ -63,7 +63,7 @@ void UROPGA_Revived::ActivateAbility(const FGameplayAbilitySpecHandle Handle, co
     ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_FallDirection_Front);
     ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_FallDirection_Back);
 
-    UAnimMontage* GetUpMontage = FindActionMontage(UROPGA_HealthDepleted::MakeDirectionalActionName(GetUpActionName, FallDirection));
+    UAnimMontage* GetUpMontage = FindActionMontage(UROPGameplayFunctionLibrary::MakeDirectionalActionName(GetUpActionName, FallDirection));
     UAbilityTask_PlayMontageAndWait* GetUpTask = GetUpMontage
         ? UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, GetUpMontage, 1.f, NAME_None, bServer)
         : nullptr;

@@ -17,6 +17,7 @@
 #include <Components/WidgetComponent.h>
 #include <UI/Widget/HUD/ROPTargetLockMarkerWidget.h>
 #include <Components/SkeletalMeshComponent.h>
+#include <Character/Components/ROPEquipmentActorComponent.h>
 
 AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     :Super(ObjectInitializer)
@@ -148,6 +149,12 @@ void AROPMonsterBase::PostInitializeComponents()
             /* Owner = Avatar = 몬스터 자신 */
             AbilitySystemComponent->InitAbilityActorInfo(this, this);
 
+            /* 기절·사망 태그(복제됨)가 바뀌면 캡슐의 Pawn 응답을 바꾼다. ASC가 몬스터 자신의 것이라 해제는 필요 없다 */
+            AbilitySystemComponent->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed, EGameplayTagEventType::NewOrRemoved)
+                .AddUObject(this, &ThisClass::HandleDownedOrDeadTagChanged);
+            AbilitySystemComponent->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved)
+                .AddUObject(this, &ThisClass::HandleDownedOrDeadTagChanged);
+
             if (HasAuthority() && !bGrantedInitialAbilitySet)
             {
                 GiveInitialAbilitySet();
@@ -156,6 +163,50 @@ void AROPMonsterBase::PostInitializeComponents()
         }
 
         SetupTargetLockMarker();
+    }
+}
+
+void AROPMonsterBase::BeginPlay()
+{
+    Super::BeginPlay();
+
+    if (HasAuthority())
+    {
+        ApplyInitialEquipments();
+    }
+}
+#pragma endregion
+
+#pragma region[Downed / Dead]
+void AROPMonsterBase::HandleDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    SetIgnorePawnWhileDowned(IsDownedOrDead());
+}
+#pragma endregion
+
+#pragma region[Equipment]
+void AROPMonsterBase::ApplyInitialEquipments()
+{
+    UROPEquipmentActorComponent* EquipmentComp = GetEquipmentActorComponent();
+    if (nullptr == EquipmentComp)
+    {
+        return;
+    }
+
+    for (const FROPMonsterInitialEquipment& Equipment : InitialEquipments)
+    {
+        if (!Equipment.SlotTag.IsValid() || !Equipment.ItemId.IsValid())
+        {
+            continue;
+        }
+
+        /* 장비 컴포넌트가 무기 액터를 스폰·부착하고 아이템 ID를 복제한다.
+           주무기(Weapons)면 모든 머신에서 그 아이템의 액션 그룹이 적용된다 (AROPCharacterBase::OnHandleEquipmentActorChanged) */
+        if (!EquipmentComp->SetEquipmentActor(Equipment.SlotTag, Equipment.ItemId))
+        {
+            ROP_LOG(LogROPItem, Warning, TEXT("Initial equipment failed : Monster[%s] Slot[%s] Item[%s]"),
+                *GetName(), *Equipment.SlotTag.ToString(), *Equipment.ItemId.ToString());
+        }
     }
 }
 #pragma endregion

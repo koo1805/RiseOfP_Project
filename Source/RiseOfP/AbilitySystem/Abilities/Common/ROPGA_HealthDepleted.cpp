@@ -60,7 +60,7 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     DepletedEventData = TriggerEventData ? *TriggerEventData : FGameplayEventData();
 
     /* 쓰러진 방향 : 이벤트 데이터는 서버와 조작 중인 클라이언트에 같이 오므로 양쪽이 같은 방향을 고른다 */
-    FallDirection = ResolveFallDirection(GetAvatarActorFromActorInfo(), DepletedEventData.Instigator.Get());
+    FallDirection = UROPGameplayFunctionLibrary::ResolveFallDirection(GetAvatarActorFromActorInfo(), DepletedEventData.Instigator.Get());
 
     const bool bServer = HasAuthority(&ActivationInfo);
 
@@ -99,7 +99,7 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     /* 기절 몽타주 : 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생한다.
        몽타주는 자동 블렌드 아웃이 꺼져 있어 마지막 자세로 멈춰 있다.
        끝나도 Ability는 계속 기절 상태로 남는다 (소생 Ability가 취소하거나 출혈 사망까지) */
-    if (UAnimMontage* DownedMontage = FindActionMontage(MakeDirectionalActionName(DownedActionName, FallDirection)))
+    if (UAnimMontage* DownedMontage = FindActionMontage(UROPGameplayFunctionLibrary::MakeDirectionalActionName(DownedActionName, FallDirection)))
     {
         UAbilityTask_PlayMontageAndWait* DownedMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, DownedMontage);
         if (DownedMontageTask)
@@ -127,42 +127,6 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
             BleedOutTask->ReadyForActivation();
         }
     }
-}
-
-FGameplayTag UROPGA_HealthDepleted::ResolveFallDirection(const AActor* Target, const AActor* Instigator)
-{
-    if (!Target || !Instigator)
-    {
-        return ROPGameplayTags::State_FallDirection_Front;
-    }
-
-    /* 가해자가 PlayerState라면(플레이어 공격) 그 폰의 위치를 쓴다 */
-    const AActor* InstigatorActor = Instigator;
-    if (const APlayerState* InstigatorPlayerState = Cast<APlayerState>(Instigator))
-    {
-        if (const APawn* InstigatorPawn = InstigatorPlayerState->GetPawn())
-        {
-            InstigatorActor = InstigatorPawn;
-        }
-    }
-
-    const FVector ToInstigator = (InstigatorActor->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
-
-    /* 가해자 위치가 대상과 같으면(자기 자신 등) 정면으로 본다 */
-    if (ToInstigator.IsNearlyZero())
-    {
-        return ROPGameplayTags::State_FallDirection_Front;
-    }
-
-    return FVector::DotProduct(Target->GetActorForwardVector().GetSafeNormal2D(), ToInstigator) >= 0.f
-        ? ROPGameplayTags::State_FallDirection_Front
-        : ROPGameplayTags::State_FallDirection_Back;
-}
-
-FName UROPGA_HealthDepleted::MakeDirectionalActionName(const FName& BaseName, const FGameplayTag& InFallDirection)
-{
-    const TCHAR* Suffix = InFallDirection.MatchesTagExact(ROPGameplayTags::State_FallDirection_Back) ? TEXT("_B") : TEXT("_F");
-    return FName(*(BaseName.ToString() + Suffix));
 }
 
 void UROPGA_HealthDepleted::SendDeathEvent()

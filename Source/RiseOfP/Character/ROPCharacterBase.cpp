@@ -10,6 +10,7 @@
 #include <AbilitySystemComponent.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <MotionWarpingComponent.h>
+#include <Components/CapsuleComponent.h>
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -78,6 +79,33 @@ bool AROPCharacterBase::IsDownedOrDead() const
 {
     const UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
     return ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
+}
+
+void AROPCharacterBase::SetIgnorePawnWhileDowned(bool bIgnore)
+{
+    if (bIgnoringPawnWhileDowned == bIgnore)
+    {
+        return;
+    }
+
+    UCapsuleComponent* CapsuleComp = GetCapsuleComponent();
+    if (!CapsuleComp)
+    {
+        return;
+    }
+
+    bIgnoringPawnWhileDowned = bIgnore;
+
+    if (bIgnore)
+    {
+        /* 원래 응답을 기억했다가 되돌린다 (프로필이 바뀌어도 그 값 그대로 복구) */
+        SavedCapsulePawnResponse = CapsuleComp->GetCollisionResponseToChannel(ECC_Pawn);
+        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    }
+    else
+    {
+        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, SavedCapsulePawnResponse);
+    }
 }
 
 const UROPAttributeSetCommon* AROPCharacterBase::GetCommonAttributeSet() const

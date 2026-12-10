@@ -5,10 +5,13 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include <GameplayTagContainer.h>
+#include <Animation/BoneReference.h>
+#include <Interfaces/Interface_BoneReferenceSkeletonProvider.h>
 #include "ROPHitZoneData.generated.h"
 
 class USkinnedMeshComponent;
 class USkeleton;
+class IPropertyHandle;
 
 /**
  *
@@ -36,8 +39,8 @@ public:
 
     /*  판정할 Bone -> Hurtbox 판정 결과의 BoneName으로 찾음
         목록에 없는 Bone은 부모 Bone을 따라 올라감 (예시 : UpperArm만 넣어도 하위 Forearm.Hand도 같이 들어옴)   */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZone")
-    TArray<FName> Bones;
+    UPROPERTY(EditAnywhere, Category = "HitZone")
+    TArray<FBoneReference> Bones;
 
     // 데미지 배율
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZone|Multiplier", meta = (ClampMin = "0.0"))
@@ -82,7 +85,7 @@ public:
     - 파괴 가능 수치만 존재      */
 
 UCLASS(BlueprintType)
-class RISEOFP_API UROPHitZoneData : public UDataAsset
+class RISEOFP_API UROPHitZoneData : public UDataAsset, public IBoneReferenceSkeletonProvider
 {
 	GENERATED_BODY()
 	
@@ -116,8 +119,14 @@ public:
 
 #if WITH_EDITORONLY_DATA
     // 에디터 검증용 스켈레톤 -> 지정하면 Bones의 이름이 해당 스켈레톤에 있는지 검사
+    // 먼저 지정해야 Bones에서 Bone을 고를 수 있음
     UPROPERTY(EditDefaultsOnly, Category = "Validation")
     TSoftObjectPtr<USkeleton> ValidationSkeleton;
 #endif
+
+public:
+    // FBoneReference 선택창이 본 목록을 만들 때 사용할 스켈레톤 (ValidationSkeleton)
+    virtual USkeleton* GetSkeleton(bool& bInvalidSkeletonIsError, const IPropertyHandle* PropertyHandle) override;
+
 #pragma endregion
 };

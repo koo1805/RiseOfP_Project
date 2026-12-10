@@ -78,6 +78,11 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
     UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
     TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
     
+    // 사용 동작 이름 (ActionGroup.ActionMontages의 키). 비워 두면 어빌리티 기본 이름(UseItem / HoldUseItem)
+    // ActionGroup에 없으면 캐릭터의 현재 ActionGroup → CommonMontages에서 같은 이름으로 찾는다
+    UPROPERTY(EditDefaultsOnly, Category="QuickSlotItem")
+    FName UseActionName;
+    
 };
 
 /* GameplayAbility 부여 속성 */

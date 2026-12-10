@@ -9,6 +9,9 @@
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Player/State/ROPPlayerState.h>
 #include <Player/Controller/ROPPlayerController.h>
+#include <GameFramework/PlayerState.h>
+#include <GameFramework/Pawn.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 UROPCharacterMovementComponent* UROPGameplayFunctionLibrary::GetCharacterMovementComponent(const AActor* Actor)
 {
@@ -378,4 +381,40 @@ UROPInteractorComponent* UROPGameplayFunctionLibrary::GetInteractorComponent(con
     }
 
     return nullptr;
+}
+
+FGameplayTag UROPGameplayFunctionLibrary::ResolveFallDirection(const AActor* Target, const AActor* Instigator)
+{
+    if (!Target || !Instigator)
+    {
+        return ROPGameplayTags::State_FallDirection_Front;
+    }
+
+    /* 가해자가 PlayerState라면(플레이어 공격) 그 폰의 위치를 쓴다 */
+    const AActor* InstigatorActor = Instigator;
+    if (const APlayerState* InstigatorPlayerState = Cast<APlayerState>(Instigator))
+    {
+        if (const APawn* InstigatorPawn = InstigatorPlayerState->GetPawn())
+        {
+            InstigatorActor = InstigatorPawn;
+        }
+    }
+
+    const FVector ToInstigator = (InstigatorActor->GetActorLocation() - Target->GetActorLocation()).GetSafeNormal2D();
+
+    /* 가해자 위치가 대상과 같으면(자기 자신 등) 정면으로 본다 */
+    if (ToInstigator.IsNearlyZero())
+    {
+        return ROPGameplayTags::State_FallDirection_Front;
+    }
+
+    return FVector::DotProduct(Target->GetActorForwardVector().GetSafeNormal2D(), ToInstigator) >= 0.f
+        ? ROPGameplayTags::State_FallDirection_Front
+        : ROPGameplayTags::State_FallDirection_Back;
+}
+
+FName UROPGameplayFunctionLibrary::MakeDirectionalActionName(const FName& BaseName, const FGameplayTag& InFallDirection)
+{
+    const TCHAR* Suffix = InFallDirection.MatchesTagExact(ROPGameplayTags::State_FallDirection_Back) ? TEXT("_B") : TEXT("_F");
+    return FName(*(BaseName.ToString() + Suffix));
 }

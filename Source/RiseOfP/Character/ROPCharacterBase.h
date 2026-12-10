@@ -71,7 +71,20 @@ protected:
      * 무기 묶음이면 그 무기의 ActionGroup을 적용하고, 무기가 없어지면 기본 그룹으로 되돌린다.
      */
     virtual void OnHandleEquipmentActorChanged(const FGameplayTag& SlotTag, const FPrimaryAssetId& ItemId, const UROPItemData* ItemData);
+
+    /**
+     * 기절·사망한 동안 캐릭터 캡슐이 Pawn 채널을 무시하게 한다 (다른 플레이어·몬스터가 밟고 지나감, 시체가 길을 막지 않음).
+     * 캡슐 콜리전 자체는 끄지 않는다 (바닥·벽 판정과 루트 모션 이동은 그대로).
+     * 기절·사망 태그가 복제되므로, 태그 변화에서 부르면 서버와 모든 클라이언트에서 같이 바뀐다.
+     * (플레이어 = 상호작용 상태 갱신에서, 몬스터 = 자기 ASC의 태그 이벤트에서 부른다)
+     */
+    void SetIgnorePawnWhileDowned(bool bIgnore);
 #pragma endregion
+
+private:
+    /* SetIgnorePawnWhileDowned : 지금 Pawn을 무시 중인지, 무시하기 전 캡슐의 Pawn 응답 */
+    bool bIgnoringPawnWhileDowned = false;
+    TEnumAsByte<ECollisionResponse> SavedCapsulePawnResponse = ECR_Block;
 
 private:
     /* 모션워핑 컴포넌트 */

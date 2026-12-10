@@ -45,13 +45,6 @@ public:
     virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
-public:
-    /* 가해자가 대상의 앞에 있으면 State.FallDirection.Front, 뒤에 있으면 Back (가해자가 없으면 Front) */
-    static FGameplayTag ResolveFallDirection(const AActor* Target, const AActor* Instigator);
-
-    /* 동작 이름에 쓰러진 방향 접미사를 붙인다 (Front = _F, Back = _B) */
-    static FName MakeDirectionalActionName(const FName& BaseName, const FGameplayTag& InFallDirection);
-
 private:
     /* 서버 : 자기 ASC에 Event.Character.Death를 보낸다 (사망 Ability가 이 Ability를 취소할 수 있다) */
     void SendDeathEvent();

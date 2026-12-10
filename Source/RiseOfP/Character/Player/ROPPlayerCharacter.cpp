@@ -260,33 +260,6 @@ void AROPPlayerCharacter::UpdateInteractionState()
     SetIgnorePawnWhileDowned(IsDownedOrDead());
 }
 
-void AROPPlayerCharacter::SetIgnorePawnWhileDowned(bool bIgnore)
-{
-    if (bIgnoringPawnWhileDowned == bIgnore)
-    {
-        return;
-    }
-
-    UCapsuleComponent* CapsuleComp = GetCapsuleComponent();
-    if (!CapsuleComp)
-    {
-        return;
-    }
-
-    bIgnoringPawnWhileDowned = bIgnore;
-
-    if (bIgnore)
-    {
-        /* 원래 응답을 기억했다가 되돌린다 (프로필이 바뀌어도 그 값 그대로 복구) */
-        SavedCapsulePawnResponse = CapsuleComp->GetCollisionResponseToChannel(ECC_Pawn);
-        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-    }
-    else
-    {
-        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, SavedCapsulePawnResponse);
-    }
-}
-
 void AROPPlayerCharacter::HandleInteractionTargetChanged(AActor* OldTarget, AActor* NewTarget)
 {
     if (CVarROPInteractionDebug.GetValueOnGameThread() == 0)

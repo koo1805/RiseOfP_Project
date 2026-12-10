@@ -4,6 +4,7 @@
 
 #include <CoreMinimal.h>
 #include <Kismet/BlueprintFunctionLibrary.h>
+#include <GameplayTagContainer.h>
 #include "ROPGameplayFunctionLibrary.generated.h"
 
 class UROPCharacterMovementComponent;
@@ -67,4 +68,16 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPInteractorComponent* GetInteractorComponent(const AActor* Actor);
+
+    /**
+     * 가해자가 대상의 앞(앞쪽 반원)에 있으면 State.FallDirection.Front, 뒤에 있으면 Back.
+     * 가해자가 없거나 위치가 같으면 Front. 가해자가 PlayerState면 그 폰의 위치를 쓴다.
+     * (체력 소진·사망·소생 어빌리티가 앞/뒤 몽타주를 고를 때 사용)
+     */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary|Direction")
+    static FGameplayTag ResolveFallDirection(const AActor* Target, const AActor* Instigator);
+
+    /* 동작 이름에 방향 접미사를 붙인다 (Front = _F, Back = _B). 예: Hit_Dead + Back → Hit_Dead_B */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary|Direction")
+    static FName MakeDirectionalActionName(const FName& BaseName, const FGameplayTag& InFallDirection);
 };

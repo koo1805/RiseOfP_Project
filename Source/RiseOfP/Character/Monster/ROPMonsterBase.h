@@ -7,6 +7,7 @@
 #include <Data/Stat/ROPMonsterStatData.h>
 #include <Character/Interface/ROPTargetLockInterface.h>
 #include <GenericTeamAgentInterface.h>
+#include <Character/Defines/ROPCharacterStructs.h>
 #include "ROPMonsterBase.generated.h"
 
 class UROPAbilitySystemComponent;
@@ -60,6 +61,19 @@ public:
 #pragma region[Parent Functions Override]
 protected:
     virtual void PostInitializeComponents() override;
+    virtual void BeginPlay() override;
+#pragma endregion
+
+#pragma region[Downed / Dead]
+private:
+    /* State.Downed / State.Dead 태그 변화 → 기절·사망한 동안 캡슐이 Pawn을 무시 (시체가 길을 막지 않음). 모든 머신 */
+    void HandleDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount);
+#pragma endregion
+
+#pragma region[Equipment]
+private:
+    /* InitialEquipments를 장비 컴포넌트에 넣는다 (서버) */
+    void ApplyInitialEquipments();
 #pragma endregion
 
 #pragma region[Target Lock]
@@ -102,6 +116,13 @@ private:
     /* 몬스터의 기본 스탯 초기화 정보 */
     UPROPERTY(EditDefaultsOnly, Category = "AbilitySystem", meta = (AllowPrivateAccess))
     FROPMonsterStatInitializeData InitialStatData;
+
+    /**
+     * 처음 장비. BP 기본값으로 정하고, 배치된 인스턴스에서 바꿀 수 있다
+     * (원작은 같은 몬스터 BP라도 NPC 코드에 따라 무기를 들거나 맨손이다).
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment", meta = (AllowPrivateAccess))
+    TArray<FROPMonsterInitialEquipment> InitialEquipments;
 
 private:
     /* 타겟잠금 대상이 될 수 있는지 (원작 소환물·장식용 몬스터 등은 끈다) */
