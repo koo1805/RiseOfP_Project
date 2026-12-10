@@ -47,6 +47,12 @@ public:
     /* 적용할 GameplayEffect Level */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     float Level = 1.f;
+    
+    /* SetByCaller로 값을 받는 GE에 전달할 값
+     * 태그는 MMC가 가져다 사용할 값을 지정하기 위한 태그이다. (MMC는 지정한 태그에 대한 값만 가져다 사용한다)
+     */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta=(Categories="Data"))
+    TMap<FGameplayTag, float> SetByCallerMagnitudes;
 
 public:
     bool IsValid() const;

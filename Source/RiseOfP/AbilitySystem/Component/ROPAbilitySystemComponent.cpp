@@ -33,10 +33,25 @@ const FActiveGameplayEffectHandle UROPAbilitySystemComponent::ApplyGameplayEffec
         return FActiveGameplayEffectHandle();
     }
 
-    const UGameplayEffect* GameplayEffectCDO = ApplyGameplayEffectInfo.ApplyGameplayEffectClass->GetDefaultObject<UGameplayEffect>();
-    checkf(GameplayEffectCDO, TEXT("[%s], Invalid GameplayEffectCDO"), LOG_CALLINFO);
+    /* SetByCaller 값이 없으면 기존처럼 CDO를 바로 적용 */
+    if (ApplyGameplayEffectInfo.SetByCallerMagnitudes.IsEmpty())
+    {
+        const UGameplayEffect* GameplayEffectCDO = ApplyGameplayEffectInfo.ApplyGameplayEffectClass->GetDefaultObject<UGameplayEffect>();
+        checkf(GameplayEffectCDO, TEXT("[%s], Invalid GameplayEffectCDO"), LOG_CALLINFO);
 
-    return ApplyGameplayEffectToSelf(GameplayEffectCDO, ApplyGameplayEffectInfo.Level, MakeEffectContext());
+        return ApplyGameplayEffectToSelf(GameplayEffectCDO, ApplyGameplayEffectInfo.Level, MakeEffectContext());
+    }
+
+    /* SetByCaller 값이 있으면 Spec을 만들어 주입 후 적용 */
+    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingSpec(
+        ApplyGameplayEffectInfo.ApplyGameplayEffectClass, ApplyGameplayEffectInfo.Level, MakeEffectContext());
+    if (!SpecHandle.IsValid())
+    {
+        return FActiveGameplayEffectHandle();
+    }
+
+    SpecHandle.Data->MergeSetByCallerMagnitudes(ApplyGameplayEffectInfo.SetByCallerMagnitudes);
+    return ApplyGameplayEffectSpecToSelf(*SpecHandle.Data);
 }
 
 void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputActionValue, FGameplayTag InputTag, ETriggerEvent InputTrigger)

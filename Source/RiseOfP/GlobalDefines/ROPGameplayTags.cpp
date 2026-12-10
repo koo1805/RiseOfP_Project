@@ -111,6 +111,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Monster, "Data.Stat.Monster");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Monster_GroggyGauge, "Data.Stat.Monster.GroggyGauge");
     UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
+    UE_DEFINE_GAMEPLAY_TAG(Data_HealRatio, "Data.HealRatio");
 #pragma endregion
 
 #pragma region [Event]
