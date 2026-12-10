@@ -1,0 +1,143 @@
+﻿#pragma once
+
+#include <CoreMinimal.h>
+#include <Engine/DataTable.h>
+#include <GameplayTagContainer.h>
+#include <Character/Defines/ROPHitEnums.h>
+#include "ROPSkillHitRow.generated.h"
+
+// 히트 데이터 테이블 행
+USTRUCT(BlueprintType)
+struct RISEOFP_API FROPSkillHitRow : public FTableRowBase
+{
+    GENERATED_BODY()
+
+#pragma region[Damage]
+public:
+    // 물리 데미지 타입
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (Categories = "Damage.Type.Physical"))
+    FGameplayTag PhysicalDamageType;
+
+    // 물리 데미지 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0.0"))
+    float PhysicalDamageRatio = 1.0f;
+
+    // 속성 데미지 타입
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (Categories = "Damage.Type.Element"))
+    FGameplayTag ElementDamageType;
+
+    // 속성 데미지 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0.0"))
+    float ElementDamageRatio = 1.0f;
+
+    // 그로기 게이지 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0.0"))
+    float GroggyDamageRatio = 0.0f;
+
+    // 강인도(경직 저항) 데미지 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Damage", meta = (ClampMin = "0.0"))
+    float ToughDamageRatio = 1.0f;
+#pragma endregion
+
+#pragma region[Reaction]
+public:
+    // 피격 방향 기준
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction")
+    EROPHitDirectionBasis HitDirectionBasis = EROPHitDirectionBasis::Attacker;
+
+    // 피격 모션
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction")
+    EROPHitMotionType HitMotionType = EROPHitMotionType::Hit;
+
+    // 피격 모션 길이
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = "0.0", Units = "s"))
+    float HitAnimDuration = 0.0f;
+
+    // 넉백 거리
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (Units = "cm"))
+    float KnockbackDistance = 0.0f;
+
+    // 넉백 시간
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = "0.0", Units = "s"))
+    float KnockbackDuration = 0.0f;
+
+    // 넉백 거리 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction", meta = (ClampMin = "0.0"))
+    float KnockbackScale = 1.0f;
+
+    // 역경직 : 때린 쪽이 멈추는 시간과 재생 속도
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction|HitStop", meta = (ClampMin = "0.0", Units = "s"))
+    float AttackerHitStopDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction|HitStop", meta = (ClampMin = "0.0"))
+    float AttackerHitStopPlayRate = 0.0f;
+
+    // 맞은 쪽이 멈추는 시간과 재생 속도
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction|HitStop", meta = (ClampMin = "0.0", Units = "s"))
+    float DefenderHitStopDuration = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Reaction|HitStop", meta = (ClampMin = "0.0"))
+    float DefenderHitStopPlayRate = 0.0f;
+#pragma endregion
+
+#pragma region[Guard]
+public:
+    // 가드 깨는 공격
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
+    bool bGuardBreakAttack = false;
+
+    // 가드 관통 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (ClampMin = "0.0"))
+    float GuardPenetrationRatio = 1.0f;
+
+    // 가드시 스테미나 데미지 배율
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (ClampMin = "0.0"))
+    float GuardStaminaDamageRatio = 1.0f;
+
+    // 가드 넉백 거리와 시간
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (Units = "cm"))
+    float GuardKnockbackDistance = 0.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (ClampMin = "0.0", Units = "s"))
+    float GuardKnockbackDuration = 0.0f;
+#pragma endregion
+
+#pragma region[Ignore]
+public:
+    // 회피 중이어도 적중
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreDodge = false;
+
+    // 가드 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreGuard = false;
+
+    // 퍼펙트 가드 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnorePerfectGuard = false;
+
+    // 패리 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreParry = false;
+
+    // 슈퍼아머 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreSuperArmor = false;
+
+    // 무적 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreInvincible = false;
+
+    // 잡힌 대상 무시
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreGrabbed = false;
+
+    // 플레이어 / NPC는 맞히지 않음
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnorePlayer = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Ignore")
+    bool bIgnoreNPC = false;
+
+#pragma endregion
+};

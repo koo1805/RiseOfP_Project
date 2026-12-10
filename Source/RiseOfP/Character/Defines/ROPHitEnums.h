@@ -1,0 +1,62 @@
+﻿#pragma once
+
+#include <CoreMinimal.h>
+#include "ROPHitEnums.generated.h"
+
+// 판정 시스템 열거형
+UENUM(BlueprintType)
+enum class EROPHitDirectionBasis : uint8
+{
+    // 공격자 위치 -> 맞는 캐릭터
+    Attacker,
+
+    // 공격 도형이 움직인 방향
+    SwingDirection,
+
+    // 맞는 캐릭터 중심 -> 맞은 지점
+    HitPosition,
+};
+
+// 피격 모션 열거형
+UENUM(BlueprintType)
+enum class EROPHitMotionType : uint8
+{
+    // 피격 모션 없음
+    None,
+
+    // 일반 피격
+    Hit,
+
+    // 약한 넉백
+    KnockbackWeak,
+
+    // 일반 넉백
+    Knockback,
+
+    // 강한 넉백
+    KnockbackStrong,
+
+    // 끌려가며 다운
+    DownDrag,
+
+    // 내려찍혀 다운
+    DownStamp,
+
+    // 날아가며 다운
+    DownAway,
+
+    // 띄워지며 다운
+    DownUp,
+
+    // 버티기
+    Endure,
+
+    // 모션 재생 안함
+    DisableMotion,
+
+    // 와이어 피격
+    WireHit,
+
+    // 와이어로 끌어당김
+    WirePulling,
+};
