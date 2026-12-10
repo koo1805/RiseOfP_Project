@@ -3,6 +3,7 @@
 
 #include "Character/Components/ROPHurtboxComponent.h"
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Data/HitZone/ROPHitZoneData.h>
 
 #include <GameFramework/Character.h>
 #include <Components/SkeletalMeshComponent.h>
@@ -209,6 +210,25 @@ void UROPHurtboxComponent::ForceRebuildCache()
             *GetNameSafe(GetOwner()), *GetNameSafe(PhysicsAsset), 
             CacheReport.NumShapes, CacheReport.NumMissingBoneBodies, CacheReport.NumNoSupportedShapes, CacheReport.NumIgnoredBodies);
     }
+}
+
+const FROPHitZone& UROPHurtboxComponent::ResolveHitZone(const FName& BoneName, int32* OutHitZoneIndex) const
+{
+    // 데이터가 없을 때 반환할 기본 부위
+    static const FROPHitZone EmptyHitZone;
+
+    if (nullptr == HitZoneData)
+    {
+        if (OutHitZoneIndex)
+        {
+            *OutHitZoneIndex = INDEX_NONE;
+        }
+
+        return EmptyHitZone;
+    }
+    
+    // 판정에 사용할 메시와 같은 Mesh로 부모 Bone을 따라감
+    return HitZoneData->ResolveHitZone(BoneName, GetTargetMesh(), OutHitZoneIndex);
 }
 
 void UROPHurtboxComponent::DrawDebugHurtbox(float Duration, FColor Color)

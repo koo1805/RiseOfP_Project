@@ -11,6 +11,9 @@ class UPhysicsAsset;
 class USkinnedAsset;
 class USkeletalMeshComponent;
 class UCapsuleComponent;
+class UROPHitZoneData;
+
+struct FROPHitZone;
 
 // Hurtbox 도형 종류
 UENUM(BlueprintType)
@@ -190,6 +193,12 @@ public:
     // 캐시한 도형 가져오기
     const TArray<FROPHurtboxShape>& GetCachedShapes() const { return CachedShapes; }
 
+    // 히트존 데이터 가져오기
+    UROPHitZoneData* GetHitZoneData() const { return HitZoneData; }
+
+    // 판정할 Bone 찾기
+    const FROPHitZone& ResolveHitZone(const FName& BoneName, int32* OutHitZoneIndex = nullptr) const;
+
     // [디버그 시각화]
     UFUNCTION(BlueprintCallable, Category = "Hurtbox|Debug")
     void DrawDebugHurtbox(float Duration = 0.f, FColor Color = FColor::Green);
@@ -216,6 +225,10 @@ private:
     // 판정 전용 PhysicsAsset -> Mesh에 붙이는게 아닌 데이터로만 가져오는 용도
     UPROPERTY(EditAnywhere, Category = "Hurtbox")
     TObjectPtr<UPhysicsAsset> HitPhysicsAsset;
+
+    // 판정 부위별 속성 데이터 -> 비어있으면 기본값(배율: 1)
+    UPROPERTY(EditAnywhere, Category = "Hurtbox")
+    TObjectPtr<UROPHitZoneData> HitZoneData;
 
     // 판정에서 뺄 Bone -> [장신구, 머리카락, 옷 등]
     UPROPERTY(EditAnywhere, Category = "Hurtbox")
