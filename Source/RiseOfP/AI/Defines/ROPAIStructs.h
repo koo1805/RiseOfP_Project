@@ -8,6 +8,16 @@
 class UAnimMontage;
 class UROPMonsterSkillData;
 
+namespace BBKey
+{
+    const FName TargetActorKey(TEXT("TargetActor"));
+    const FName OpeningSectionKey(TEXT("End"));
+    const FName IsOpeningKey(TEXT("bIsOpening"));
+    const FName IsOpeningStaredKey(TEXT("bIsOpeningStarted"));
+    const FName SelectOpeningMontageKey(TEXT("SelectOpeningMontage"));
+    const FName StrafeTargetPositionKey(TEXT("StrafeTargetPosition"));
+}
+
 /** Use Skill 후보 하나 (원작 BTask_SetSkillList의 항목). 사용 거리·각도·쿨타임은 스킬 데이터에 있다 */
 USTRUCT(BlueprintType)
 struct FROPSkillCandidate

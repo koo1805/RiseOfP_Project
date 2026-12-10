@@ -37,7 +37,7 @@ protected:
 
 private:
     /* 재생할 몽타주 (MoveMontage가 우선, 없으면 ActionName으로 액션 그룹에서 찾음) */
-    UAnimMontage* ResolveMontage(const ACharacter* Character) const;
+    virtual UAnimMontage* ResolveMontage(const ACharacter* Character) const;
 
     /* 이동 몽타주 컴포넌트로 재생하고(복제됨) 끊김 콜백을 건다. 재생 실패면 false */
     bool PlayMoveMontage(UBehaviorTreeComponent& OwnerComp, ACharacter* Character, UAnimMontage* Montage) const;

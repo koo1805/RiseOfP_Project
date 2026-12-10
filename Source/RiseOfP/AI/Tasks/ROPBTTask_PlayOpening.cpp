@@ -9,18 +9,10 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
+#include <AI/Defines/ROPAIStructs.h>
 
 #include <Animation/AnimInstance.h>
 #include <Components/SkeletalMeshComponent.h>
-
-namespace
-{
-    const FName TargetActorKey(TEXT("TargetActor"));
-    const FName OpeningSectionKey(TEXT("End"));
-    const FName IsOpeningKey(TEXT("bIsOpening"));
-    const FName IsOpeningStaredKey(TEXT("bIsOpeningStarted"));
-    const FName SelectOpeningMontageKey(TEXT("SelectOpeningMontage"));
-}
 
 UROPBTTask_PlayOpening::UROPBTTask_PlayOpening(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -41,7 +33,7 @@ EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& 
     }
 
     // 현재 오프닝 End 섹션 진행중이면 건너뛰기
-    if (BlackboardComp->GetValueAsBool(IsOpeningStaredKey))
+    if (BlackboardComp->GetValueAsBool(BBKey::IsOpeningStaredKey))
     {
         return EBTNodeResult::Succeeded;
     }
@@ -54,7 +46,7 @@ EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& 
     }
 
     // 몽타주 가져오기
-    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(SelectOpeningMontageKey));
+    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(BBKey::SelectOpeningMontageKey));
     // 몽타주 오브젝트 초기화 방지를 위해 블랙보드에 넣어놓는다. 
     if (!Montage)
     {
@@ -62,7 +54,7 @@ EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& 
 
         if (Montage)
         {
-            BlackboardComp->SetValueAsObject(SelectOpeningMontageKey, Montage);
+            BlackboardComp->SetValueAsObject(BBKey::SelectOpeningMontageKey, Montage);
         }
     }
 
@@ -97,25 +89,25 @@ EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& 
     // 블랙보드 값에 TargetActor가 있다면 몽타주 섹션을 변경한다. 
     USkeletalMeshComponent* Mesh = Character->GetMesh();
     UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
-    if (BlackboardComp->GetValueAsObject(TargetActorKey))
+    if (BlackboardComp->GetValueAsObject(BBKey::TargetActorKey))
     {
         if (AnimInstance)
         {
-            if (AnimInstance->Montage_GetCurrentSection(Montage) != OpeningSectionKey)
+            if (AnimInstance->Montage_GetCurrentSection(Montage) != BBKey::OpeningSectionKey)
             {
                 // 몽타주가 종료되면 bIsOpening을 false로 바꾼다. 
                  FOnMontageEnded OnEnded = FOnMontageEnded::CreateWeakLambda(
                     BlackboardComp,
                     [BlackboardComp](UAnimMontage* EndedMontage, bool bInterrupted)
                     {
-                        BlackboardComp->SetValueAsBool(IsOpeningKey, false);
+                        BlackboardComp->SetValueAsBool(BBKey::IsOpeningKey, false);
                     }
                 );
 
                 AnimInstance->Montage_SetEndDelegate(OnEnded, Montage);
                 // 섹션 넘기기 
-                MontageComp->JumpMoveMontageToSection(OpeningSectionKey);
-                BlackboardComp->SetValueAsBool(IsOpeningStaredKey, true);
+                MontageComp->JumpMoveMontageToSection(BBKey::OpeningSectionKey);
+                BlackboardComp->SetValueAsBool(BBKey::IsOpeningStaredKey, true);
 
                 const FName CurrentSection =
                     AnimInstance->Montage_GetCurrentSection(Montage);
@@ -124,11 +116,11 @@ EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& 
                     TEXT("Opening: Montage=%s Section=%s EndExists=%d"),
                     *GetNameSafe(Montage),
                     *CurrentSection.ToString(),
-                    Montage->GetSectionIndex(OpeningSectionKey) != INDEX_NONE);
+                    Montage->GetSectionIndex(BBKey::OpeningSectionKey) != INDEX_NONE);
 
                 BlackboardComp->SetValueAsBool(
-                    IsOpeningStaredKey,
-                    CurrentSection == OpeningSectionKey);
+                    BBKey::IsOpeningStaredKey,
+                    CurrentSection == BBKey::OpeningSectionKey);
             }
         }
     }
@@ -169,7 +161,7 @@ void UROPBTTask_PlayOpening::StopMoveMontage(UBehaviorTreeComponent& OwnerComp) 
     {
         UE_LOG(LogROPCharacter, Warning, TEXT("[%s] No ROPBlackBoardComponent"), *GetNameSafe(Character));
     }
-    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(SelectOpeningMontageKey));
+    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(BBKey::SelectOpeningMontageKey));
     if (!Montage)
     {
         return;
