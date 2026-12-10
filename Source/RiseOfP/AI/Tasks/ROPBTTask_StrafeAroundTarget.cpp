@@ -6,8 +6,7 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPMoveMontageComponent.h>
-#include <AI/Defines/ROPAIStructs.h>
-
+#include <AI/Defines/ROPAIConsts.h>
 #include <AIController.h>
 #include <Animation/AnimInstance.h>
 #include <Components/SkeletalMeshComponent.h>
@@ -15,9 +14,6 @@
 #include <GameFramework/Character.h>
 #include <Math/SHMath.h>
 #include <Engine/World.h>
-
-
-
 
 UROPBTTask_StrafeAroundTarget::UROPBTTask_StrafeAroundTarget(const FObjectInitializer& ObjectInitializer)
 {

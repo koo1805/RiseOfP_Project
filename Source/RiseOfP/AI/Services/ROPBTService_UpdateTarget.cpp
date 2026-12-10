@@ -6,6 +6,9 @@
 #include <BehaviorTree/BlackboardComponent.h>
 #include <Character/Monster/AIController/ROPAIController.h>
 #include <Character/ROPCharacterBase.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 UROPBTService_UpdateTarget::UROPBTService_UpdateTarget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -58,6 +61,12 @@ void UROPBTService_UpdateTarget::UpdateTarget(UBehaviorTreeComponent& OwnerComp)
         if (NewTarget != CurrentTarget)
         {
             BlackboardComp->SetValueAsObject(BlackboardKey.SelectedKeyName, NewTarget);
+
+            /* 대상이 없다가 처음 생기면 등장 대기 중인 몬스터를 깨운다 (대기 중이 아니면 아무 일도 없음) */
+            if (!CurrentTarget)
+            {
+                SendWakeEvent(*OwnerPawn, NewTarget);
+            }
         }
     }
     else if (bClearWhenNoTarget && CurrentTarget)
@@ -76,4 +85,19 @@ void UROPBTService_UpdateTarget::UpdateTarget(UBehaviorTreeComponent& OwnerComp)
         )) : TNumericLimits<float>::Max();
 
     BlackboardComp->SetValueAsFloat(TEXT("TargetDistance"), Distance);
+}
+
+void UROPBTService_UpdateTarget::SendWakeEvent(const APawn& OwnerPawn, AActor* NewTarget)
+{
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(&OwnerPawn);
+    if (!ASC)
+    {
+        return;
+    }
+
+    FGameplayEventData EventData;
+    EventData.EventTag = ROPGameplayTags::Event_AI_Opening_Wake;
+    EventData.Instigator = NewTarget;
+    EventData.Target = NewTarget;
+    ASC->HandleGameplayEvent(EventData.EventTag, &EventData);
 }

@@ -44,6 +44,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_Combo, "Ability.Action.Attack.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     UE_DEFINE_GAMEPLAY_TAG(Ability_Mode, "Ability.Mode");
@@ -79,6 +80,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
     UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
+    UE_DEFINE_GAMEPLAY_TAG(State_Opening, "State.Opening");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Back, "State.FallDirection.Back");
@@ -133,6 +135,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterOpening, "Event.Ability.MonsterOpening");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_InputWindow, "Event.InputWindow");
     UE_DEFINE_GAMEPLAY_TAG(Event_InputWindow_Open, "Event.InputWindow.Open");
@@ -140,6 +143,10 @@ namespace ROPGameplayTags
 
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact, "Event.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Revive, "Event.Interact.Revive");
+
+    UE_DEFINE_GAMEPLAY_TAG(Event_AI, "Event.AI");
+    UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening, "Event.AI.Opening");
+    UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening_Wake, "Event.AI.Opening.Wake");
 #pragma endregion
 
 #pragma region [Item]

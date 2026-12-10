@@ -50,6 +50,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact);
     /* 기절한 동료 소생 (살려 주는 쪽) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
+    /* 몬스터 등장(UROPGA_MonsterOpening) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Mode);
@@ -89,6 +91,8 @@ namespace ROPGameplayTags
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
+    /* 몬스터 등장 중 (UROPGA_MonsterOpening 실행 중, ActivationOwnedTags) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Opening);
     /* 쓰러진 방향 (체력 0 처리 Ability가 정한다). 몽타주 접미사 : Front = _F(앞에서 맞아 위를 보고 쓰러짐), Back = _B(엎드려 쓰러짐).
        기절 중 ASC에 붙고(소생 Ability가 읽고 뗀다), 사망 이벤트의 TargetTags에도 실린다.
        State.Downed 아래에 두지 않는다 (State.Downed 부모 검사에 걸려 일어난 뒤에도 기절로 판정되기 때문) */
@@ -151,6 +155,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item_UseItem);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterSkill);
+    /* 몬스터 등장 Ability 발동 (MakeOpeningEventData : OptionalObject = 등장 몽타주, Target = 이미 있는 대상) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterOpening);
 
     /* 몽타주의 입력 구간 노티파이(UROPAnimNotifyState_InputWindow)가 구간이 열리고 닫힐 때 보내는 이벤트.
        어떤 구간인지는 이벤트 데이터의 InstigatorTags(InputWindow.*), 보낸 몽타주는 OptionalObject로 온다 */
@@ -162,6 +168,13 @@ namespace ROPGameplayTags
        이벤트 데이터 : Instigator = 상호작용하는 캐릭터, Target = 상호작용 대상 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Revive);
+
+    /* AI 이벤트 (몬스터 ASC에 보낸다).
+       Opening.Wake = 등장 대기 중인 몬스터를 깨운다 (대상 발견·피격 등). Event.Ability.MonsterOpening 아래에 두지 않는다
+       (이벤트 발동 Ability는 상위 태그로 올라가며 찾으므로 깨우기 이벤트가 등장 Ability를 새로 발동시킬 수 있다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI_Opening);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI_Opening_Wake);
 #pragma endregion
 
 #pragma region [Item]

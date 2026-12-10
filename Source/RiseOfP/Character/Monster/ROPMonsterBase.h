@@ -8,6 +8,7 @@
 #include <Character/Interface/ROPTargetLockInterface.h>
 #include <GenericTeamAgentInterface.h>
 #include <Character/Defines/ROPCharacterStructs.h>
+#include <AI/Defines/ROPAIEnums.h>
 #include "ROPMonsterBase.generated.h"
 
 class UROPAbilitySystemComponent;
@@ -87,6 +88,7 @@ public:
     /* 이 몬스터가 실행할 Behavior Tree (블랙보드는 트리 에셋에 지정된 것을 사용) */
     UFUNCTION(BlueprintPure, Category = "AI")
     UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
+    EROPMonsterInitialBehavior GetInitialBehavior() const { return InitialBehavior; }
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -112,6 +114,10 @@ private:
     /* 이 몬스터가 실행할 Behavior Tree. 배치된 인스턴스에서 바꿀 수 있다. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))
     TObjectPtr<UBehaviorTree> BehaviorTree;
+
+    /* 처음 생성됐을 때 하는 행동. AI 컨트롤러가 BT를 시작할 때 블랙보드 키(InitialBehavior)에 넣는다. 배치된 인스턴스에서 바꿀 수 있다. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))
+    EROPMonsterInitialBehavior InitialBehavior = EROPMonsterInitialBehavior::Opening;
 
     /* 몬스터의 기본 스탯 초기화 정보 */
     UPROPERTY(EditDefaultsOnly, Category = "AbilitySystem", meta = (AllowPrivateAccess))

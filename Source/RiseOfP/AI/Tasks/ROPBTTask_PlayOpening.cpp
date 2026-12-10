@@ -1,175 +1,207 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
 
-
-#include "AI/Tasks/ROPBTTask_PlayOpening.h"
+#include "ROPBTTask_PlayOpening.h"
 #include <AIController.h>
-#include <GameFramework/Character.h>
-#include <Character/Components/ROPMoveMontageComponent.h>
-#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
-#include <GlobalDefines/ROPLogDefines.h>
-#include <Character/Components/ROPActionGroupComponent.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <Animation/AnimMontage.h>
+#include <BehaviorTree/BehaviorTree.h>
+#include <BehaviorTree/BehaviorTreeComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
-#include <AI/Defines/ROPAIStructs.h>
-
-#include <Animation/AnimInstance.h>
-#include <Components/SkeletalMeshComponent.h>
+#include <BehaviorTree/BlackboardData.h>
+#include <AbilitySystem/Abilities/Monster/ROPGA_MonsterOpening.h>
+#include <Character/Components/ROPActionGroupComponent.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <GlobalDefines/ROPLogDefines.h>
+#include <AI/Defines/ROPAIEnums.h>
 
 UROPBTTask_PlayOpening::UROPBTTask_PlayOpening(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
+    NodeName = TEXT("Play Opening");
+
+    bNotifyTick = true;
+
+    TargetKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UROPBTTask_PlayOpening, TargetKey), AActor::StaticClass());
+    TargetKey.SelectedKeyName = TEXT("TargetActor");
+
+    InitialBehaviorKey.AddEnumFilter(this, GET_MEMBER_NAME_CHECKED(UROPBTTask_PlayOpening, InitialBehaviorKey), StaticEnum<EROPMonsterInitialBehavior>());
+    InitialBehaviorKey.SelectedKeyName = TEXT("InitialBehavior");
+}
+
+void UROPBTTask_PlayOpening::InitializeFromAsset(UBehaviorTree& Asset)
+{
+    Super::InitializeFromAsset(Asset);
+
+    if (const UBlackboardData* BBAsset = GetBlackboardAsset())
+    {
+        TargetKey.ResolveSelectedKey(*BBAsset);
+        InitialBehaviorKey.ResolveSelectedKey(*BBAsset);
+    }
 }
 
 EBTNodeResult::Type UROPBTTask_PlayOpening::ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
-    // 오프닝 몽타주를 재생한다. 
+    FROPPlayOpeningMemory* Memory = CastInstanceNodeMemory<FROPPlayOpeningMemory>(NodeMemory);
+    *Memory = FROPPlayOpeningMemory();
+
     const AAIController* AIController = OwnerComp.GetAIOwner();
-    ACharacter* Character = AIController ? Cast<ACharacter>(AIController->GetPawn()) : nullptr;
-
-    UBlackboardComponent* BlackboardComp = OwnerComp.GetBlackboardComponent();
-    if (!BlackboardComp)
+    APawn* Pawn = AIController ? AIController->GetPawn() : nullptr;
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
+    const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+    if (!Pawn || !ASC || !Blackboard)
     {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] No ROPBlackBoardComponent"), *GetNameSafe(Character));
+        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] PlayOpening : no pawn / ASC / blackboard"), *GetNameSafe(Pawn));
+        MarkOpeningDone(OwnerComp);
         return EBTNodeResult::Failed;
     }
 
-    // 현재 오프닝 End 섹션 진행중이면 건너뛰기
-    if (BlackboardComp->GetValueAsBool(BBKey::IsOpeningStaredKey))
-    {
-        return EBTNodeResult::Succeeded;
-    }
-
-    UROPMoveMontageComponent* MontageComp = UROPGameplayFunctionLibrary::GetMoveMontageComponent(Character);
-    if (!MontageComp)
-    {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] No ROPMoveMontageComponent"), *GetNameSafe(Character));
-        return EBTNodeResult::Failed;
-    }
-
-    // 몽타주 가져오기
-    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(BBKey::SelectOpeningMontageKey));
-    // 몽타주 오브젝트 초기화 방지를 위해 블랙보드에 넣어놓는다. 
+    UAnimMontage* Montage = ResolveMontage(Pawn);
     if (!Montage)
     {
-        Montage = ResolveMontage(Character);
-
-        if (Montage)
-        {
-            BlackboardComp->SetValueAsObject(BBKey::SelectOpeningMontageKey, Montage);
-        }
-    }
-
-    if (!Montage)
-    {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] Can't Find MoveMontage.. (ActionName : %s)"), *GetNameSafe(Character), *ActionName.ToString());
+        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] PlayOpening : no montage (ActionName : %s)"), *GetNameSafe(Pawn), *ActionName.ToString());
+        MarkOpeningDone(OwnerComp);
         return EBTNodeResult::Failed;
     }
 
-    const EBTNodeResult::Type Result = Super::ExecuteTask(OwnerComp, NodeMemory);
-
-    // 몽타주 종료 시 호출할 델리게이트
-    TWeakObjectPtr<UBehaviorTreeComponent> WeakOwnerComp(&OwnerComp);
-    FSimpleDelegate OnInterrupted = FSimpleDelegate::CreateWeakLambda(this, [this, WeakOwnerComp]()
-        {
-            UBehaviorTreeComponent* Comp = WeakOwnerComp.Get();
-            if (Comp && Comp->GetActiveNode() == this)
-            {
-                FinishLatentTask(*Comp, EBTNodeResult::Failed);
-            }
-        });
-
-    /* 경로만 바뀌어 다시 실행되는 경우 이미 재생 중이면 처음부터 다시 틀지 않는다 (끊김 콜백도 그대로 걸려 있음) */
-    // And 몽타주 실행. 
-    if (!MontageComp->IsMoveMontagePlaying(Montage) &&
-        !MontageComp->PlayMoveMontage(Montage, PlayRate, StopBlendOutTime, OnInterrupted))
+    const FGameplayAbilitySpecHandle Handle = FindOpeningAbilityHandle(ASC);
+    if (!Handle.IsValid())
     {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] Failed to play MoveMontage %s"), *GetNameSafe(Character), *GetNameSafe(Montage));
+        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] PlayOpening : no opening ability (asset tag %s)"),
+            *GetNameSafe(Pawn), *ROPGameplayTags::Ability_Action_MonsterOpening.GetTag().ToString());
+        MarkOpeningDone(OwnerComp);
         return EBTNodeResult::Failed;
     }
-    
-    // 블랙보드 값에 TargetActor가 있다면 몽타주 섹션을 변경한다. 
-    USkeletalMeshComponent* Mesh = Character->GetMesh();
-    UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
-    if (BlackboardComp->GetValueAsObject(BBKey::TargetActorKey))
+
+    /* 몽타주와 이미 있는 대상을 이벤트 데이터로 넘겨 발동 */
+    AActor* Target = Cast<AActor>(Blackboard->GetValueAsObject(TargetKey.SelectedKeyName));
+    FGameplayEventData EventData = UROPGA_MonsterOpening::MakeOpeningEventData(Montage, Target);
+    EventData.Instigator = Pawn;
+    if (!ASC->TriggerAbilityFromGameplayEvent(Handle, ASC->AbilityActorInfo.Get(), ROPGameplayTags::Event_Ability_MonsterOpening, &EventData, *ASC))
     {
-        if (AnimInstance)
+        MarkOpeningDone(OwnerComp);
+        return EBTNodeResult::Failed;
+    }
+
+    /* 발동 직후 바로 끝났으면(몽타주 재생 실패 등) 실패 */
+    if (!IsAbilityActive(ASC, Handle))
+    {
+        MarkOpeningDone(OwnerComp);
+        return EBTNodeResult::Failed;
+    }
+
+    Memory->AbilityHandle = Handle;
+    Memory->ASC = ASC;
+    return EBTNodeResult::InProgress;
+}
+
+void UROPBTTask_PlayOpening::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
+{
+    const FROPPlayOpeningMemory* Memory = CastInstanceNodeMemory<FROPPlayOpeningMemory>(NodeMemory);
+
+    /* 어빌리티가 끝나면(정상·취소 모두) 등장 끝 */
+    if (!IsAbilityActive(Memory->ASC.Get(), Memory->AbilityHandle))
+    {
+        MarkOpeningDone(OwnerComp);
+        FinishLatentTask(OwnerComp, EBTNodeResult::Succeeded);
+    }
+}
+
+EBTNodeResult::Type UROPBTTask_PlayOpening::AbortTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+{
+    FROPPlayOpeningMemory* Memory = CastInstanceNodeMemory<FROPPlayOpeningMemory>(NodeMemory);
+
+    /* 중단되면 등장도 취소한다 */
+    if (UAbilitySystemComponent* ASC = Memory->ASC.Get())
+    {
+        if (Memory->AbilityHandle.IsValid())
         {
-            if (AnimInstance->Montage_GetCurrentSection(Montage) != BBKey::OpeningSectionKey)
-            {
-                // 몽타주가 종료되면 bIsOpening을 false로 바꾼다. 
-                 FOnMontageEnded OnEnded = FOnMontageEnded::CreateWeakLambda(
-                    BlackboardComp,
-                    [BlackboardComp](UAnimMontage* EndedMontage, bool bInterrupted)
-                    {
-                        BlackboardComp->SetValueAsBool(BBKey::IsOpeningKey, false);
-                    }
-                );
-
-                AnimInstance->Montage_SetEndDelegate(OnEnded, Montage);
-                // 섹션 넘기기 
-                MontageComp->JumpMoveMontageToSection(BBKey::OpeningSectionKey);
-                BlackboardComp->SetValueAsBool(BBKey::IsOpeningStaredKey, true);
-
-                const FName CurrentSection =
-                    AnimInstance->Montage_GetCurrentSection(Montage);
-
-                UE_LOG(LogROPCharacter, Warning,
-                    TEXT("Opening: Montage=%s Section=%s EndExists=%d"),
-                    *GetNameSafe(Montage),
-                    *CurrentSection.ToString(),
-                    Montage->GetSectionIndex(BBKey::OpeningSectionKey) != INDEX_NONE);
-
-                BlackboardComp->SetValueAsBool(
-                    BBKey::IsOpeningStaredKey,
-                    CurrentSection == BBKey::OpeningSectionKey);
-            }
+            ASC->CancelAbilityHandle(Memory->AbilityHandle);
         }
     }
 
-    return Result;
+    MarkOpeningDone(OwnerComp);
+
+    *Memory = FROPPlayOpeningMemory();
+    return EBTNodeResult::Aborted;
 }
 
-void UROPBTTask_PlayOpening::OnTaskFinished(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, EBTNodeResult::Type TaskResult)
+uint16 UROPBTTask_PlayOpening::GetInstanceMemorySize() const
 {
-    StopMoveMontage(OwnerComp);
-
-    Super::OnTaskFinished(OwnerComp, NodeMemory, TaskResult);
+    return sizeof(FROPPlayOpeningMemory);
 }
 
-UAnimMontage* UROPBTTask_PlayOpening::ResolveMontage(const ACharacter* Character) const
+void UROPBTTask_PlayOpening::InitializeMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, EBTMemoryInit::Type InitType) const
 {
-    if (!OpeningMontage.IsEmpty())
+    InitializeNodeMemory<FROPPlayOpeningMemory>(NodeMemory, InitType);
+}
+
+void UROPBTTask_PlayOpening::CleanupMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, EBTMemoryClear::Type CleanupType) const
+{
+    CleanupNodeMemory<FROPPlayOpeningMemory>(NodeMemory, CleanupType);
+}
+
+FString UROPBTTask_PlayOpening::GetStaticDescription() const
+{
+    FString Desc = FString::Printf(TEXT("%s\nTarget : %s / Initial : %s"),
+        *Super::GetStaticDescription(), *TargetKey.SelectedKeyName.ToString(), *InitialBehaviorKey.SelectedKeyName.ToString());
+
+    if (OpeningMontage.IsEmpty())
     {
-        const int32 RandNum = FMath::RandHelper(OpeningMontage.Num());
-        // 랜덤으로 지정한 몽타주 설정. 
-        if (IsValid(OpeningMontage[RandNum]))
+        Desc += FString::Printf(TEXT("\nAction : %s"), *ActionName.ToString());
+    }
+    for (const TObjectPtr<UAnimMontage>& Montage : OpeningMontage)
+    {
+        Desc += FString::Printf(TEXT("\n%s"), *GetNameSafe(Montage));
+    }
+    return Desc;
+}
+
+UAnimMontage* UROPBTTask_PlayOpening::ResolveMontage(const AActor* Avatar) const
+{
+    /* 후보 중 무작위 (빈 칸은 뺀다) */
+    TArray<UAnimMontage*, TInlineAllocator<8>> Valid;
+    for (const TObjectPtr<UAnimMontage>& Montage : OpeningMontage)
+    {
+        if (IsValid(Montage))
         {
-            return OpeningMontage[RandNum];
+            Valid.Add(Montage);
         }
     }
 
-    // Action Name으로 가져오기
-    const UROPActionGroupComponent* ActionGroupComp = UROPGameplayFunctionLibrary::GetActionGroupComponent(Character);
+    if (!Valid.IsEmpty())
+    {
+        return Valid[FMath::RandHelper(Valid.Num())];
+    }
+
+    /* 액션 그룹에서 동작 이름으로 */
+    const UROPActionGroupComponent* ActionGroupComp = UROPGameplayFunctionLibrary::GetActionGroupComponent(Avatar);
     return (ActionGroupComp && !ActionName.IsNone()) ? ActionGroupComp->GetMontage(ActionName) : nullptr;
 }
 
-void UROPBTTask_PlayOpening::StopMoveMontage(UBehaviorTreeComponent& OwnerComp) const
+FGameplayAbilitySpecHandle UROPBTTask_PlayOpening::FindOpeningAbilityHandle(UAbilitySystemComponent* ASC)
 {
-    const AAIController* AIController = OwnerComp.GetAIOwner();
-    ACharacter* Character = AIController ? Cast<ACharacter>(AIController->GetPawn()) : nullptr;
-    UBlackboardComponent* BlackboardComp = OwnerComp.GetBlackboardComponent();
-    if (!BlackboardComp)
+    for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
     {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] No ROPBlackBoardComponent"), *GetNameSafe(Character));
+        if (Spec.Ability && Spec.Ability->GetAssetTags().HasTagExact(ROPGameplayTags::Ability_Action_MonsterOpening))
+        {
+            return Spec.Handle;
+        }
     }
-    UAnimMontage* Montage = Cast<UAnimMontage>(BlackboardComp->GetValueAsObject(BBKey::SelectOpeningMontageKey));
-    if (!Montage)
-    {
-        return;
-    }
+    return FGameplayAbilitySpecHandle();
+}
 
-    /* 이 태스크가 튼 몽타주가 지금 이동 몽타주일 때만 멈춘다 (멈춤도 복제됨) */
-    if (UROPMoveMontageComponent* MontageComp = UROPGameplayFunctionLibrary::GetMoveMontageComponent(Character))
+bool UROPBTTask_PlayOpening::IsAbilityActive(UAbilitySystemComponent* ASC, const FGameplayAbilitySpecHandle& Handle)
+{
+    const FGameplayAbilitySpec* Spec = (ASC && Handle.IsValid()) ? ASC->FindAbilitySpecFromHandle(Handle) : nullptr;
+    return Spec && Spec->IsActive();
+}
+
+void UROPBTTask_PlayOpening::MarkOpeningDone(UBehaviorTreeComponent& OwnerComp) const
+{
+    if (UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent())
     {
-        MontageComp->StopMoveMontage(Montage);
+        Blackboard->SetValueAsEnum(InitialBehaviorKey.SelectedKeyName, static_cast<uint8>(EROPMonsterInitialBehavior::None));
     }
 }

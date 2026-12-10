@@ -64,4 +64,15 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ROP|Anim Notify")
 	static FString ImportTrailAndLoopSoundNotifiesFromFModel(UAnimSequenceBase* Anim, const FString& JsonPath, bool bApply);
+
+	/**
+	 * One-shot FX & FModel inspector for an AnimMontage/AnimSequenceBase:
+	 * Dumps sequence length, slot segments, current UE notifies, FModel original FX/Trail/Ground/Projectile/MaterialVarying/PlayRate notifies,
+	 * every referenced NiagaraSystem (UE live emitters/materials/user params vs FModel original emitters/meshes/materials),
+	 * and every referenced StaticMesh with exact cm bounding-box dimensions (or MISSING_IN_UE).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ROP|Anim Notify")
+	static FString InspectMontageFxFull(
+		const FString& MontagePath,
+		const FString& FModelContentRoot = TEXT("Z:/GameExtract/LiesOfP/FModel/Output/Exports/LiesofP/Content/"));
 };

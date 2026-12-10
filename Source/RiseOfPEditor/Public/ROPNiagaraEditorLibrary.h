@@ -54,4 +54,20 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "ROP|Niagara")
 	static FString DumpParticleData(UNiagaraComponent* Component, FName EmitterName, const FString& CsvPath);
+
+	/** Blocks until GShaderCompilingManager finishes all pending async shader compilations. Returns JSON {"waited": bool, "elapsed_ms": int}. */
+	UFUNCTION(BlueprintCallable, Category = "ROP|Niagara")
+	static FString WaitForShaderCompilation();
+
+	/** Resolves a short asset name (e.g. "MI_ROP_BloodTrail_06") or package path via AssetRegistry under /Game. */
+	UFUNCTION(BlueprintCallable, Category = "ROP|Niagara")
+	static FString ResolveAssetPath(const FString& NameOrPath, const FString& ExpectedClassName = TEXT(""));
+
+	/**
+	 * Batch declarative Niagara builder/patcher using one shared FNiagaraExternalEditContext per system.
+	 * Creates or updates multiple systems, emitters, SetParameters HLSL expressions, renderers, and RibbonId bindings,
+	 * compiles once per system, checks out in Perforce, and saves packages.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ROP|Niagara")
+	static FString BuildOrPatchSystemsFromJson(const FString& SpecJson);
 };

@@ -38,6 +38,9 @@ protected:
 private:
     void UpdateTarget(UBehaviorTreeComponent& OwnerComp) const;
 
+    /* 등장 대기 중인 몬스터를 깨운다 (Event.AI.Opening.Wake, 몬스터 ASC) */
+    static void SendWakeEvent(const APawn& OwnerPawn, AActor* NewTarget);
+
 private:
     /* 고를 대상이 없을 때(감지된 캐릭터가 없음 등) 키를 비울지. 끄면 마지막 대상을 계속 쫓는다. */
     UPROPERTY(EditAnywhere, Category = "Target")

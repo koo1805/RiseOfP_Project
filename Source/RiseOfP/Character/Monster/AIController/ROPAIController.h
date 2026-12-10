@@ -37,6 +37,9 @@ protected:
     // 실행할 트리 = 몬스터에 지정된 트리, 없으면 이 컨트롤러의 DefaultBTAsset
     UBehaviorTree* FindBehaviorTree() const;
 
+    // 몬스터의 시작 행동(AROPMonsterBase::InitialBehavior)을 블랙보드 키(InitialBehaviorKeyName)에 넣는다. 키가 없는 트리면 아무것도 안 함
+    void WriteInitialBehavior();
+
 private:
     // 시야에 액터 감지되었을 경우 실행되는 델리게이트용 함수. 
     UFUNCTION()
@@ -51,6 +54,10 @@ private:
     // 몬스터에 트리가 지정되지 않았을 때 쓸 트리. 블랙보드는 트리 에셋에 지정된 것을 쓴다.
     UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = AI, meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UBehaviorTree> DefaultBTAsset;
+
+    // 시작 행동을 넣을 블랙보드 enum 키 이름 (EROPMonsterInitialBehavior)
+    UPROPERTY(EditDefaultsOnly, Category = AI, meta = (AllowPrivateAccess = "true"))
+    FName InitialBehaviorKeyName = TEXT("InitialBehavior");
 
 private:
     // AI 퍼셉션
