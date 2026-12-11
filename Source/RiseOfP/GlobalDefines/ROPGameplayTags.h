@@ -175,6 +175,13 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI_Opening);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_AI_Opening_Wake);
+
+    /* 소켓 도형 공격 판정 노티파이(ROPAnimNotifyState_HitCheck)가 서버에서 구간 시작과 끝에 보내는 이벤트
+       노티파이는 OptionalObject, 메시 컴포넌트는 OptionalObject2
+       히트 태스크는 Event.HitCheck(부모) 하나로 Open / Close를 같이 받음 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Open);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Close);
 #pragma endregion
 
 #pragma region [Item]

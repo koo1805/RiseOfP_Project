@@ -147,6 +147,11 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_AI, "Event.AI");
     UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening, "Event.AI.Opening");
     UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening_Wake, "Event.AI.Opening.Wake");
+
+    // 소켓 도형 공격 판정 노티파이(ROPAnimNotifyState_HitCheck)가 서버에서 구간 시작과 끝에 보내는 이벤트
+    UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck, "Event.HitCheck");
+    UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Open, "Event.HitCheck.Open");
+    UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Close, "Event.HitCheck.Close");
 #pragma endregion
 
 #pragma region [Item]
