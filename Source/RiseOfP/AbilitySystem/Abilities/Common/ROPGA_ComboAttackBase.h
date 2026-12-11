@@ -8,8 +8,12 @@
 
 class UROPAbilityTask_AdvanceCombo;
 class UAbilityTask_PlayMontageAndWait;
+class UROPAbilityTask_HitTrace;
+class UGameplayEffect;
 struct FROPComboData;
 struct FROPComboLink;
+struct FROPHitResult;
+struct FROPSkillHitRow;
 
 /**
  * 콤보 공격 Ability 베이스 (플레이어 / 몬스터 공용)
@@ -26,6 +30,9 @@ struct FROPComboLink;
  *  - 몬스터   : 구간이 열릴 때 대상과의 거리·각도 조건(FROPComboLink::Condition)으로 판단 (UROPGA_MonsterComboAttack)
  *
  * 실행 중에는 State.UseAbility.Attack이 붙는다. 이동 컴포넌트가 이 태그를 보고 가드 / 질주 상태를 끈다.
+ * 
+ * 공격 판정 (서버) : 히트 태스크(UROPAbilityTask_HitTrace)가 몽타주의 "Hit Check (ROP)" 노티파이 구간을 판정하고,
+ *                  맞으면 ApplyHitDamage로 데미지 GE(HitDamageEffectClass)를 대상에 적용한다.
  */
 UCLASS(Abstract)
 class RISEOFP_API UROPGA_ComboAttackBase : public UROPGameplayAbility
@@ -75,6 +82,11 @@ protected:
     /* 아바타의 현재 액션 그룹의 콤보 데이터. 없으면 nullptr */
     const FROPComboData* GetComboData() const;
 
+    /* 공격이 대상에 맞았을 때 데미지 적용 (서버, 히트 태스크의 OnHit에서 호출)
+       데미지 타입 태그(히트 데이터의 물리 / 속성 타입)를 GE의 동적 에셋 태그로 붙인다 (사망 이벤트의 InstigatorTags로 전달됨) */
+    // 임시 계산 : 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 -> SetByCaller Data.Damage
+    virtual void ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
 private:
     /* 동작 몽타주 재생 (StartSection부터, NAME_None이면 처음부터). 이전 몽타주의 대기를 끝내고 새 몽타주로 넘어간다. 몽타주가 없으면 false */
     bool PlayComboMontage(const FName& ActionName, const FName& StartSection = NAME_None);
@@ -83,6 +95,9 @@ private:
     void HandleComboAdvanced(const FName& NextAction);
     void HandleComboRejected();
     void HandleInputWindowOpened(const FGameplayTag& WindowTag);
+
+    /* 히트 태스크 콜백 (서버) */
+    void HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
     /* 몽타주 종료 콜백 */
     UFUNCTION()
@@ -98,6 +113,15 @@ private:
     /* 현재 동작 몽타주의 대기 태스크 */
     UPROPERTY(Transient)
     TObjectPtr<UAbilityTask_PlayMontageAndWait> ComboMontageTask;
+
+    /* 공격 판정 태스크 (서버에서만 만든다) */
+    UPROPERTY(Transient)
+    TObjectPtr<UROPAbilityTask_HitTrace> HitTraceTask;
+
+protected:
+    /* 맞았을 때 적용할 데미지 GE (SetByCaller Data.Damage) */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Hit")
+    TSubclassOf<UGameplayEffect> HitDamageEffectClass;
 
     /* 몽타주 재생 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (ClampMin = "0.1"))

@@ -50,7 +50,7 @@ public:
     FROPHitCheckShapeInfo ShapeInfo;
 
     // SkillHitRowName: 맞았을 때 쓸 히트 데이터 행 이름 (DT_SkillHit) -> 노티파이 가져오기에서 미리 정함
-    UPROPERTY(EditAnywhere, Category = "HitData")
+    UPROPERTY(EditAnywhere, Category = "HitData", meta = (GetOptions = "ROPSkillHitSettings.GetSkillHitRowNameOptions"))
     FName SkillHitRowName;
 
     // HitIndex

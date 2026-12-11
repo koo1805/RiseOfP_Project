@@ -14,6 +14,14 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
 
+#include <AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystemGlobals.h>
+#include <GameplayEffect.h>
+#include <Character/Components/ROPHurtboxComponent.h>
+#include <Data/HitZone/ROPHitZoneData.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
+
 UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
 {
     /* 어빌리티 식별 태그 */
@@ -76,6 +84,17 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     AdvanceComboTask->OnRejected.AddUObject(this, &ThisClass::HandleComboRejected);
     AdvanceComboTask->OnInputWindowOpened.AddUObject(this, &ThisClass::HandleInputWindowOpened);
     AdvanceComboTask->ReadyForActivation();
+
+    /* 공격 판정 태스크 (서버만) -> 플레이어 콤보는 클라이언트에서도 돌지만 판정은 서버에서만 한다 */
+    if (ActorInfo && ActorInfo->IsNetAuthority())
+    {
+        HitTraceTask = UROPAbilityTask_HitTrace::CreateHitTraceTask(this);
+        if (HitTraceTask)
+        {
+            HitTraceTask->OnHit.AddUObject(this, &ThisClass::HandleHitTrace);
+            HitTraceTask->ReadyForActivation();
+        }
+    }
 }
 
 void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
@@ -87,6 +106,7 @@ void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
         /* 태스크는 어빌리티 종료와 함께 끝난다. InstancedPerActor라 다음 발동에 이전 태스크를 가리키지 않게 비운다 */
         AdvanceComboTask = nullptr;
         ComboMontageTask = nullptr;
+        HitTraceTask = nullptr;
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -123,6 +143,69 @@ bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) co
 void UROPGA_ComboAttackBase::HandleInputWindowOpened(const FGameplayTag& WindowTag)
 {
     OnInputWindowOpened(WindowTag);
+}
+
+void UROPGA_ComboAttackBase::HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    ApplyHitDamage(HitResult, SkillHitRow);
+}
+
+void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    if (!HitDamageEffectClass)
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("[%s] HitDamageEffectClass is not set"), *GetName());
+        return;
+    }
+
+    AActor* Target = HitResult.Target.Get();
+    UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (!SourceASC || !TargetASC)
+    {
+        return;
+    }
+
+    /* 임시 데미지 = 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 (방어력,저항,속성은 5단계 Execution에서) */
+    const float AttackPower = SourceASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
+    const float HitDataRatio = SkillHitRow ? SkillHitRow->PhysicalDamageRatio : 1.f;
+
+    float HitZoneMultiplier = 1.f;
+    if (const UROPHurtboxComponent* Hurtbox = Target->FindComponentByClass<UROPHurtboxComponent>())
+    {
+        HitZoneMultiplier = Hurtbox->ResolveHitZone(HitResult.HitBone).DamageMultiplier;
+    }
+
+    const float Damage = AttackPower * HitDataRatio * HitZoneMultiplier;
+    if (Damage <= 0.f)
+    {
+        return;
+    }
+
+    /* 어빌리티가 만드는 스펙 : Context에 가해자(Owner) | 피해를 낸 것(Avatar) | 이 어빌리티가 들어간다 */
+    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(HitDamageEffectClass, GetAbilityLevel());
+    if (!SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Damage);
+
+    /* 데미지 타입 태그 -> 사망 이벤트의 InstigatorTags로 전달된다 */
+    if (SkillHitRow)
+    {
+        if (SkillHitRow->PhysicalDamageType.IsValid())
+        {
+            SpecHandle.Data->AddDynamicAssetTag(SkillHitRow->PhysicalDamageType);
+        }
+
+        if (SkillHitRow->ElementDamageType.IsValid())
+        {
+            SpecHandle.Data->AddDynamicAssetTag(SkillHitRow->ElementDamageType);
+        }
+    }
+
+    SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 }
 
 bool UROPGA_ComboAttackBase::PlayComboMontage(const FName& ActionName, const FName& StartSection)

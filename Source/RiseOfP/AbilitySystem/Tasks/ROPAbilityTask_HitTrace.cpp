@@ -1,0 +1,567 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h"
+#include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheck.h>
+#include <Character/ROPCharacterBase.h>
+#include <Character/Components/ROPHurtboxComponent.h>
+#include <Data/HitZone/ROPHitZoneData.h>
+#include <Data/SkillHit/ROPSkillHitSettings.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <GlobalDefines/ROPLogDefines.h>
+
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <Abilities/GameplayAbility.h>
+#include <Animation/AnimMontage.h>
+#include <Components/SkeletalMeshComponent.h>
+#include <Engine/World.h>
+#include <EngineUtils.h>
+#include <GenericTeamAgentInterface.h>
+#include <DrawDebugHelpers.h>
+
+// 판정 디버그 : 1 = 공격 도형·맞은 지점·로그, 2 = 후보 대상의 Hurtbox도 그림
+static TAutoConsoleVariable<int32> CVarROPHitTraceDebug(
+    TEXT("ROP.Debug.HitTrace"), 0,
+    TEXT("1 = draw attack shapes and hits and log hits, 2 = also draw candidate hurtboxes"));
+
+namespace
+{
+    // 공격 도형을 감싸는 구의 반지름 (후보 대상 거리 계산용)
+    float GetShapeBoundRadius(const FROPHitCheckWorldShape& Shape)
+    {
+        switch (Shape.ShapeType)
+        {
+        case EROPHitCheckShapeType::Sphere:
+            return Shape.Radius;
+
+        case EROPHitCheckShapeType::Capsule:
+            return FVector::Dist(Shape.PointA, Shape.PointB) * 0.5f + Shape.Radius;
+
+        case EROPHitCheckShapeType::Box:
+        default:
+            return Shape.BoxHalfExtent.Size();
+        }
+    }
+}
+
+UROPAbilityTask_HitTrace::UROPAbilityTask_HitTrace(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
+{
+    bTickingTask = true;
+}
+
+UROPAbilityTask_HitTrace* UROPAbilityTask_HitTrace::CreateHitTraceTask(UGameplayAbility* OwingAbikity)
+{
+    return NewAbilityTask<UROPAbilityTask_HitTrace>(OwingAbikity);
+}
+
+void UROPAbilityTask_HitTrace::Activate()
+{
+    Super::Activate();
+
+    // 판정은 서버 전용 (플레이어 콤보는 클라이언트에서도 돌기 때문에 여기서 한 번 더 막음)
+    const FGameplayAbilityActorInfo* ActorInfo = Ability ? Ability->GetCurrentActorInfo() : nullptr;
+    if (nullptr == ActorInfo || false == ActorInfo->IsNetAuthority())
+    {
+        return;
+    }
+
+    // 판정 노티파이 이벤트 수신. 태그 컨테이너 델리게이트는 하위 태그도 맞춰 주므로 Event.HitCheck 하나로 Open / Close를 받음
+    if (UAbilitySystemComponent* ASC = AbilitySystemComponent.Get())
+    {
+        HitCheckEventHandle = ASC->AddGameplayEventTagContainerDelegate(
+            FGameplayTagContainer(ROPGameplayTags::Event_HitCheck),
+            FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &ThisClass::OnHitCheckEvent));
+    }
+}
+
+void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
+{
+    Super::TickTask(DeltaTime);
+
+    if (ActiveWindows.IsEmpty())
+    {
+        return;
+    }
+
+    UWorld* World = GetWorld();
+    AActor* Attacker = GetAvatarActor();
+    if (nullptr == World || nullptr == Attacker)
+    {
+        return;
+    }
+
+    const double Now = World->GetTimeSeconds();
+
+    // 디버그 단계 (콘솔 ROP.Debug.HitTrace) : 0 = 끔, 1 = 공격 도형·맞은 지점·로그, 2 = 후보 Hurtbox까지
+    const int32 DebugLevel = CVarROPHitTraceDebug.GetValueOnGameThread();
+
+    // 1. 후보 대상 : 때릴 수 있는 캐릭터와 그 Hurtbox (틱마다 한 번)
+    TArray<TPair<AActor*, UROPHurtboxComponent*>> Candidates;
+
+    for (TActorIterator<AROPCharacterBase> It(World); It; ++It)
+    {
+        AActor* Target = *It;
+        if (UROPHurtboxComponent* Hurtbox = GetHittableHurtbox(Target))
+        {
+            Candidates.Emplace(Target, Hurtbox);
+        }
+    }
+
+    if (Candidates.IsEmpty())
+    {
+        return;
+    }
+
+    // 대상별 Hurtbox 월드 도형 (여러 구간이 같은 대상을 볼 때 한 번만 계산)
+    TMap<const AActor*, TArray<FROPHurtboxWorldShape>> TargetShapes;
+
+    // 2. 열린 구간마다 공격 도형 계산 -> 후보 대상 판정
+    TArray<FPendingHit> PendingHits;
+
+    for (int32 WindowIndex = 0; WindowIndex < ActiveWindows.Num(); ++WindowIndex)
+    {
+        FActiveWindow& Window = ActiveWindows[WindowIndex];
+        const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+        const USkeletalMeshComponent* Mesh = Window.Mesh.Get();
+
+        FROPHitCheckWorldShape Shape;
+
+        if (nullptr == Notify || nullptr == Mesh || false == Notify->ShapeInfo.BuildWorldShape(Mesh, Shape))
+        {
+            Window.bHasPrevShape = false;
+            continue;
+        }
+
+        // 스윕은 UseSweepTest가 켜져 있고 이전 틱 도형이 있을 때만
+        const FROPHitCheckWorldShape* PrevShape = (Notify->ShapeInfo.bUseSweepTest && Window.bHasPrevShape) ? &Window.PrevShape : nullptr;
+
+        // 후보 거리 : 도형 크기 + 이번 틱 이동 거리 + 여유
+        const float MoveDistance = PrevShape ? FVector::Dist(PrevShape->Center, Shape.Center) : 0.0f;
+        const float CandidateRange = GetShapeBoundRadius(Shape) + MoveDistance + CandidateDistance;
+
+        for (const TPair<AActor*, UROPHurtboxComponent*>& Candidate : Candidates)
+        {
+            AActor* Target = Candidate.Key;
+            UROPHurtboxComponent* Hurtbox = Candidate.Value;
+
+            if (FVector::DistSquared(Target->GetActorLocation(), Shape.Center) > FMath::Square(CandidateRange))
+            {
+                continue;
+            }
+
+            if (false == CanHitAgain(Window, Target, Now))
+            {
+                continue;
+            }
+
+            TArray<FROPHurtboxWorldShape>* Shapes = TargetShapes.Find(Target);
+            if (nullptr == Shapes)
+            {
+                Shapes = &TargetShapes.Add(Target);
+                Hurtbox->GetWorldShapes(*Shapes);
+
+                if (DebugLevel >= 2)
+                {
+                    Hurtbox->DrawDebugHurtbox(0.0f, FColor::Green);
+                }
+            }
+
+            FROPHurtboxQueryHit QueryHit;
+
+            if (ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit))
+            {
+                FPendingHit& Pending = PendingHits.AddDefaulted_GetRef();
+                Pending.WindowIndex = WindowIndex;
+                Pending.Target = Target;
+                Pending.Hurtbox = Hurtbox;
+                Pending.QueryHit = QueryHit;
+            }
+        }
+
+        if (DebugLevel >= 1)
+        {
+            ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
+        }
+
+        Window.PrevShape = Shape;
+        Window.bHasPrevShape = true;
+    }
+
+    if (PendingHits.IsEmpty())
+    {
+        return;
+    }
+
+    // 3. 같은 (그룹, 대상)끼리 하나만 남김 : priority 작은 숫자 -> 같으면 먼저 닿은 것(SweepTime) -> 그룹 0은 구간마다 따로
+    TArray<int32> Selected;
+
+    for (int32 PendingIndex = 0; PendingIndex < PendingHits.Num(); ++PendingIndex)
+    {
+        const FPendingHit& Candidate = PendingHits[PendingIndex];
+        const UROPAnimNotifyState_HitCheck* CandidateNotify = ActiveWindows[Candidate.WindowIndex].Notify.Get();
+
+        int32* Existing = Selected.FindByPredicate([this, &PendingHits, &Candidate, CandidateNotify](int32 SelectedIndex)
+            {
+                const FPendingHit& Other = PendingHits[SelectedIndex];
+                if (Other.Target != Candidate.Target)
+                {
+                    return false;
+                }
+
+                const UROPAnimNotifyState_HitCheck* OtherNotify = ActiveWindows[Other.WindowIndex].Notify.Get();
+                if (CandidateNotify->HitGroup <= 0 || OtherNotify->HitGroup <= 0)
+                {
+                    return Other.WindowIndex == Candidate.WindowIndex;
+                }
+
+                return OtherNotify->HitGroup == CandidateNotify->HitGroup;
+            });
+
+        if (nullptr == Existing)
+        {
+            Selected.Add(PendingIndex);
+            continue;
+        }
+
+        const FPendingHit& Current = PendingHits[*Existing];
+        const UROPAnimNotifyState_HitCheck* CurrentNotify = ActiveWindows[Current.WindowIndex].Notify.Get();
+
+        const bool bHigherPriority = CandidateNotify->HitPriority < CurrentNotify->HitPriority;
+        const bool bSamePriorityEarlier = CandidateNotify->HitPriority == CurrentNotify->HitPriority
+            && Candidate.QueryHit.SweepTime < Current.QueryHit.SweepTime;
+
+        if (bHigherPriority || bSamePriorityEarlier)
+        {
+            *Existing = PendingIndex;
+        }
+    }
+
+    // 4. 기록 -> 결과 생성 (알림 도중 어빌리티가 끝나 태스크가 정리될 수 있으므로 알림은 맨 마지막에 모아서)
+    TArray<TPair<FROPHitResult, const FROPSkillHitRow*>> Results;
+
+    for (const int32 PendingIndex : Selected)
+    {
+        const FPendingHit& Pending = PendingHits[PendingIndex];
+        const FActiveWindow& Window = ActiveWindows[Pending.WindowIndex];
+        AActor* Target = Pending.Target.Get();
+        if (nullptr == Target)
+        {
+            continue;
+        }
+
+        RecordHit(Window, Target, Now);
+        Results.Emplace(MakeHitResult(Window, Pending, Now), Window.SkillHitRow);
+
+        if (DebugLevel >= 1)
+        {
+            DrawDebugPoint(World, Pending.QueryHit.ImpactPoint, 12.0f, FColor::Yellow, false, 1.0f);
+
+            UE_LOG(LogROPAbility, Log, TEXT("HitTrace : %s -> %s (Bone : %s, Row : %s, Group : %d, Priority : %d)"),
+                *GetNameSafe(Attacker), *GetNameSafe(Target), *Pending.QueryHit.BoneName.ToString(),
+                *Window.Notify->SkillHitRowName.ToString(), Window.Notify->HitGroup, Window.Notify->HitPriority);
+        }
+    }
+
+    for (const TPair<FROPHitResult, const FROPSkillHitRow*>& Result : Results)
+    {
+        if (IsFinished())
+        {
+            break;
+        }
+
+        OnHit.Broadcast(Result.Key, Result.Value);
+    }
+}
+
+void UROPAbilityTask_HitTrace::OnDestroy(bool bInOwnerFinished)
+{
+    if (UAbilitySystemComponent* ASC = AbilitySystemComponent.Get())
+    {
+        ASC->RemoveGameplayEventTagContainerDelegate(FGameplayTagContainer(ROPGameplayTags::Event_HitCheck), HitCheckEventHandle);
+    }
+
+    HitCheckEventHandle.Reset();
+    ActiveWindows.Reset();
+    HitRecords.Reset();
+    OnHit.Clear();
+
+    Super::OnDestroy(bInOwnerFinished);
+}
+
+#pragma region[Window]
+void UROPAbilityTask_HitTrace::OnHitCheckEvent(FGameplayTag EventTag, const FGameplayEventData* Payload)
+{
+    if (nullptr == Payload)
+    {
+        return;
+    }
+
+    const UROPAnimNotifyState_HitCheck* Notify = Cast<UROPAnimNotifyState_HitCheck>(Payload->OptionalObject.Get());
+    const USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Payload->OptionalObject2.Get());
+    if (nullptr == Notify || nullptr == Mesh)
+    {
+        return;
+    }
+
+    if (EventTag == ROPGameplayTags::Event_HitCheck_Open)
+    {
+        OpenWindow(Notify, Mesh);
+    }
+    else if (EventTag == ROPGameplayTags::Event_HitCheck_Close)
+    {
+        CloseWindow(Notify, Mesh);
+    }
+}
+
+void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh)
+{
+    // 자기 아바타의 메시만
+    if (Mesh->GetOwner() != GetAvatarActor())
+    {
+        return;
+    }
+
+    // 이 어빌리티가 재생 중인 몽타주의 노티파이만 (공용 피격 몽타주 등 다른 몽타주의 판정은 버림)
+    const UAnimMontage* NotifyMontage = Notify->GetTypedOuter<UAnimMontage>();
+    const UAnimMontage* CurrentMontage = Ability ? Ability->GetCurrentMontage() : nullptr;
+    if (nullptr != CurrentMontage && NotifyMontage != CurrentMontage)
+    {
+        return;
+    }
+
+    // 같은 구간이 이미 열려 있으면 무시
+    const bool bAlreadyOpen = ActiveWindows.ContainsByPredicate([Notify, Mesh](const FActiveWindow& Window)
+        {
+            return Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
+        });
+    if (bAlreadyOpen)
+    {
+        return;
+    }
+
+    FActiveWindow& Window = ActiveWindows.AddDefaulted_GetRef();
+    Window.Notify = Notify;
+    Window.Mesh = Mesh;
+    Window.WindowId = NextWindowId++;
+
+    // 히트 데이터 행은 구간 시작 때 한 번만 찾음 (히트마다 찾지 않음)
+    Window.SkillHitRow = UROPSkillHitSettings::FindSkillHitRow(Notify->SkillHitRowName);
+    if (nullptr == Window.SkillHitRow && false == Notify->SkillHitRowName.IsNone())
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("HitTrace : skill hit row not found (%s, Montage : %s)"),
+            *Notify->SkillHitRowName.ToString(), *GetNameSafe(NotifyMontage));
+    }
+}
+
+void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh)
+{
+    const int32 WindowIndex = ActiveWindows.IndexOfByPredicate([Notify, Mesh](const FActiveWindow& Window)
+        {
+            return Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
+        });
+    if (INDEX_NONE == WindowIndex)
+    {
+        return;
+    }
+
+    const int32 ClosedWindowId = ActiveWindows[WindowIndex].WindowId;
+    const int32 ClosedGroup = Notify->HitGroup;
+    ActiveWindows.RemoveAtSwap(WindowIndex);
+
+    // 그룹 0 : 이 구간의 기록 삭제
+    // 그룹 1 이상 : 같은 그룹의 구간이 모두 닫혔을 때만 기록 삭제
+    if (ClosedGroup <= 0)
+    {
+        HitRecords.RemoveAllSwap([ClosedWindowId](const FHitRecord& Record)
+            {
+                return Record.HitGroup <= 0 && Record.WindowId == ClosedWindowId;
+            });
+        return;
+    }
+
+    const bool bGroupStillOpen = ActiveWindows.ContainsByPredicate([ClosedGroup](const FActiveWindow& Window)
+        {
+            const UROPAnimNotifyState_HitCheck* OpenNotify = Window.Notify.Get();
+            return nullptr != OpenNotify && OpenNotify->HitGroup == ClosedGroup;
+        });
+    if (false == bGroupStillOpen)
+    {
+        HitRecords.RemoveAllSwap([ClosedGroup](const FHitRecord& Record)
+            {
+                return Record.HitGroup == ClosedGroup;
+            });
+    }
+}
+#pragma endregion
+
+#pragma region[Trace]
+UROPHurtboxComponent* UROPAbilityTask_HitTrace::GetHittableHurtbox(AActor* Target) const
+{
+    const AActor* Attacker = GetAvatarActor();
+    if (nullptr == Target || Target == Attacker)
+    {
+        return nullptr;
+    }
+
+    // 같은 팀 제외 (플레이어·몬스터 모두 IGenericTeamAgentInterface 구현)
+    const IGenericTeamAgentInterface* AttackerTeam = Cast<IGenericTeamAgentInterface>(Attacker);
+    const IGenericTeamAgentInterface* TargetTeam = Cast<IGenericTeamAgentInterface>(Target);
+    if (nullptr != AttackerTeam && nullptr != TargetTeam && AttackerTeam->GetGenericTeamId() == TargetTeam->GetGenericTeamId())
+    {
+        return nullptr;
+    }
+
+    // ASC가 없으면 제외 (NPC, PlayerState 연결 전)
+    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC)
+    {
+        return nullptr;
+    }
+
+    // 사망 / 기절 제외
+    if (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead))
+    {
+        return nullptr;
+    }
+
+    if (bIgnoreDownedTargets && TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed))
+    {
+        return nullptr;
+    }
+
+    // Hurtbox가 없거나 꺼져 있으면 제외
+    UROPHurtboxComponent* Hurtbox = Target->FindComponentByClass<UROPHurtboxComponent>();
+    if (nullptr == Hurtbox || false == Hurtbox->IsHurtboxEnabled())
+    {
+        return nullptr;
+    }
+
+    return Hurtbox;
+}
+#pragma endregion
+
+#pragma region[Hit Record]
+bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AActor* Target, double Now) const
+{
+    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    if (nullptr == Notify)
+    {
+        return false;
+    }
+
+    const int32 RecordIndex = FindHitRecordIndex(Notify->HitGroup, Window.WindowId, Target);
+    if (INDEX_NONE == RecordIndex)
+    {
+        return true;
+    }
+
+    const FHitRecord& Record = HitRecords[RecordIndex];
+
+    // 다단 히트가 아니면 한 번만
+    const float TickInterval = Notify->ShapeInfo.TickInterval;
+    if (TickInterval <= 0.0f)
+    {
+        return false;
+    }
+
+    // 최대 횟수 (0 = 제한 없음)
+    const int32 MaxCount = Notify->ShapeInfo.TickIntervalMaxCount;
+    if (MaxCount > 0 && Record.HitCount >= MaxCount)
+    {
+        return false;
+    }
+
+    return Now - Record.LastHitTime >= TickInterval;
+}
+
+void UROPAbilityTask_HitTrace::RecordHit(const FActiveWindow& Window, AActor* Target, double Now)
+{
+    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    const int32 HitGroup = Notify ? Notify->HitGroup : 0;
+
+    const int32 RecordIndex = FindHitRecordIndex(HitGroup, Window.WindowId, Target);
+    FHitRecord& Record = (INDEX_NONE != RecordIndex) ? HitRecords[RecordIndex] : HitRecords.AddDefaulted_GetRef();
+    if (INDEX_NONE == RecordIndex)
+    {
+        Record.HitGroup = HitGroup;
+        Record.WindowId = Window.WindowId;
+        Record.Target = Target;
+    }
+
+    Record.LastHitTime = Now;
+    ++Record.HitCount;
+}
+
+int32 UROPAbilityTask_HitTrace::FindHitRecordIndex(int32 HitGroup, int32 WindowId, const AActor* Target) const
+{
+    for (int32 Index = 0; Index < HitRecords.Num(); ++Index)
+    {
+        const FHitRecord& Record = HitRecords[Index];
+
+        // 다른 대상
+        if (Record.Target.Get() != Target)
+        {
+            continue;
+        }
+
+        // 그룹 0 : 같은 구간의 기록
+        if (HitGroup <= 0)
+        {
+            if (Record.HitGroup <= 0 && Record.WindowId == WindowId)
+            {
+                return Index;
+            }
+
+            continue;
+        }
+
+        // 그룹 1 이상 : 같은 그룹의 기록
+        if (Record.HitGroup == HitGroup)
+        {
+            return Index;
+        }
+    }
+
+    return INDEX_NONE;
+}
+
+FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Window, const FPendingHit& PendingHit, double Now) const
+{
+    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    AActor* Target = PendingHit.Target.Get();
+
+    FROPHitResult HitResult;
+
+    // 판정 결과 : 맞은 Bone, 위치, 방향, Sweep 진행률
+    HitResult.SetFromQueryHit(PendingHit.QueryHit);
+
+    HitResult.Target = Target;
+    HitResult.Attacker = GetAvatarActor();
+    HitResult.TargetTransform = Target ? Target->GetActorTransform() : FTransform::Identity;
+    HitResult.HitServerTime = Now;
+
+    // 노티파이 값
+    if (nullptr != Notify)
+    {
+        HitResult.SkillHitRowName = Notify->SkillHitRowName;
+        HitResult.HitIndex = Notify->HitIndex;
+        HitResult.HitGroup = Notify->HitGroup;
+        HitResult.HitPriority = Notify->HitPriority;
+    }
+    HitResult.HitWindowId = Window.WindowId;
+
+    // 부위
+    if (const UROPHurtboxComponent* Hurtbox = PendingHit.Hurtbox.Get())
+    {
+        int32 HitZoneIndex = INDEX_NONE;
+        const FROPHitZone& HitZone = Hurtbox->ResolveHitZone(HitResult.HitBone, &HitZoneIndex);
+        HitResult.HitZoneIndex = HitZoneIndex;
+        HitResult.HitZoneTag = HitZone.HitZoneTag;
+    }
+
+    // 피격 방향(HitDirection, HitDirectionLocal) ClassifyHitDirection에서 채움
+    return HitResult;
+}
+#pragma endregion
