@@ -176,4 +176,29 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_2, "Item.EquipmentSlots.QuickSlots.LowerSlots.2");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_3, "Item.EquipmentSlots.QuickSlots.LowerSlots.3");
 #pragma endregion
+
+    // 데미지 판정에 사용할 태그
+#pragma region [Damage]
+    UE_DEFINE_GAMEPLAY_TAG(Damage, "Damage");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type, "Damage.Type");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Physical, "Damage.Type.Physical");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Physical_Slash, "Damage.Type.Physical.Slash");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Physical_Strike, "Damage.Type.Physical.Strike");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Physical_Pierce, "Damage.Type.Physical.Pierce");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element, "Damage.Type.Element");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Fire, "Damage.Type.Element.Fire");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Electric, "Damage.Type.Element.Electric");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Acid, "Damage.Type.Element.Acid");
+#pragma endregion
+
+    // 피격 부위 판정에 사용할 태그
+#pragma region [HitZone]
+    UE_DEFINE_GAMEPLAY_TAG(HitZone, "HitZone");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part, "HitZone.Part");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_Head, "HitZone.Part.Head");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_Torso, "HitZone.Part.Torso");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_Arm, "HitZone.Part.Arm");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_Leg, "HitZone.Part.Leg");
+    UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_WeakPoint, "HitZone.Part.WeakPoint");
+#pragma endregion
 }

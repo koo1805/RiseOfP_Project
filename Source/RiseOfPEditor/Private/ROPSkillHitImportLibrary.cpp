@@ -1,0 +1,285 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "ROPSkillHitImportLibrary.h"
+#include "ROPEditorSettings.h"
+#include <Data/SkillHit/ROPSkillHitRow.h>
+#include <Engine/DataTable.h>
+#include <Misc/FileHelper.h>
+#include <Misc/Paths.h>
+#include <Dom/JsonObject.h>
+#include <Serialization/JsonReader.h>
+#include <Serialization/JsonSerializer.h>
+
+namespace ROPSkillHitImport
+{
+    namespace
+    {
+        /* Original ratio 1000 = 1.0x, original times are in milliseconds */
+        constexpr float RatioScale = 1000.f;
+        constexpr float MillisecondsToSeconds = 0.001f;
+
+        /* Number field (Default if missing). JSON numbers are read as double, returned as float */
+        float GetFloat(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, float Default = 0.f)
+        {
+            double Value = Default;
+            return (Object.IsValid() && Object->TryGetNumberField(Field, Value)) ? static_cast<float>(Value) : Default;
+        }
+
+        bool GetBool(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
+        {
+            bool bValue = false;
+            return Object.IsValid() && Object->TryGetBoolField(Field, bValue) && bValue;
+        }
+
+        FString GetString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
+        {
+            FString Value;
+            return (Object.IsValid() && Object->TryGetStringField(Field, Value)) ? Value : FString();
+        }
+
+        /* "ELPhysicalDamageType::E_SLASH" -> "E_SLASH" */
+        FString EnumValueName(const FString& Full)
+        {
+            int32 Index = INDEX_NONE;
+            return Full.FindLastChar(TEXT(':'), Index) ? Full.Mid(Index + 1) : Full;
+        }
+
+        /* Problems collected during conversion (for the report) */
+        struct FImportIssues
+        {
+            TMap<FString, int32> UnknownValues;     // "field = original value" -> row count
+            TSet<FString> MissingTags;              // tag names that are not registered
+            TArray<FString> DuplicateRows;          // _code_name that appears more than once
+        };
+
+        /* Original damage type -> tag. E_NONE gives an empty tag */
+        FGameplayTag ToDamageTypeTag(const FString& OriginalValue, const TMap<FString, FString>& Table, const TCHAR* FieldName, FImportIssues& Issues)
+        {
+            const FString Value = EnumValueName(OriginalValue);
+            if (Value.IsEmpty() || Value == TEXT("E_NONE"))
+            {
+                return FGameplayTag();
+            }
+
+            const FString* TagName = Table.Find(Value);
+            if (!TagName)
+            {
+                Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("%s = %s"), FieldName, *Value))++;
+                return FGameplayTag();
+            }
+
+            /* Not registered -> empty tag (no error) */
+            const FGameplayTag Tag = FGameplayTag::RequestGameplayTag(FName(*TagName), false);
+            if (!Tag.IsValid())
+            {
+                Issues.MissingTags.Add(*TagName);
+            }
+
+            return Tag;
+        }
+
+        EROPHitDirectionBasis ToDirectionBasis(const FString& OriginalValue, FImportIssues& Issues)
+        {
+            const FString Value = EnumValueName(OriginalValue);
+            if (Value == TEXT("E_ATTACKER")) { return EROPHitDirectionBasis::Attacker; }
+            if (Value == TEXT("E_HITCOLLISION")) { return EROPHitDirectionBasis::SwingDirection; }
+            if (Value == TEXT("E_HITPOSITION")) { return EROPHitDirectionBasis::HitPosition; }
+
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("_hit_direction_type = %s"), *Value))++;
+            return EROPHitDirectionBasis::Attacker;
+        }
+
+        EROPHitMotionType ToHitMotion(const FString& OriginalValue, FImportIssues& Issues)
+        {
+            static const TMap<FString, EROPHitMotionType> Map =
+            {
+                { TEXT("E_NONE"),             EROPHitMotionType::None },
+                { TEXT("E_HIT"),              EROPHitMotionType::Hit },
+                { TEXT("E_KNOCKBACK_WEAK"),   EROPHitMotionType::KnockbackWeak },
+                { TEXT("E_KNOCKBACK"),        EROPHitMotionType::Knockback },
+                { TEXT("E_KNOCKBACK_STRONG"), EROPHitMotionType::KnockbackStrong },
+                { TEXT("E_DOWN_DRAG"),        EROPHitMotionType::DownDrag },
+                { TEXT("E_DOWN_STAMP"),       EROPHitMotionType::DownStamp },
+                { TEXT("E_DOWN_AWAY"),        EROPHitMotionType::DownAway },
+                { TEXT("E_DOWN_UP"),          EROPHitMotionType::DownUp },
+                { TEXT("E_ENDURE"),           EROPHitMotionType::Endure },
+                { TEXT("E_DISABLE_MOTION"),   EROPHitMotionType::DisableMotion },
+                { TEXT("E_WIRE_HIT"),         EROPHitMotionType::WireHit },
+                { TEXT("E_WIRE_PULLING"),     EROPHitMotionType::WirePulling },
+            };
+
+            const FString Value = EnumValueName(OriginalValue);
+            if (const EROPHitMotionType* Found = Map.Find(Value))
+            {
+                return *Found;
+            }
+
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("_hit_motion_type = %s"), *Value))++;
+            return EROPHitMotionType::Hit;
+        }
+
+        /* One original row -> FROPSkillHitRow */
+        FROPSkillHitRow MakeRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
+        {
+            /* Original damage type -> our tag (Damage.Type.*) */
+            static const TMap<FString, FString> PhysicalTags =
+            {
+                { TEXT("E_SLASH"),  TEXT("Damage.Type.Physical.Slash") },
+                { TEXT("E_STRIKE"), TEXT("Damage.Type.Physical.Strike") },
+                { TEXT("E_PIERCE"), TEXT("Damage.Type.Physical.Pierce") },
+            };
+            static const TMap<FString, FString> ElementTags =
+            {
+                { TEXT("E_FIRE"),     TEXT("Damage.Type.Element.Fire") },
+                { TEXT("E_ELECTRIC"), TEXT("Damage.Type.Element.Electric") },
+                { TEXT("E_ACID"),     TEXT("Damage.Type.Element.Acid") },
+            };
+
+            FROPSkillHitRow Row;
+
+            /* Damage */
+            Row.PhysicalDamageType = ToDamageTypeTag(GetString(Src, TEXT("_physical_damage_type")), PhysicalTags, TEXT("_physical_damage_type"), Issues);
+            Row.PhysicalDamageRatio = GetFloat(Src, TEXT("_physical_damage_ratio"), RatioScale) / RatioScale;
+            Row.ElementDamageType = ToDamageTypeTag(GetString(Src, TEXT("_element_damage_type")), ElementTags, TEXT("_element_damage_type"), Issues);
+            Row.ElementDamageRatio = GetFloat(Src, TEXT("_element_damage_ratio"), RatioScale) / RatioScale;
+            Row.GroggyDamageRatio = GetFloat(Src, TEXT("_groggy_damage_ratio")) / RatioScale;
+            Row.ToughDamageRatio = GetFloat(Src, TEXT("_tough_damage_ratio"), RatioScale) / RatioScale;
+
+            /* Reaction */
+            Row.HitDirectionBasis = ToDirectionBasis(GetString(Src, TEXT("_hit_direction_type")), Issues);
+            Row.HitMotionType = ToHitMotion(GetString(Src, TEXT("_hit_motion_type")), Issues);
+            Row.HitAnimDuration = GetFloat(Src, TEXT("_hit_anim_duration")) * MillisecondsToSeconds;
+            Row.KnockbackDistance = GetFloat(Src, TEXT("_knockback_distance"));
+            Row.KnockbackDuration = GetFloat(Src, TEXT("_knockback_duration")) * MillisecondsToSeconds;
+            Row.KnockbackScale = GetFloat(Src, TEXT("_knockback_scale"), 1.f);
+
+            Row.AttackerHitStopDuration = GetFloat(Src, TEXT("_stiffen_duration_attacker")) * MillisecondsToSeconds;
+            Row.AttackerHitStopPlayRate = GetFloat(Src, TEXT("_stiffen_playrate_attacker"));
+            Row.DefenderHitStopDuration = GetFloat(Src, TEXT("_stiffen_duration_defender")) * MillisecondsToSeconds;
+            Row.DefenderHitStopPlayRate = GetFloat(Src, TEXT("_stiffen_playrate_defender"));
+
+            /* Guard */
+            Row.bGuardBreakAttack = GetBool(Src, TEXT("_guard_break_attack"));
+            Row.GuardPenetrationRatio = GetFloat(Src, TEXT("_guard_penetration_ratio"), RatioScale) / RatioScale;
+            Row.GuardStaminaDamageRatio = GetFloat(Src, TEXT("_guard_stamina_damage_ratio"), RatioScale) / RatioScale;
+            Row.GuardKnockbackDistance = GetFloat(Src, TEXT("_guard_knockback_distance"));
+            Row.GuardKnockbackDuration = GetFloat(Src, TEXT("_guard_knockback_duration")) * MillisecondsToSeconds;
+
+            /* Ignore */
+            Row.bIgnoreDodge = GetBool(Src, TEXT("_ignore_dodge"));
+            Row.bIgnoreGuard = GetBool(Src, TEXT("_ignore_guard"));
+            Row.bIgnorePerfectGuard = GetBool(Src, TEXT("_ignore_perfect_guard"));
+            Row.bIgnoreParry = GetBool(Src, TEXT("_ignore_parry"));
+            Row.bIgnoreSuperArmor = GetBool(Src, TEXT("_ignore_super_armor"));
+            Row.bIgnoreInvincible = GetBool(Src, TEXT("_ignore_invincible"));
+            Row.bIgnoreGrabbed = GetBool(Src, TEXT("_ignore_grabbed"));
+            Row.bIgnorePlayer = GetBool(Src, TEXT("_ignore_pc"));
+            Row.bIgnoreNPC = GetBool(Src, TEXT("_ignore_npc"));
+
+            return Row;
+        }
+    }
+}
+
+FString UROPSkillHitImportLibrary::ImportSkillHitTable(UDataTable* Table, bool bApply)
+{
+    using namespace ROPSkillHitImport;
+
+    if (!Table || Table->GetRowStruct() != FROPSkillHitRow::StaticStruct())
+    {
+        return TEXT("Error : table is null or its row struct is not FROPSkillHitRow");
+    }
+
+    /* 1. Read the original JSON */
+    const FString JsonPath = FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("ContentInfo/InfoAsset/SkillHitInfo.json"));
+
+    FString Text;
+    if (!FFileHelper::LoadFileToString(Text, *JsonPath))
+    {
+        return FString::Printf(TEXT("Error : cannot read %s"), *JsonPath);
+    }
+
+    TArray<TSharedPtr<FJsonValue>> Root;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || Root.IsEmpty())
+    {
+        return FString::Printf(TEXT("Error : invalid json %s"), *JsonPath);
+    }
+
+    /* Root[0].Properties.ContentInfoDB._SkillHitInfo_array */
+    const TSharedPtr<FJsonObject> Asset = Root[0]->AsObject();
+    const TSharedPtr<FJsonObject>* Properties = nullptr;
+    const TSharedPtr<FJsonObject>* ContentInfoDB = nullptr;
+    const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+
+    if (!Asset.IsValid()
+        || !Asset->TryGetObjectField(TEXT("Properties"), Properties)
+        || !(*Properties)->TryGetObjectField(TEXT("ContentInfoDB"), ContentInfoDB)
+        || !(*ContentInfoDB)->TryGetArrayField(TEXT("_SkillHitInfo_array"), Rows))
+    {
+        return TEXT("Error : _SkillHitInfo_array not found");
+    }
+
+    /* 2. Convert */
+    FImportIssues Issues;
+    TArray<TPair<FName, FROPSkillHitRow>> NewRows;
+    TSet<FName> SeenNames;
+    NewRows.Reserve(Rows->Num());
+
+    for (const TSharedPtr<FJsonValue>& Value : *Rows)
+    {
+        const TSharedPtr<FJsonObject> Src = Value.IsValid() ? Value->AsObject() : nullptr;
+        const FString CodeName = GetString(Src, TEXT("_code_name"));
+        if (CodeName.IsEmpty() || CodeName == TEXT("None"))
+        {
+            continue;
+        }
+
+        /* Keep the first row when the same code appears again */
+        const FName RowName(*CodeName);
+        if (SeenNames.Contains(RowName))
+        {
+            Issues.DuplicateRows.Add(CodeName);
+            continue;
+        }
+
+        SeenNames.Add(RowName);
+        NewRows.Emplace(RowName, MakeRow(Src, Issues));
+    }
+
+    /* 3. Apply (empty, then refill) */
+    if (bApply)
+    {
+        Table->Modify();
+        Table->EmptyTable();
+
+        for (const TPair<FName, FROPSkillHitRow>& Pair : NewRows)
+        {
+            Table->AddRow(Pair.Key, Pair.Value);
+        }
+
+        Table->MarkPackageDirty();
+    }
+
+    /* 4. Report */
+    FString Report = FString::Printf(TEXT("%s SkillHit rows : %d (source %d) -> %s\n"),
+        bApply ? TEXT("Imported") : TEXT("Dry run"), NewRows.Num(), Rows->Num(), *GetNameSafe(Table));
+
+    if (!Issues.MissingTags.IsEmpty())
+    {
+        Report += FString::Printf(TEXT("Not registered tags (left empty, re-run after registering) : %s\n"),
+            *FString::Join(Issues.MissingTags.Array(), TEXT(", ")));
+    }
+
+    for (const TPair<FString, int32>& Pair : Issues.UnknownValues)
+    {
+        Report += FString::Printf(TEXT("Unknown value : %s (%d rows, default used)\n"), *Pair.Key, Pair.Value);
+    }
+
+    if (!Issues.DuplicateRows.IsEmpty())
+    {
+        Report += FString::Printf(TEXT("Duplicate code names (first kept) : %d\n"), Issues.DuplicateRows.Num());
+    }
+
+    return Report;
+}

@@ -23,7 +23,7 @@ struct FROPHurtboxQueryHit
     // Hurtbox -> 공격쪽 방향 단위 벡터
     FVector DirectionToAttack = FVector::ZeroVector;
 
-    // 닿은 순간 공격 구의 중심
+    // 닿은 순간 공격 구의 중심 / Box는 Box위에서 Hurtbox와 가장 가까운 점
     FVector AttackCenter = FVector::ZeroVector;
 
     // 겹친 깊이 (두 반지름의 합 - 축 사이의 거리) -> Sweep으로 닿았으면 거의 0 / 시작부터 겹쳐있으면 양수
@@ -40,6 +40,7 @@ struct FROPHurtboxQueryHit
     접촉 판정 -> 두 선분의 최단 거리 <= 두 반지름의 합
 
     Sweep은 처음 접촉한 순간을 구함 -> 시작과 가장 가까운 순간 사이를 이분 탐색하면 첫 접촉 시점이 하나로 정해짐
+                                 -> 공격 Box는 예외 / 공격 Box는 Box 로컬 공간에서 축과의 최단 거리를 황금 분할로 탐색, Sweep 없음 (서브스텝 겹침 판정)
 
     ## 일단은 Box 도형은 지원하지 않음 -> 박스는 접촉하지 않은것으로 판정 : 추후 할 수도...
 */
@@ -59,4 +60,10 @@ namespace ROPHurtboxQuery
 
     // 정지한 Capsule이 도형 배열에 접촉했는지 검사
     bool OverlapCapsuleToShapes(const FVector& PointA, const FVector& PointB, float Radius, const TArray<FROPHurtboxWorldShape>& Shapes, FROPHurtboxQueryHit& OutHit);
+
+    // 정지한 Box가 도형 하나에 접촉했는지 검사 : HalfExtent = 중심에서 각 면까지 거리
+    bool OverlapBoxToShape(const FVector& Center, const FQuat& Rotation, const FVector& HalfExtent, const FROPHurtboxWorldShape& Shape, FROPHurtboxQueryHit& OutHit);
+
+    // 정지한 Box가 도형 배열에 접촉했는지 검사 : HalfExtent = 중심에서 각 면까지 거리
+    bool OverlapBoxToShapes(const FVector& Center, const FQuat& Rotation, const FVector& HalfExtent, const TArray<FROPHurtboxWorldShape>& Shapes, FROPHurtboxQueryHit& OutHit);
 }
