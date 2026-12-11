@@ -111,19 +111,31 @@ void UROPGA_QuickSlotUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
 {
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
-        /* 서버 : Hold 사용 효과를 걷는다. 정상 종료면 1개 소모 */
-        if (HasAuthority(&ActivationInfo) && UsingMode == EROPItemUseMode::Hold && bUseApplied)
+        /* Hold 몽타주는 어빌리티가 끝나도 멈추지 않으므로, End 재생 중이 아니면(취소 / 루프 중 종료) 직접 멈춘다.
+           그대로 두면 Loop2가 끝없이 반복된다.
+           서버는 손을 뗀 입력을 받지 않지만 섹션 전환 RPC가 먼저 도착하므로 현재 섹션으로 판단할 수 있다.
+           MontageStop은 어빌리티가 재생 중인 몽타주에만 동작하므로 Super::EndAbility보다 먼저 부른다 */
+        if (UsingMode == EROPItemUseMode::Hold && CurrentUseMontage)
         {
-            if (UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get()))
+            const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+            if (!ASC || ASC->GetCurrentMontageSectionName() != HoldEndSectionName)
             {
-                InventoryManagerComponent->EndUseItem(UsingEntryId, bConsumeOnHoldEnd && !bWasCancelled);
+                MontageStop();
             }
+        }
+
+        /* 서버 : Hold 효과 제거. 손을 떼서 끝났으면 정상 종료(소모 설정에 따름), 취소면 소모 없음 */
+        if (HasAuthority(&ActivationInfo) && UsingMode == EROPItemUseMode::Hold)
+        {
+            EndHoldEffect(bConsumeOnHoldEnd && !bWasCancelled);
         }
 
         /* InstancedPerActor라 인스턴스가 다음 발동에 다시 쓰인다. 이번 발동의 값을 비운다 */
         UsingEntryId.Invalidate();
         UsingMode = EROPItemUseMode::Instant;
         bUseApplied = false;
+        CurrentUseMontage = nullptr;
+        bUseEventReceived = false;
         
         // 이동 불가 상태라면 해제
         if (bAddedImmobileTag)
@@ -143,26 +155,25 @@ void UROPGA_QuickSlotUse::OnNotifyAbilityInput(const FInputActionValue& InputAct
 {
     Super::OnNotifyAbilityInput(InputActionValue, InputTag, InputTrigger);
 
-    /* Hold 사용 : 입력을 떼면 종료 (소유 클라이언트에서 종료 → 서버로 복제되어 EndUseItem) */
-    if (UsingMode == EROPItemUseMode::Hold && ETriggerEvent::Completed == InputTrigger)
+    if (UsingMode != EROPItemUseMode::Hold || ETriggerEvent::Completed != InputTrigger)
     {
-        EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+        return;
     }
+
+    /* 효과가 시작된 뒤라면 End(내려놓기)를 재생하고, 시작 전이라면 몽타주째 바로 끝낸다.
+        End로 넘기지 않으면 EndAbility에서 현재 섹션이 End가 아니므로 몽타주가 멈춘다 */
+    if (bUseEventReceived && CurrentUseMontage && CurrentUseMontage->IsValidSectionName(HoldEndSectionName))
+    {
+        MontageJumpToSection(HoldEndSectionName);
+    }
+
+    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UROPGA_QuickSlotUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotItemProperty)
 {
-    /* 효과 시점 노티파이 대기. 서버에서만 처리하므로 서버에서만 기다린다 */
-    if (HasAuthority(&CurrentActivationInfo))
-    {
-        UAbilityTask_WaitGameplayEvent* WaitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
-            this, ROPGameplayTags::Event_Ability_Item_UseItem, nullptr, true, true);
-        if (WaitEventTask)
-        {
-            WaitEventTask->EventReceived.AddDynamic(this, &ThisClass::OnUseItemEvent);
-            WaitEventTask->ReadyForActivation();
-        }
-    }
+    WaitUseItemEvent();
+
 
     if (PlayUseItemMontage(SlotItemProperty, true))
     {
@@ -183,19 +194,30 @@ void UROPGA_QuickSlotUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotI
 
 void UROPGA_QuickSlotUse::StartHoldUse(const FROPItemProperty_SlotItem& SlotItemProperty)
 {
-    if (HasAuthority(&CurrentActivationInfo))
-    {
-        UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo());
-        bUseApplied = InventoryManagerComponent && InventoryManagerComponent->BeginUseItem(UsingEntryId);
-        if (!bUseApplied)
-        {
-            EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
-            return;
-        }
-    }
+    WaitUseItemEvent();
 
-    /* Hold 몽타주는 입력을 뗄 때까지 루프한다. 끝나도 어빌리티는 입력으로만 끝낸다 (없어도 효과는 유지) */
-    PlayUseItemMontage(SlotItemProperty, false);
+
+    /* 몽타주가 없으면 기다릴 노티파이가 없으므로 바로 시작 */
+    if (!PlayUseItemMontage(SlotItemProperty, true) && HasAuthority(&CurrentActivationInfo))
+    {
+        BeginHoldEffect();
+    }
+}
+
+void UROPGA_QuickSlotUse::BeginHoldEffect()
+{
+    // 이미 아이템 사용 중이라면 건너뜀
+    if (bUseApplied)
+    {
+        return;
+    }
+    
+    UROPInventoryManagerComponent* Inv = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo());
+    bUseApplied = Inv && Inv->BeginUseItem(UsingEntryId);
+    if (!bUseApplied)
+    {
+        CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);
+    }
 }
 
 bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty, bool bEndOnMontageFinished)
@@ -211,9 +233,15 @@ bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& Sl
             *GetName(), *ActionName.ToString(), *GetNameSafe(SlotItemProperty.ActionGroup));
         return false;
     }
+    
+    CurrentUseMontage = UseMontage;
+
+    /* Hold : 손을 떼면 End로 넘긴 뒤 어빌리티를 바로 종료하므로, 어빌리티가 끝나도 몽타주는 멈추지 않는다.
+       (End가 아닌 상태로 끝나면 EndAbility에서 직접 멈춘다) */
+    const bool bStopWhenAbilityEnds = (UsingMode != EROPItemUseMode::Hold);
 
     UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-        this, NAME_None, UseMontage, UseItemMontagePlayRate);
+        this, NAME_None, UseMontage, UseItemMontagePlayRate, NAME_None, bStopWhenAbilityEnds);
     if (!MontageTask)
     {
         return false;
@@ -258,13 +286,52 @@ UAnimMontage* UROPGA_QuickSlotUse::FindUseItemMontage(const FROPItemProperty_Slo
     return FindActionMontage(ActionName);
 }
 
-void UROPGA_QuickSlotUse::OnUseItemEvent(FGameplayEventData Payload)
+void UROPGA_QuickSlotUse::WaitUseItemEvent()
 {
-    /* 서버에서만 기다리고, 대기 태스크는 한 번만 받는다 (OnlyTriggerOnce).
-       검증은 UseItem 안에서 한다. 사용 중에 묶음 / 슬롯을 바꿨어도 확정한 항목으로 처리된다 */
+    UAbilityTask_WaitGameplayEvent* WaitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+            this, ROPGameplayTags::Event_Ability_Item_UseItem, nullptr, true, true);
+    if (WaitEventTask)
+    {
+        WaitEventTask->EventReceived.AddDynamic(this, &ThisClass::OnUseItemEvent);
+        WaitEventTask->ReadyForActivation();
+    }
+}
+
+void UROPGA_QuickSlotUse::EndHoldEffect(bool bConsume)
+{
+    // 이미 사용 종료된 경우 넘김
+    if (!bUseApplied)
+    {
+        return;
+    }
+    bUseApplied = false;
+
     if (UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo()))
     {
-        InventoryManagerComponent->UseItem(UsingEntryId, 1);
+        InventoryManagerComponent->EndUseItem(UsingEntryId, bConsume);
+    }
+}
+
+void UROPGA_QuickSlotUse::OnUseItemEvent(FGameplayEventData Payload)
+{
+    bUseEventReceived = true;
+
+    /* 효과 적용 / 소모는 서버에서만 */
+    if (!HasAuthority(&CurrentActivationInfo))
+    {
+        return;
+    }
+    
+    /* 서버에서만 기다리고, 대기 태스크는 한 번만 받는다 (OnlyTriggerOnce).
+       검증은 UseItem 안에서 한다. 사용 중에 묶음 / 슬롯을 바꿨어도 확정한 항목으로 처리된다 */
+    if (UsingMode == EROPItemUseMode::Hold)
+    {
+        BeginHoldEffect();
+        return;
+    }
+    if (UROPInventoryManagerComponent* Inv = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo()))
+    {
+        Inv->UseItem(UsingEntryId, 1);
     }
 }
 

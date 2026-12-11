@@ -185,6 +185,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Equipment_LegionArm);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_PulseCell);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Grinder);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons_1);

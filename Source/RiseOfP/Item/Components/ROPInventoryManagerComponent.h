@@ -214,6 +214,9 @@ private:
     
     /* 이 머신의 선택 묶음 갱신 및 통지 */
     void SetSelectedQuickSlotGroup(const FGameplayTag& GroupTag);
+    
+    /* 아이템 속성에 사용 후 수량 제거 속성인지 검사 */
+    bool IsItemConsumedOnUse(const UROPItemData* ItemData) const;
 
 private:
     UFUNCTION()

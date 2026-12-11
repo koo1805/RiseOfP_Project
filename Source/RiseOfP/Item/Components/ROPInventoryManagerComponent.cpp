@@ -326,9 +326,16 @@ bool UROPInventoryManagerComponent::UseItem(const FGuid& EntryId, int32 Quantity
         return false;
     }
 
+    const UROPItemData* ItemData = LoadItemData(Entry->ItemId);
+    
     /* 사용 순간 효과 (회복 등) */
-    ItemEffectApplier.ApplyInstant(GetOwnerAbilitySystemComponent(), LoadItemData(Entry->ItemId), EROPItemPropertyTrigger::OnUse);
+    ItemEffectApplier.ApplyInstant(GetOwnerAbilitySystemComponent(), ItemData, EROPItemPropertyTrigger::OnUse);
 
+    if (!IsItemConsumedOnUse(ItemData))
+    {
+        return true;
+    }
+    
     /* 수량 감소. 0이 되면 장착 해제 후 항목 제거 (Entry는 이 뒤로 무효일 수 있으므로 묶음을 먼저 꺼낸다) */
     const FGameplayTag GroupTag = GetSlotGroupTag(Entry->EquippedSlotTag);
     RemoveItem(EntryId, Quantity);
@@ -368,7 +375,8 @@ void UROPInventoryManagerComponent::EndUseItem(const FGuid& EntryId, bool bConsu
     ItemEffectApplier.Remove(GetOwnerAbilitySystemComponent(), EntryId, EROPItemPropertyTrigger::OnUse);
 
     const FROPInventoryEntry* Entry = FindEntry(EntryId);
-    if (!bConsume || !Entry)
+    const UROPItemData* ItemData = LoadItemData(Entry->ItemId);
+    if (!bConsume || !Entry || !IsItemConsumedOnUse(ItemData))
     {
         return;
     }
@@ -837,6 +845,12 @@ void UROPInventoryManagerComponent::SetSelectedQuickSlotGroup(const FGameplayTag
 
     /* 선택 묶음 변경도 기존 활성 슬롯 변경 이벤트로 알린다 (GroupTag = 퀵슬롯 루트) */
     OnActiveSlotChanged.Broadcast(QuickSlotRootTag, PreviousGroupTag, GroupTag);
+}
+
+bool UROPInventoryManagerComponent::IsItemConsumedOnUse(const UROPItemData* ItemData) const
+{
+    const FROPItemProperty_SlotItem* SlotItemProperty = ItemData ? ItemData->GetItemProperty<FROPItemProperty_SlotItem>() : nullptr;
+    return !SlotItemProperty || SlotItemProperty->bConsumedOnUse;
 }
 
 void UROPInventoryManagerComponent::OnRep_ActiveSlots(const TArray<FROPActiveEquipmentSlot>& PreviousActiveSlots)

@@ -70,6 +70,10 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
 {
     GENERATED_BODY()
     
+    // 아이템 사용 시 소모되는 아이템인지 여부
+    UPROPERTY(EditDefaultsOnly, Category="Item")
+    bool bConsumedOnUse = true;
+    
     // 아이템이 즉발형인지, 혹은 홀드에 의한 지속형인지 분기
     UPROPERTY(EditDefaultsOnly, Category="Item")
     EROPItemUseMode UseMode = EROPItemUseMode::Instant;
