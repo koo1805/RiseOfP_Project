@@ -46,6 +46,13 @@ public:
     UPROPERTY(BlueprintAssignable, Category = "InGame")
     FROPOnArrivalCountChanged OnArrivalCountChanged;
 
+    /*
+     * 시험용 콘솔 명령 (개발 빌드 전용). 입력한 머신이 가진 값을 출력한다.
+     * 클라이언트에서 그냥 입력하면 복제된 값, "ServerExec ROPGameStatus"면 서버 값.
+     */
+    UFUNCTION(Exec)
+    void ROPGameStatus();
+
 private:
     UFUNCTION()
     void OnRep_InGamePhase(EROPInGamePhase OldPhase);

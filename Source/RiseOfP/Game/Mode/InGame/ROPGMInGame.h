@@ -42,6 +42,28 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "InGame")
     bool ReturnToHotel(EROPInGamePhase ReasonPhase = EROPInGamePhase::Wiped);
 
+#pragma region [Test Commands]
+    /*
+     * 시험용 콘솔 명령 (개발 빌드 전용). GameMode는 서버에만 있으므로 클라이언트에서는 "ServerExec ROPForceStart"처럼 입력한다.
+     */
+public:
+    /* 입장 대기를 건너뛰고 지금 도착한 인원으로 원정 시작 (WaitingPlayers일 때만) */
+    UFUNCTION(Exec)
+    void ROPForceStart();
+
+    /* 진행 단계만 바꾼다 (이동 없음). 예 : ROPSetPhase BossFight */
+    UFUNCTION(Exec)
+    void ROPSetPhase(const FString& PhaseName);
+
+    /* 호텔로 복귀. 이유 단계 Wiped(기본) / Cleared / Aborted */
+    UFUNCTION(Exec)
+    void ROPReturnToHotel(const FString& ReasonPhaseName = TEXT("Wiped"));
+
+private:
+    /* 짧은 이름(BossFight)으로 단계를 찾는다. 없으면 false */
+    static bool ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& OutPhase);
+#pragma endregion
+
 protected:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void StartPlay() override;

@@ -458,10 +458,10 @@ void UROPInventoryManagerComponent::RequestSwitchQuickSlotGroup(const FGameplayT
         return;
     }
 
-    /* 데디케이티드 서버에는 로컬 입력이 없다 */
+    /* 권한이 있으면(Standalone / 리슨 서버 호스트) 바로 적용. 예측 / 요청 번호 / 응답 대기는 필요 없다 */
     if (HasAuthority())
     {
-        ROP_SUBLOG(LogROPItem, Warning, TEXT("RequestSwitchQuickSlotGroup is client only. Owner[%s]"), *GetNameSafe(GetOwner()));
+        SwitchQuickSlotGroup(GroupTag);
         return;
     }
 
@@ -689,6 +689,16 @@ void UROPInventoryManagerComponent::InitializeStartingItems()
         if (!GetActiveSlot(GetSlotGroupTag(SlotTag)).IsValid())
         {
             SetActiveSlot(SlotTag);
+        }
+    }
+    
+    /* 퀵슬롯 묶음의 시작 활성 슬롯이 비어 있으면 아이템이 있는 다음 슬롯으로 (모두 비었으면 그대로) */
+    for (const FGameplayTag& SlotTag : EquipmentSlots)
+    {
+        const FGameplayTag GroupTag = GetSlotGroupTag(SlotTag);
+        if (GetSlotGroupTag(GroupTag).MatchesTagExact(QuickSlotRootTag) && !GetActiveEntry(GroupTag))
+        {
+            SwitchToNextSlot(GroupTag);
         }
     }
     

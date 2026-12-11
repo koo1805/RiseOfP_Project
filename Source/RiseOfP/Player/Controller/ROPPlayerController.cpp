@@ -18,6 +18,8 @@
 #include <Character/Monster/ROPMonsterBase.h>
 #include <EngineUtils.h>
 
+#include <Item/Components/ROPInventoryManagerComponent.h>
+
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
 {
@@ -91,15 +93,8 @@ void AROPPlayerController::NotifyLoadedWorld(FName WorldPackageName, bool bFinal
 {
     ROP_LOG(LogROPPlayer, Log, TEXT("Begin, WorldPackageName[%s], bFinalDest[%s]"), *WorldPackageName.ToString(), bFinalDest ? TEXT("TRUE") : TEXT("FALSE"));
 
+    /* 로딩 화면은 UROPLoadingScreenSubsystem이 맵 전환 상태를 보고 직접 띄운다 */
     Super::NotifyLoadedWorld(WorldPackageName, bFinalDest);
-
-    if (IsLocalPlayerController() && !bFinalDest)
-    {
-        if (UROPGameInstance* ROPGameInstance = GetGameInstance<UROPGameInstance>())
-        {
-            ROPGameInstance->ShowLoadingScreen();
-        }
-    }
 
     ROP_LOG(LogROPPlayer, Log, TEXT("End"));
 }
@@ -222,7 +217,25 @@ UROPInputComponent* AROPPlayerController::GetInputComponent() const
 
 void AROPPlayerController::OnNativeActionInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
-
+    /* 퀵슬롯 전환 관련 인풋 태그를 보고 어떤 슬롯을 전환할지 선택 */
+    FGameplayTag QuickSlotGroupTag;
+    if (InInputTag == ROPGameplayTags::Input_Native_QuickSlot_Upper)
+    {
+        QuickSlotGroupTag = ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots;
+    }
+    else if (InInputTag == ROPGameplayTags::Input_Native_QuickSlot_Lower)
+    {
+        QuickSlotGroupTag = ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots;
+    }
+    
+    /* 다른 묶음이면 그 묶음 선택, 선택된 묶음이면 묶음 안 다음 슬롯 (판단 / 예측 / 서버 요청은 인벤토리가 한다) */
+    if (QuickSlotGroupTag.IsValid())
+    {
+        if (UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState))
+        {
+            InventoryManagerComponent->RequestSwitchQuickSlotGroup(QuickSlotGroupTag);
+        }
+    }
 }
 
 void AROPPlayerController::OnNativeActionInput_Triggered(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)

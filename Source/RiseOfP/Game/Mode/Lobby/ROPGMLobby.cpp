@@ -63,6 +63,14 @@ bool AROPGMLobby::StartExpedition()
     return true;
 }
 
+void AROPGMLobby::ROPStartExpedition()
+{
+#if !UE_BUILD_SHIPPING
+    const bool bStarted = StartExpedition();
+    ROP_LOG(LogROPGame, Log, TEXT("ROPStartExpedition : %s"), bStarted ? TEXT("traveling") : TEXT("failed (already traveling or ExpeditionMap not set)"));
+#endif
+}
+
 AROPGSLobby* AROPGMLobby::GetLobbyGameState() const
 {
     return GetGameState<AROPGSLobby>();

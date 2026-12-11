@@ -26,6 +26,16 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Lobby")
     bool StartExpedition();
 
+#pragma region [Test Commands]
+    /*
+     * 시험용 콘솔 명령 (개발 빌드 전용). GameMode는 서버에만 있으므로 클라이언트에서는 "ServerExec ROPStartExpedition"으로 입력한다.
+     */
+public:
+    /* 인게임 맵으로 출발 */
+    UFUNCTION(Exec)
+    void ROPStartExpedition();
+#pragma endregion
+
 protected:
     virtual void InitGameState() override;
 

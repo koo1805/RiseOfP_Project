@@ -3,6 +3,7 @@
 #include "ROPGSInGame.h"
 #include <Net/UnrealNetwork.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Engine/Engine.h>
 
 void AROPGSInGame::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -53,4 +54,22 @@ void AROPGSInGame::OnRep_InGamePhase(EROPInGamePhase OldPhase)
 void AROPGSInGame::OnRep_ArrivalCount()
 {
     OnArrivalCountChanged.Broadcast(NumArrivedPlayers, NumExpectedPlayers);
+}
+
+void AROPGSInGame::ROPGameStatus()
+{
+#if !UE_BUILD_SHIPPING
+    const FString Status = FString::Printf(TEXT("[%s] InGame Phase[%s] Elapsed[%.1fs] Arrived[%d / %d] Players[%d]"),
+        HasAuthority() ? TEXT("SERVER") : TEXT("CLIENT"),
+        *UEnum::GetValueAsString(InGamePhase),
+        GetServerWorldTimeSeconds() - PhaseStartServerTime,
+        NumArrivedPlayers, NumExpectedPlayers, PlayerArray.Num());
+
+    ROP_LOG(LogROPGame, Log, TEXT("%s"), *Status);
+
+    if (GEngine && GetNetMode() != NM_DedicatedServer)
+    {
+        GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::Cyan, Status);
+    }
+#endif
 }

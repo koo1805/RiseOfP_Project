@@ -3,6 +3,7 @@
 #include "ROPGSLobby.h"
 #include <Net/UnrealNetwork.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Engine/Engine.h>
 
 void AROPGSLobby::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -33,4 +34,22 @@ void AROPGSLobby::SetLobbyPhase(EROPLobbyPhase NewPhase)
 void AROPGSLobby::OnRep_LobbyPhase(EROPLobbyPhase OldPhase)
 {
     OnLobbyPhaseChanged.Broadcast(LobbyPhase, OldPhase);
+}
+
+void AROPGSLobby::ROPGameStatus()
+{
+#if !UE_BUILD_SHIPPING
+    const FString Status = FString::Printf(TEXT("[%s] Lobby Phase[%s] Elapsed[%.1fs] Players[%d]"),
+        HasAuthority() ? TEXT("SERVER") : TEXT("CLIENT"),
+        *UEnum::GetValueAsString(LobbyPhase),
+        GetServerWorldTimeSeconds() - PhaseStartServerTime,
+        PlayerArray.Num());
+
+    ROP_LOG(LogROPGame, Log, TEXT("%s"), *Status);
+
+    if (GEngine && GetNetMode() != NM_DedicatedServer)
+    {
+        GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::Cyan, Status);
+    }
+#endif
 }

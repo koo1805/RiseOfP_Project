@@ -197,13 +197,18 @@ int32 AROPGMInGame::ResolveExpectedPlayerCount() const
 
     UWorld* World = GetWorld();
 
-    /* seamless: 이전 맵에서 넘어온 컨트롤러(로딩 중인 것 포함)가 이미 이 월드에 있다. */
-    if (World && World->IsInSeamlessTravel())
+    /*
+     * seamless: 이전 맵에서 넘어온 컨트롤러(로딩 중인 것 포함)가 이미 이 월드에 있다.
+     * IsInSeamlessTravel()로 거르면 안 된다 : 엔진은 전환 플래그를 끈 뒤에 PostSeamlessTravel을 부르므로(World.cpp)
+     * 여기 도착할 때는 이미 false다 → 기대 인원이 GameSession 최대 인원(3)으로 잡혀 60초를 기다렸다.
+     * seamless가 아닌 시작(PIE 직접 실행 등)은 StartPlay 시점에 컨트롤러가 0개라 아래 경로로 넘어간다.
+     */
+    if (World)
     {
         int32 Count = 0;
         for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
         {
-            if (It->IsValid())
+            if (It->IsValid() && !IsSwappedOutPlayerController(It->Get()))
             {
                 ++Count;
             }
@@ -286,7 +291,7 @@ void AROPGMInGame::StartExpedition()
     for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
     {
         APlayerController* PC = It->Get();
-        if (PC && !ArrivedPlayers.Contains(PC))
+        if (PC && !IsSwappedOutPlayerController(PC) && !ArrivedPlayers.Contains(PC))
         {
             LatePlayers.Add(PC);
         }
@@ -328,5 +333,73 @@ void AROPGMInGame::SpawnArrivedPlayer(APlayerController* PC)
         RestartPlayer(PC);
     }
 }
+
+#pragma region [Test Commands]
+void AROPGMInGame::ROPForceStart()
+{
+#if !UE_BUILD_SHIPPING
+    if (GetInGamePhase() != EROPInGamePhase::WaitingPlayers)
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPForceStart : not waiting (Phase[%s])"), *UEnum::GetValueAsString(GetInGamePhase()));
+        return;
+    }
+
+    if (ArrivedPlayers.IsEmpty())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPForceStart : no arrived player yet (0 / %d)"), ExpectedPlayerCount);
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("ROPForceStart : %d / %d"), ArrivedPlayers.Num(), ExpectedPlayerCount);
+    StartExpedition();
+#endif
+}
+
+void AROPGMInGame::ROPSetPhase(const FString& PhaseName)
+{
+#if !UE_BUILD_SHIPPING
+    EROPInGamePhase NewPhase;
+    if (!ParseInGamePhase(PhaseName, NewPhase))
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPSetPhase : unknown phase [%s] (WaitingPlayers / Exploring / BossFight / Wiped / Cleared / Aborted)"), *PhaseName);
+        return;
+    }
+
+    SetInGamePhase(NewPhase);
+#endif
+}
+
+void AROPGMInGame::ROPReturnToHotel(const FString& ReasonPhaseName)
+{
+#if !UE_BUILD_SHIPPING
+    EROPInGamePhase ReasonPhase = EROPInGamePhase::Wiped;
+    if (!ReasonPhaseName.IsEmpty() && !ParseInGamePhase(ReasonPhaseName, ReasonPhase))
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPReturnToHotel : unknown phase [%s] (Wiped / Cleared / Aborted)"), *ReasonPhaseName);
+        return;
+    }
+
+    const bool bTraveling = ReturnToHotel(ReasonPhase);
+    ROP_LOG(LogROPGame, Log, TEXT("ROPReturnToHotel : %s"), bTraveling ? TEXT("traveling") : TEXT("failed (already returning or HotelMap not set)"));
+#endif
+}
+
+bool AROPGMInGame::ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& OutPhase)
+{
+    const UEnum* PhaseEnum = StaticEnum<EROPInGamePhase>();
+    const FString Trimmed = PhaseName.TrimStartAndEnd();
+
+    /* 마지막 항목은 _MAX라 제외 */
+    for (int32 Index = 0; Index < PhaseEnum->NumEnums() - 1; ++Index)
+    {
+        if (PhaseEnum->GetNameStringByIndex(Index).Equals(Trimmed, ESearchCase::IgnoreCase))
+        {
+            OutPhase = static_cast<EROPInGamePhase>(PhaseEnum->GetValueByIndex(Index));
+            return true;
+        }
+    }
+    return false;
+}
+#pragma endregion
 
 #undef LOCTEXT_NAMESPACE
