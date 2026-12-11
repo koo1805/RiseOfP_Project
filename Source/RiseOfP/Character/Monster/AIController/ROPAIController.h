@@ -45,6 +45,10 @@ private:
     UFUNCTION()
     void PerceptionUpdated(const TArray<AActor*>& Actor);
 
+    // 쿨타임 첫 초기화
+    UFUNCTION()
+    void InitializedCooldown();
+
 private:
     // Perception컴포넌트에 의해 감지된 타겟 캐릭터 후보
     UPROPERTY()
@@ -63,4 +67,8 @@ private:
     // AI 퍼셉션
     UPROPERTY(BlueprintReadWrite, Category = AI, meta = (AllowPrivateAccess = "true"))
     TObjectPtr<UAIPerceptionComponent> PerceptionComp;
+
+    // 스킬 모음
+    UPROPERTY(EditDefaultsOnly, Category = SkillData, meta = (AllowPrivateAccess = "true"))
+    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
 };

@@ -18,3 +18,13 @@ enum class EROPMonsterInitialBehavior : uint8
     Opening     UMETA(DisplayName = "Opening"),     // 등장 대기 자세 → 대상 발견 시 일어남 (Play Opening)
     Patrol      UMETA(DisplayName = "Patrol"),      // 순찰 (아직 없음)
 };
+
+/*
+* 공격 분류 
+*/
+UENUM(BlueprintType)
+enum class EROPSkillCandidate : uint8
+{
+    Normal,
+    Special
+};

@@ -3,6 +3,7 @@
 
 #include "ROPMonsterSkillComponent.h"
 #include <Engine/World.h>
+#include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
 
 UROPMonsterSkillComponent::UROPMonsterSkillComponent()
@@ -11,11 +12,86 @@ UROPMonsterSkillComponent::UROPMonsterSkillComponent()
     SetIsReplicatedByDefault(false);
 }
 
-bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill)
+bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill) const
 {
     if (!Skill)
     {
         return false;
+    }
+
+    const double Now = GetNow();
+    const double* ReadyTime = SkillReadyTimes.Find(Skill);
+
+    /* 개별 쿨타임 */
+    if (ReadyTime && Now < *ReadyTime)
+    {
+        return false;
+    }
+
+    /* 그룹 쿨타임 */
+    if (!Skill->SkillGroup.IsNone())
+    {
+        if (const double* GroupTime = GroupReadyTimes.Find(Skill->SkillGroup); GroupTime && Now < *GroupTime)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool UROPMonsterSkillComponent::IsSkillGlobalReady(const UROPMonsterSkillData* Skill) const
+{
+    const double Now = GetNow();
+
+    /* 글쿨 체크 */
+    if (Skill->bUseGlobalCooldown && Now < GlobalReadyTime)
+    {
+        return false;
+    }
+
+    return true;
+}
+
+// @TODO: Min, Max 거리 BT에서 설정했다면 새로 설정해주기
+bool UROPMonsterSkillComponent::CanUseSkill(
+    const FROPSkillCandidate* Candidate,
+    const AActor* Target, 
+    const float NewMinLocation,
+    const float NewMaxLocation) const
+{
+    AActor* Monster = this->GetOwner();
+    /* 몬스터 스킬 가져오기 */
+    
+    /* 몬스터 쿨타임 상태 (없으면 쿨타임 검사 생략) */
+    UROPMonsterSkillComponent* SkillComp = Monster->FindComponentByClass<UROPMonsterSkillComponent>();
+
+    /* 유효하지 않음 */
+    if (!Candidate->Skill || Candidate->Skill->ActionName.IsNone() || Candidate->Weight <= 0)
+    {
+        return false;
+    }
+
+    /* 사용 거리·각도 */
+    if (!Candidate->Skill->IsTargetInRange(Monster->GetActorLocation(), Monster->GetActorRotation(), Target->GetActorLocation()))
+    {
+        return false;
+    }
+
+    /* 스킬·그룹·전역 쿨타임 */
+    if (SkillComp && !SkillComp->IsSkillReady(Candidate->Skill))
+    {
+        return false;
+    }
+
+    return true;
+}
+
+void UROPMonsterSkillComponent::InitializedSkillCooldown(const UROPMonsterSkillData* Skill)
+{
+    if (!Skill)
+    {
+        return;
     }
 
     const double Now = GetNow();
@@ -27,26 +103,6 @@ bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill)
         const double Initial = FMath::FRandRange(Skill->InitialCooldownMin, Skill->InitialCooldownMax);
         ReadyTime = &SkillReadyTimes.Add(Skill, Now + Initial);
     }
-
-    if (Now < *ReadyTime)
-    {
-        return false;
-    }
-
-    if (!Skill->SkillGroup.IsNone())
-    {
-        if (const double* GroupTime = GroupReadyTimes.Find(Skill->SkillGroup); GroupTime && Now < *GroupTime)
-        {
-            return false;
-        }
-    }
-
-    if (Skill->bUseGlobalCooldown && Now < GlobalReadyTime)
-    {
-        return false;
-    }
-
-    return true;
 }
 
 void UROPMonsterSkillComponent::StartCooldown(const UROPMonsterSkillData* Skill)

@@ -27,7 +27,12 @@ public:
 
 public:
     /* 지금 쓸 수 있는지 (스킬·그룹·전역 쿨타임). 처음 검사하는 스킬은 초기 쿨타임을 시작한다 */
-    bool IsSkillReady(const UROPMonsterSkillData* Skill);
+    bool IsSkillReady(const UROPMonsterSkillData* Skill) const;
+    /* 글쿨 체크 */
+    bool IsSkillGlobalReady(const UROPMonsterSkillData* Skill) const;
+
+    /* 초기 쿨타임 시작 */
+    void InitializedSkillCooldown(const UROPMonsterSkillData* Skill);
 
     /* 스킬을 썼다 : 스킬·그룹·전역 쿨타임 시작 */
     void StartCooldown(const UROPMonsterSkillData* Skill);
@@ -37,6 +42,14 @@ public:
 
     /* 모든 쿨타임 초기화 (전투 리셋 등) */
     void ResetCooldowns();
+
+    /* 스킬 사용 가능한지 조건 검사 */
+    bool CanUseSkill(
+        const struct FROPSkillCandidate* Candidate,
+        const AActor* Target,
+        const float NewMinLocation = 0.0f,
+        const float NewMaxLocation = 0.0f
+    ) const;
 
 private:
     double GetNow() const;

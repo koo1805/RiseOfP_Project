@@ -8,12 +8,15 @@
 #include <BehaviorTree/BehaviorTreeComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
 #include <BehaviorTree/Blackboard/BlackboardKeyType_Object.h>
+
 #include <AbilitySystem/Abilities/Monster/ROPGA_MonsterComboAttack.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
-#include <Character/Components/ROPMonsterSkillComponent.h>
+#include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Character/Components/ROPMonsterSkillComponent.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 UROPBTTask_UseSkill::UROPBTTask_UseSkill(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -35,12 +38,12 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     *Memory = FROPUseSkillMemory();
 
     const AAIController* AIController = OwnerComp.GetAIOwner();
-    APawn* Pawn = AIController ? AIController->GetPawn() : nullptr;
-    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Pawn);
+    APawn* Monster = AIController ? AIController->GetPawn() : nullptr;
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster);
     const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
-    if (!Pawn || !ASC || !Blackboard)
+    if (!Monster || !ASC || !Blackboard)
     {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] UseSkill : no pawn / ASC / blackboard"), *GetNameSafe(Pawn));
+        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] UseSkill : no pawn / ASC / blackboard"), *GetNameSafe(Monster));
         return EBTNodeResult::Failed;
     }
 
@@ -49,9 +52,11 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     {
         return EBTNodeResult::Failed;
     }
-
+    
     /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
-    const FROPSkillCandidate* Candidate = PickCandidate(Pawn, Target);
+    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+    /* 스킬 고르기 */
+    const FROPSkillCandidate* Candidate = PickCandidate(OwnerComp);
     if (!Candidate)
     {
         return EBTNodeResult::Failed;
@@ -60,13 +65,13 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     const FGameplayAbilitySpecHandle Handle = FindAbilityHandle(ASC);
     if (!Handle.IsValid())
     {
-        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] UseSkill : no ability with dynamic tag %s"), *GetNameSafe(Pawn), *AbilityTag.ToString());
+        UE_LOG(LogROPCharacter, Warning, TEXT("[%s] UseSkill : no ability with dynamic tag %s"), *GetNameSafe(Monster), *AbilityTag.ToString());
         return EBTNodeResult::Failed;
     }
 
     /* 시작 동작 이름과 대상을 이벤트 데이터로 넘겨 발동 */
     FGameplayEventData EventData = UROPGA_MonsterComboAttack::MakeSkillEventData(Candidate->Skill, Target);
-    EventData.Instigator = Pawn;
+    EventData.Instigator = Monster;
     if (!ASC->TriggerAbilityFromGameplayEvent(Handle, ASC->AbilityActorInfo.Get(), ROPGameplayTags::Event_Ability_MonsterSkill, &EventData, *ASC))
     {
         return EBTNodeResult::Failed;
@@ -141,45 +146,67 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
     return Desc;
 }
 
-const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(const AActor* Self, const AActor* Target) const
+const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeComponent& OwnerComp) const
 {
-    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> Valid;
-    float TotalWeight = 0.f;
-
-    /* 쿨타임 상태 (없으면 쿨타임 검사 생략) */
-    UROPMonsterSkillComponent* SkillComp = Self->FindComponentByClass<UROPMonsterSkillComponent>();
-
-    for (const FROPSkillCandidate& Candidate : Candidates)
+    const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+    if (!Blackboard)
     {
-        const UROPMonsterSkillData* Skill = Candidate.Skill;
-        if (!Skill || Skill->ActionName.IsNone() || Candidate.Weight <= 0.f)
-        {
-            continue;
-        }
-
-        /* 사용 거리·각도 */
-        if (!Skill->IsTargetInRange(Self->GetActorLocation(), Self->GetActorRotation(), Target->GetActorLocation()))
-        {
-            continue;
-        }
-
-        /* 스킬·그룹·전역 쿨타임 */
-        if (SkillComp && !SkillComp->IsSkillReady(Skill))
-        {
-            continue;
-        }
-
-        Valid.Add(&Candidate);
-        TotalWeight += Candidate.Weight;
+        return nullptr;
     }
-
-    if (Valid.IsEmpty())
+    AActor* Target = Cast<AActor>(Blackboard->GetValue<UBlackboardKeyType_Object>(BlackboardKey.GetSelectedKeyID()));
+    if (!Target)
     {
         return nullptr;
     }
 
+    if (!SkillsData)
+    {
+        return nullptr;
+    }
+
+    // 후보 모음 가져오기
+    const TArray<FROPSkillCandidate>& Skills =
+        CandidateType == EROPSkillCandidate::Normal
+        ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
+
+    if (Skills.IsEmpty())
+    {
+        return nullptr;
+    }
+
+    /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
+    AAIController* AIController = OwnerComp.GetAIOwner();
+    AActor* Monster = AIController ? AIController->GetPawn() : nullptr;
+    /* 후보 모음 */
+    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> ValidCandidate;
+    /* 가중치 */
+    float TotalWeight = 0.f;
+
+    /* 후보 모으기 */
+    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+    if (!MonsterSkillComponent)
+    {
+        return nullptr;
+    }
+    for (const FROPSkillCandidate& Candidate : Skills)
+    {
+        // 반환 성공 시 후보에 넣기. 
+        if (MonsterSkillComponent->CanUseSkill(&Candidate, Target))
+        {
+            ValidCandidate.Add(&Candidate);
+            TotalWeight += Candidate.Weight;
+        }
+    }
+    if (ValidCandidate.IsEmpty())
+    {
+        return nullptr;
+    }
+
+    /* 최종 스킬 결정 */
+    FROPSkillCandidate* WinSkill = nullptr;
+
     float Roll = FMath::FRandRange(0.f, TotalWeight);
-    for (const FROPSkillCandidate* Candidate : Valid)
+    for (const FROPSkillCandidate* Candidate : ValidCandidate)
     {
         Roll -= Candidate->Weight;
         if (Roll <= 0.f)
@@ -187,7 +214,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(const AActor* Self,
             return Candidate;
         }
     }
-    return Valid.Last();
+    return ValidCandidate.Last();
 }
 
 FGameplayAbilitySpecHandle UROPBTTask_UseSkill::FindAbilityHandle(UAbilitySystemComponent* ASC) const

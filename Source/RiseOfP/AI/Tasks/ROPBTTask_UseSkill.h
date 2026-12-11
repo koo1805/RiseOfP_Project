@@ -7,6 +7,7 @@
 #include <GameplayAbilitySpecHandle.h>
 #include <GameplayTagContainer.h>
 #include <AI/Defines/ROPAIStructs.h>
+#include <AI/Defines/ROPAIEnums.h>
 #include "ROPBTTask_UseSkill.generated.h"
 
 class UAbilitySystemComponent;
@@ -51,7 +52,7 @@ protected:
 
 private:
     /* 거리·각도·쿨타임이 맞는 후보 중 가중치로 하나. 없으면 nullptr */
-    const FROPSkillCandidate* PickCandidate(const AActor* Self, const AActor* Target) const;
+    const FROPSkillCandidate* PickCandidate(UBehaviorTreeComponent& OwnerComp) const;
 
     /* ASC에서 DynamicTag에 AbilityTag가 있는 스펙 핸들 */
     FGameplayAbilitySpecHandle FindAbilityHandle(UAbilitySystemComponent* ASC) const;
@@ -59,6 +60,7 @@ private:
     /* 스펙이 실행 중인지 */
     static bool IsAbilityActive(UAbilitySystemComponent* ASC, const FGameplayAbilitySpecHandle& Handle);
 
+#pragma region [Skill]
 private:
     /* 후보 (위에서부터의 순서는 의미 없음, 가중치로 뽑는다) */
     UPROPERTY(EditAnywhere, Category = "Skill")
@@ -67,4 +69,15 @@ private:
     /* 발동할 어빌리티 (부여된 스펙 중 DynamicTag에 이 태그가 있는 것) */
     UPROPERTY(EditAnywhere, Category = "Skill", meta = (Categories = "Monster.Ability"))
     FGameplayTag AbilityTag;
+
+private:
+    // 공격 타입. 
+    UPROPERTY(EditAnywhere, Category = "Skill")
+    EROPSkillCandidate CandidateType = EROPSkillCandidate::Normal;
+
+    // 스킬 모음
+    UPROPERTY(EditAnywhere, Category = "Skill")
+    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
+#pragma endregion
+
 };
