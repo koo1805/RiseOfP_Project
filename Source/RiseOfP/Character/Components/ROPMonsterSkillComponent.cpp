@@ -37,15 +37,21 @@ bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill) 
         }
     }
 
+    /* 글로벌 쿨타임 */
+    if (Skill->bUseGlobalCooldown && Now < GlobalReadyTime)
+    {
+        return false;
+    }
+
     return true;
 }
 
-bool UROPMonsterSkillComponent::IsSkillGlobalReady(const UROPMonsterSkillData* Skill) const
+bool UROPMonsterSkillComponent::IsSkillGlobalReady() const
 {
     const double Now = GetNow();
 
     /* 글쿨 체크 */
-    if (Skill->bUseGlobalCooldown && Now < GlobalReadyTime)
+    if (Now < GlobalReadyTime)
     {
         return false;
     }
@@ -124,6 +130,12 @@ void UROPMonsterSkillComponent::StartCooldown(const UROPMonsterSkillData* Skill)
     {
         GlobalReadyTime = Now + FMath::FRandRange(Skill->GlobalCooldownMin, Skill->GlobalCooldownMax);
     }
+}
+
+void UROPMonsterSkillComponent::SetGlobalCooldown(float Min, float Max)
+{
+    const double Now = GetNow();
+    GlobalReadyTime = Now + FMath::FRandRange(Min, Max);
 }
 
 float UROPMonsterSkillComponent::GetRemainingCooldown(const UROPMonsterSkillData* Skill) const

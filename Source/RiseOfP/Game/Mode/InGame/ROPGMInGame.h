@@ -8,6 +8,10 @@
 #include "ROPGMInGame.generated.h"
 
 class AROPGSInGame;
+class AROPPlayerState;
+class APlayerState;
+class UROPCoopRules;
+enum class EROPPlayerLifeState : uint8;
 
 /**
  * 인게임(원정) GameMode.
@@ -19,6 +23,16 @@ class AROPGSInGame;
  *  - seamless 이동으로 들어왔으면 넘어온 플레이어 컨트롤러 수
  *  - PIE로 바로 켰으면 PIE 클라이언트 수
  *  - 그 밖은 GameSession 최대 인원
+ *
+ * 전멸 (탐험·보스전 중, 서버) :
+ *  - 접속 중인 전원이 기절·사망이고 공용 소생 게이지가 셀프 소생 비용보다 적으면 바로 전멸
+ *  - 전원이 쓰러졌지만 게이지가 남아 있으면 협동 규칙 AllDownedWipeTime 동안 기다리고, 아무도 일어나지 않으면 전멸
+ *  - 전멸 → Wiped 단계(클라이언트 사망 화면 연출, 소생 막힘) → WipeReturnDelay 뒤 호텔로 이동
+ *  - 생존 상태 변경·플레이어 추가·제거·퇴장 때마다 다시 검사한다 (게이지는 소생으로만 줄어 생존 상태 변경으로 충분)
+ *
+ * 클리어 (보스 처치, 서버) :
+ *  - NotifyBossDefeated → Cleared 단계 → 쓰러진 플레이어를 모두 일으킨다(게이지 차감 없음) → ClearReturnDelay 뒤 호텔로 이동
+ *  - 클리어 중에 다시 쓰러진 플레이어도 바로 일으킨다
  */
 UCLASS()
 class RISEOFP_API AROPGMInGame : public AROPGameModeBase
@@ -42,6 +56,10 @@ public:
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "InGame")
     bool ReturnToHotel(EROPInGamePhase ReasonPhase = EROPInGamePhase::Wiped);
 
+    /* 서버 전용: 보스를 잡았다 → 클리어 (탐험·보스전일 때만). 쓰러진 플레이어를 일으키고 ClearReturnDelay 뒤 호텔로 */
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "InGame")
+    void NotifyBossDefeated();
+
 #pragma region [Test Commands]
     /*
      * 시험용 콘솔 명령 (개발 빌드 전용). GameMode는 서버에만 있으므로 클라이언트에서는 "ServerExec ROPForceStart"처럼 입력한다.
@@ -59,6 +77,14 @@ public:
     UFUNCTION(Exec)
     void ROPReturnToHotel(const FString& ReasonPhaseName = TEXT("Wiped"));
 
+    /* 지금 바로 전멸 처리 (사망 화면 연출 → 복귀 대기 → 호텔). 탐험·보스전일 때만 */
+    UFUNCTION(Exec)
+    void ROPForceWipe();
+
+    /* 지금 바로 보스를 잡은 것처럼 클리어 처리 (자동 부활 → 귀환 카운트다운 → 호텔). 탐험·보스전일 때만 */
+    UFUNCTION(Exec)
+    void ROPForceClear();
+
 private:
     /* 짧은 이름(BossFight)으로 단계를 찾는다. 없으면 false */
     static bool ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& OutPhase);
@@ -66,6 +92,7 @@ private:
 
 protected:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+    virtual void InitGameState() override;
     virtual void StartPlay() override;
     virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
     virtual void Logout(AController* Exiting) override;
@@ -83,6 +110,65 @@ private:
     void StartExpedition();
     /* 입장 대기 후 도착한 플레이어의 캐릭터 스폰 */
     void SpawnArrivedPlayer(APlayerController* PC);
+
+    /* 실제 호텔 이동 (단계는 바꾸지 않는다) */
+    bool TravelToHotel();
+
+#pragma region [Coop Rules]
+private:
+    /* 이번 판의 협동 규칙을 고른다. 지금은 프로젝트 설정의 기본 규칙 (난이도가 생기면 Options로 고른다) */
+    const UROPCoopRules* SelectCoopRules() const;
+#pragma endregion
+
+#pragma region [Wipe]
+private:
+    /* GameState의 플레이어 추가·제거를 구독 (InitGameState에서 한 번) */
+    void BindWipeWatch();
+
+    /* 플레이어 생존 상태 구독 (중복 구독 안 함) */
+    void WatchPlayerLifeState(APlayerState* PlayerState);
+
+    void OnWatchedPlayerStateAdded(APlayerState* PlayerState);
+    void OnWatchedPlayerStateRemoved(APlayerState* PlayerState);
+    void OnWatchedPlayerLifeStateChanged(AROPPlayerState* PlayerState, EROPPlayerLifeState NewState, EROPPlayerLifeState OldState);
+
+    /* 전멸 조건을 다시 검사한다 (카운트다운 시작·해제, 즉시 전멸) */
+    void EvaluateWipe();
+
+    /* 다음 틱에 다시 검사 (퇴장 처리처럼 PlayerState 정리가 끝난 뒤에 봐야 할 때) */
+    void EvaluateWipeNextTick();
+
+    /* 전원 기절 카운트다운 해제 */
+    void ClearAllDownedCountdown();
+
+    void OnAllDownedTimeout();
+
+    /* 전멸 : Wiped 단계로 바꾸고 복귀 대기 뒤 호텔로 */
+    void BeginWipe();
+
+    void OnWipeReturnTimer();
+
+private:
+    FTimerHandle AllDownedTimerHandle;
+    FTimerHandle WipeReturnTimerHandle;
+#pragma endregion
+
+#pragma region [Clear]
+private:
+    /* 클리어 : Cleared 단계로 바꾸고, 쓰러진 플레이어를 일으키고, 복귀 대기 뒤 호텔로 */
+    void BeginClear();
+
+    /* 쓰러진(기절) 플레이어를 모두 일으킨다 (소생 이벤트를 직접 보내 게이지를 쓰지 않는다) */
+    void ReviveAllDownedPlayers();
+
+    /* 기절한 플레이어 한 명을 일으킨다 */
+    void RevivePlayer(AROPPlayerState* PlayerState);
+
+    void OnClearReturnTimer();
+
+private:
+    FTimerHandle ClearReturnTimerHandle;
+#pragma endregion
 
     /* 이 시간 안에 맵 로드를 끝내지 못한 인원은 추방(초) */
     UPROPERTY(EditDefaultsOnly, Category = "InGame|Waiting", meta = (ClampMin = "1.0"))

@@ -353,6 +353,12 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheck* No
         UE_LOG(LogROPAbility, Warning, TEXT("HitTrace : skill hit row not found (%s, Montage : %s)"),
             *Notify->SkillHitRowName.ToString(), *GetNameSafe(NotifyMontage));
     }
+
+    /* Hit감지 구간이 열렸음을 알림(ComboAbility에서 이를 수신받아 스태미너 Cost 실행) */
+    if (ShouldBroadcastAbilityTaskDelegates())
+    {
+        OnWindowOpened.Broadcast(Notify->HitIndex, Window.SkillHitRow);
+    }
 }
 
 void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh)

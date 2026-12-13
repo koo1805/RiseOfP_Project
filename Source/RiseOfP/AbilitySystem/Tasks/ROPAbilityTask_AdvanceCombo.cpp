@@ -101,6 +101,12 @@ bool UROPAbilityTask_AdvanceCombo::RequestAdvance(const FROPComboLink& Link)
         return false;
     }
 
+    /* 어빌리티가 정한 조건 (스태미나 등). 통과하지 못하면 넘기지 않는다 */
+    if (CanAdvance.IsBound() && !CanAdvance.Execute(Link))
+    {
+        return false;
+    }
+
     const FGameplayTag InputTag = Link.InputTag;
     const FGameplayTag ApplyWindowTag = Link.ApplyWindowTag;
     const FName NextAction = Link.NextAction;
@@ -290,6 +296,13 @@ void UROPAbilityTask_AdvanceCombo::OnClientEventReceived(const FGameplayTag& Eve
         return;
     }
 
+    /* 어빌리티가 정한 조건 (스태미나 등) */
+    if (CanAdvance.IsBound() && !CanAdvance.Execute(*Link))
+    {
+        Reject(TEXT("advance condition failed"));
+        return;
+    }
+
     /* 3. 서버에서도 그 연결의 적용 구간이 열려 있으면 바로 넘긴다 */
     if (IsInputWindowOpen(Link->ApplyWindowTag))
     {
@@ -328,6 +341,13 @@ void UROPAbilityTask_AdvanceCombo::ResolvePendingRequest()
     if (!Link || Link->NextAction.IsNone())
     {
         Reject(TEXT("no valid link"));
+        return;
+    }
+
+    /* 어빌리티가 정한 조건 (스태미나 등) */
+    if (CanAdvance.IsBound() && !CanAdvance.Execute(*Link))
+    {
+        Reject(TEXT("advance condition failed"));
         return;
     }
 

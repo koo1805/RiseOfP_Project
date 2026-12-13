@@ -39,7 +39,9 @@ public class RiseOfP : ModuleRules
             "GameplayTasks",
             "NetCore",
             "Niagara",
-            "NiagaraCore"
+            "NiagaraCore",
+            "OnlineSubsystem",
+            "OnlineSubsystemUtils"
         });
 
         /* 인클루드 경로 탐색을 위한 모듈 이름 추가. */
@@ -57,9 +59,5 @@ public class RiseOfP : ModuleRules
         // Uncomment if you are using Slate UI
         // PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
 
-        // Uncomment if you are using online features
-        // PrivateDependencyModuleNames.Add("OnlineSubsystem");
-
-        // To include OnlineSubsystemSteam, add it to the plugins section in your uproject file with the Enabled attribute set to true
     }
 }

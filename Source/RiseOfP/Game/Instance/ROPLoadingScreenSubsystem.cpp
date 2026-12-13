@@ -68,6 +68,19 @@ TStatId UROPLoadingScreenSubsystem::GetStatId() const
 
 void UROPLoadingScreenSubsystem::Tick(float DeltaTime)
 {
+    /* 에디터 시뮬레이트는 조종하는 플레이어(폰)가 없어 Spawning 단계에서 끝나지 않는다 → 로딩 화면을 쓰지 않는다
+       (시뮬레이트 중 빙의하면 뷰포트가 일반 플레이로 바뀌어 다시 평소대로 판정) */
+    const UGameInstance* OwningGI = GetGameInstance();
+    const UGameViewportClient* ViewportClient = OwningGI ? OwningGI->GetGameViewportClient() : nullptr;
+    if (ViewportClient && ViewportClient->IsSimulateInEditorViewport())
+    {
+        if (LoadingWidget)
+        {
+            HideLoadingScreen();
+        }
+        return;
+    }
+
     float WaitingRatio = 0.f;
     const EROPLoadingStage Stage = EvaluateStage(WaitingRatio);
     const double Now = FPlatformTime::Seconds();

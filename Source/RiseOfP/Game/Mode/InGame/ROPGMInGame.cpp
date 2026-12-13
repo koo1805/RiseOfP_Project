@@ -6,6 +6,12 @@
 #include <Game/State/InGame/ROPGSInGame.h>
 #include <Game/Session/ROPGameSession.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Player/State/ROPPlayerState.h>
+#include <Data/Coop/ROPCoopRules.h>
+#include <Data/Coop/ROPCoopSettings.h>
+#include <AbilitySystemBlueprintLibrary.h>
+#include <GameFramework/Pawn.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 #if WITH_EDITOR
 #include <Settings/LevelEditorPlaySettings.h>
@@ -74,7 +80,21 @@ bool AROPGMInGame::ReturnToHotel(EROPInGamePhase ReasonPhase)
     }
 
     GetWorldTimerManager().ClearTimer(ArrivalTimeoutHandle);
+    ClearAllDownedCountdown();
+    GetWorldTimerManager().ClearTimer(WipeReturnTimerHandle);
+    GetWorldTimerManager().ClearTimer(ClearReturnTimerHandle);
     SetInGamePhase(ReasonPhase);
+
+    return TravelToHotel();
+}
+
+bool AROPGMInGame::TravelToHotel()
+{
+    if (HotelMap.IsNull())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("HotelMap is not set."));
+        return false;
+    }
 
     const FString MapURL = HotelMap.ToSoftObjectPath().GetLongPackageName();
     ROP_LOG(LogROPGame, Log, TEXT("ServerTravel : %s"), *MapURL);
@@ -87,6 +107,19 @@ void AROPGMInGame::InitGame(const FString& MapName, const FString& Options, FStr
     Super::InitGame(MapName, Options, ErrorMessage);
 
     OptionExpectedPlayers = UGameplayStatics::GetIntOption(Options, TEXT("ExpectedPlayers"), 0);
+}
+
+void AROPGMInGame::InitGameState()
+{
+    Super::InitGameState();
+
+    /* GameState BeginPlay(게이지를 최대치로 채움)보다 먼저 규칙을 정한다 */
+    if (AROPGSInGame* InGameGS = GetInGameGameState())
+    {
+        InGameGS->SetCoopRules(SelectCoopRules());
+    }
+
+    BindWipeWatch();
 }
 
 void AROPGMInGame::StartPlay()
@@ -163,6 +196,9 @@ void AROPGMInGame::Logout(AController* Exiting)
     }
 
     Super::Logout(Exiting);
+
+    /* 남은 인원이 모두 쓰러져 있으면 전멸 (나간 사람의 PlayerState 정리가 끝난 뒤 검사) */
+    EvaluateWipeNextTick();
 }
 
 AROPGSInGame* AROPGMInGame::GetInGameGameState() const
@@ -334,6 +370,266 @@ void AROPGMInGame::SpawnArrivedPlayer(APlayerController* PC)
     }
 }
 
+#pragma region [Coop Rules]
+const UROPCoopRules* AROPGMInGame::SelectCoopRules() const
+{
+    /* 난이도가 생기면 OptionsString(?Difficulty=)으로 규칙 에셋을 고른다 */
+    return UROPCoopSettings::GetDefaultCoopRules();
+}
+#pragma endregion
+
+#pragma region [Wipe]
+void AROPGMInGame::BindWipeWatch()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS)
+    {
+        return;
+    }
+
+    InGameGS->OnPlayerStateAdded.AddUObject(this, &ThisClass::OnWatchedPlayerStateAdded);
+    InGameGS->OnPlayerStateRemoved.AddUObject(this, &ThisClass::OnWatchedPlayerStateRemoved);
+
+    /* 이미 들어와 있는 PlayerState의 생존상태 변경에 대한 이벤트 바인딩 */
+    for (APlayerState* PlayerState : InGameGS->PlayerArray)
+    {
+        WatchPlayerLifeState(PlayerState);
+    }
+}
+
+void AROPGMInGame::WatchPlayerLifeState(APlayerState* PlayerState)
+{
+    AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+    if (ROPPlayerState && !ROPPlayerState->OnLifeStateChanged.IsBoundToObject(this))
+    {
+        ROPPlayerState->OnLifeStateChanged.AddUObject(this, &ThisClass::OnWatchedPlayerLifeStateChanged);
+    }
+}
+
+void AROPGMInGame::OnWatchedPlayerStateAdded(APlayerState* PlayerState)
+{
+    WatchPlayerLifeState(PlayerState);
+    EvaluateWipe();
+}
+
+void AROPGMInGame::OnWatchedPlayerStateRemoved(APlayerState* PlayerState)
+{
+    EvaluateWipeNextTick();
+}
+
+void AROPGMInGame::OnWatchedPlayerLifeStateChanged(AROPPlayerState* PlayerState, EROPPlayerLifeState NewState, EROPPlayerLifeState OldState)
+{
+    /* 클리어 중에 쓰러지면 바로 일으킨다 (기절 Ability가 시작되는 도중이므로 다음 틱에) */
+    if (NewState == EROPPlayerLifeState::Downed && GetInGamePhase() == EROPInGamePhase::Cleared)
+    {
+        TWeakObjectPtr<AROPPlayerState> WeakPlayerState = PlayerState;
+        GetWorldTimerManager().SetTimerForNextTick([this, WeakPlayerState]()
+        {
+            RevivePlayer(WeakPlayerState.Get());
+        });
+        return;
+    }
+
+    EvaluateWipe();
+}
+
+void AROPGMInGame::EvaluateWipeNextTick()
+{
+    GetWorldTimerManager().SetTimerForNextTick(this, &ThisClass::EvaluateWipe);
+}
+
+void AROPGMInGame::EvaluateWipe()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !InGameGS->IsRevivePhase())
+    {
+        /* 입장 대기·전멸·클리어 등 : 판정하지 않는다 (탐험·보스전만) */
+        ClearAllDownedCountdown();
+        return;
+    }
+
+    /* 접속 중인 플레이어 (나간 사람·관전자는 뺀다) */
+    int32 NumPlayers = 0;
+    int32 NumAlive = 0;
+    for (const APlayerState* PlayerState : InGameGS->PlayerArray)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+        if (!ROPPlayerState || ROPPlayerState->IsInactive() || ROPPlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        ++NumPlayers;
+        if (ROPPlayerState->GetLifeState() == EROPPlayerLifeState::Alive)
+        {
+            ++NumAlive;
+        }
+    }
+
+    if (NumPlayers == 0 || NumAlive > 0)
+    {
+        /* 아무도 없거나(전원 나감은 전멸로 보지 않는다) 누군가 살아 있음 */
+        ClearAllDownedCountdown();
+        return;
+    }
+
+    /* 전원 쓰러짐 */
+    const UROPCoopRules* Rules = InGameGS->GetCoopRules();
+    if (!InGameGS->CanAffordRevive(Rules->SelfReviveCost))
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("Wipe : all %d players down, revive gauge %d < self revive cost %d"),
+            NumPlayers, InGameGS->GetReviveGauge(), Rules->SelfReviveCost);
+        BeginWipe();
+        return;
+    }
+
+    /* 게이지가 남아 있음 → 제한 시간 동안 누군가 스스로 일어나길 기다린다 */
+    if (Rules->AllDownedWipeTime > 0.f && !GetWorldTimerManager().IsTimerActive(AllDownedTimerHandle))
+    {
+        GetWorldTimerManager().SetTimer(AllDownedTimerHandle, this, &ThisClass::OnAllDownedTimeout, Rules->AllDownedWipeTime, false);
+        InGameGS->SetAllDownedDeadline(InGameGS->GetServerWorldTimeSeconds() + Rules->AllDownedWipeTime);
+
+        ROP_LOG(LogROPGame, Log, TEXT("All %d players down : wipe in %.1fs unless someone revives (gauge %d)"),
+            NumPlayers, Rules->AllDownedWipeTime, InGameGS->GetReviveGauge());
+    }
+}
+
+void AROPGMInGame::ClearAllDownedCountdown()
+{
+    if (GetWorldTimerManager().IsTimerActive(AllDownedTimerHandle))
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("All downed countdown cleared"));
+    }
+    GetWorldTimerManager().ClearTimer(AllDownedTimerHandle);
+
+    if (AROPGSInGame* InGameGS = GetInGameGameState())
+    {
+        InGameGS->SetAllDownedDeadline(0.0);
+    }
+}
+
+void AROPGMInGame::OnAllDownedTimeout()
+{
+    ROP_LOG(LogROPGame, Log, TEXT("Wipe : all downed time limit reached"));
+    BeginWipe();
+}
+
+void AROPGMInGame::BeginWipe()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !InGameGS->IsRevivePhase())
+    {
+        return;
+    }
+
+    ClearAllDownedCountdown();
+
+    /* 단계가 바뀌면 소생이 막히고 클라이언트가 사망 화면을 띄운다 */
+    SetInGamePhase(EROPInGamePhase::Wiped);
+
+    const float ReturnDelay = InGameGS->GetCoopRules()->WipeReturnDelay;
+    ROP_LOG(LogROPGame, Log, TEXT("Wipe : returning to hotel in %.1fs"), ReturnDelay);
+
+    if (ReturnDelay > 0.f)
+    {
+        GetWorldTimerManager().SetTimer(WipeReturnTimerHandle, this, &ThisClass::OnWipeReturnTimer, ReturnDelay, false);
+    }
+    else
+    {
+        OnWipeReturnTimer();
+    }
+}
+
+void AROPGMInGame::OnWipeReturnTimer()
+{
+    if (!TravelToHotel())
+    {
+        ROP_LOG(LogROPGame, Error, TEXT("Wipe : could not return to hotel."));
+    }
+}
+#pragma endregion
+
+#pragma region [Clear]
+void AROPGMInGame::NotifyBossDefeated()
+{
+    ROP_LOG(LogROPGame, Log, TEXT("Boss defeated"));
+    BeginClear();
+}
+
+void AROPGMInGame::BeginClear()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !InGameGS->IsRevivePhase())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Clear : not exploring or boss fight (Phase[%s])"), *UEnum::GetValueAsString(GetInGamePhase()));
+        return;
+    }
+
+    ClearAllDownedCountdown();
+
+    /* 단계를 먼저 바꾼다 (클라이언트가 귀환 카운트다운을 띄우고, 이후 쓰러지는 플레이어도 자동으로 일으킨다) */
+    SetInGamePhase(EROPInGamePhase::Cleared);
+
+    ReviveAllDownedPlayers();
+
+    const float ReturnDelay = InGameGS->GetCoopRules()->ClearReturnDelay;
+    ROP_LOG(LogROPGame, Log, TEXT("Clear : returning to hotel in %.1fs"), ReturnDelay);
+
+    if (ReturnDelay > 0.f)
+    {
+        GetWorldTimerManager().SetTimer(ClearReturnTimerHandle, this, &ThisClass::OnClearReturnTimer, ReturnDelay, false);
+    }
+    else
+    {
+        OnClearReturnTimer();
+    }
+}
+
+void AROPGMInGame::ReviveAllDownedPlayers()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS)
+    {
+        return;
+    }
+
+    for (APlayerState* PlayerState : InGameGS->PlayerArray)
+    {
+        AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+        if (ROPPlayerState && ROPPlayerState->GetLifeState() == EROPPlayerLifeState::Downed)
+        {
+            RevivePlayer(ROPPlayerState);
+        }
+    }
+}
+
+void AROPGMInGame::RevivePlayer(AROPPlayerState* PlayerState)
+{
+    APawn* Pawn = PlayerState ? PlayerState->GetPawn() : nullptr;
+    if (!Pawn || PlayerState->GetLifeState() != EROPPlayerLifeState::Downed)
+    {
+        return;
+    }
+
+    /* 동료가 살려 줄 때와 같은 이벤트 (소생되는 쪽 Ability가 기절 취소·체력 회복·일어나기). 게이지는 쓰지 않는다 */
+    FGameplayEventData EventData;
+    EventData.EventTag = ROPGameplayTags::Event_Character_Revive;
+    EventData.Instigator = Pawn;
+    EventData.Target = Pawn;
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Pawn, ROPGameplayTags::Event_Character_Revive, EventData);
+
+    ROP_LOG(LogROPGame, Log, TEXT("Clear : revive downed player [%s]"), *PlayerState->GetPlayerName());
+}
+
+void AROPGMInGame::OnClearReturnTimer()
+{
+    if (!TravelToHotel())
+    {
+        ROP_LOG(LogROPGame, Error, TEXT("Clear : could not return to hotel."));
+    }
+}
+#pragma endregion
+
 #pragma region [Test Commands]
 void AROPGMInGame::ROPForceStart()
 {
@@ -365,6 +661,13 @@ void AROPGMInGame::ROPSetPhase(const FString& PhaseName)
         return;
     }
 
+    /* 클리어는 자동 부활·귀환 타이머까지 같이 (단계만 바꾸면 호텔로 가지 않는다) */
+    if (NewPhase == EROPInGamePhase::Cleared)
+    {
+        NotifyBossDefeated();
+        return;
+    }
+
     SetInGamePhase(NewPhase);
 #endif
 }
@@ -381,6 +684,29 @@ void AROPGMInGame::ROPReturnToHotel(const FString& ReasonPhaseName)
 
     const bool bTraveling = ReturnToHotel(ReasonPhase);
     ROP_LOG(LogROPGame, Log, TEXT("ROPReturnToHotel : %s"), bTraveling ? TEXT("traveling") : TEXT("failed (already returning or HotelMap not set)"));
+#endif
+}
+
+void AROPGMInGame::ROPForceWipe()
+{
+#if !UE_BUILD_SHIPPING
+    const AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !InGameGS->IsRevivePhase())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPForceWipe : not exploring or boss fight (Phase[%s])"), *UEnum::GetValueAsString(GetInGamePhase()));
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("ROPForceWipe"));
+    BeginWipe();
+#endif
+}
+
+void AROPGMInGame::ROPForceClear()
+{
+#if !UE_BUILD_SHIPPING
+    ROP_LOG(LogROPGame, Log, TEXT("ROPForceClear"));
+    NotifyBossDefeated();
 #endif
 }
 

@@ -6,10 +6,13 @@
 #include <Abilities/GameplayAbility.h>
 #include <InputTriggers.h>
 #include <StructUtils/InstancedStruct.h>
+#include <ActiveGameplayEffectHandle.h>
 #include "ROPGameplayAbility.generated.h"
 
 struct FInputActionValue;
 struct FGameplayTag;
+struct FGameplayEventData;
+class UGameplayEffect;
 class UAnimMontage;
 
 /* 서버에서 클라이언트 이벤트를 받았을 때 호출되는 델리게이트 (이벤트 태그, 함께 온 데이터) */
@@ -25,6 +28,10 @@ class RISEOFP_API UROPGameplayAbility : public UGameplayAbility
 
 public:
     UROPGameplayAbility();
+
+public:
+    /* 발동 직전 : 회복 정지 구간 이벤트 수신을 연결한다 (서버, StaminaRegenBlockEffectClass를 지정한 어빌리티만) */
+    virtual void PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate, const FGameplayEventData* TriggerEventData = nullptr) override;
 
 public:
     /* Ability 활성화 상태에서 수신받은 입력 처리 */
@@ -80,6 +87,46 @@ public:
      * OnClientEventReceived에 연결한 직후 호출한다.
      */
     void FlushPendingClientEvents();
+#pragma endregion
+
+#pragma region[Stamina Regen Block]
+    /*
+     * 스태미나 회복 정지 구간.
+     * 이 어빌리티가 재생한 몽타주에 "Stamina Regen Block (ROP)" 노티파이가 있으면, 그 구간 동안 서버에서
+     * 회복 정지 GE(StaminaRegenBlockEffectClass)를 자신에게 적용한다. GE가 State.Stamina.RegenBlock을 부여하고,
+     * 회복 GE(GE_StaminaRegen)는 그 태그가 있는 동안 멈춘다.
+     *
+     *  - 노티파이는 구간 시작 / 끝을 Event.StaminaRegenBlock.Open / Close로 알리기만 한다.
+     *  - 이 어빌리티가 지금 재생 중인 몽타주(GetCurrentMontage, PlayMontageAndWait 등으로 재생한 것)가 보낸 구간만 받는다.
+     *  - 구간이 닫히거나 어빌리티가 끝나면 GE를 제거한다. (구간 도중에 끊겨도 남지 않는다)
+     *  - 한 어빌리티 안에서 몽타주를 바꿔 재생하는 경우(콤보)는 바꾸기 전에 RemoveStaminaRegenBlock()을 부른다.
+     *    이전 몽타주가 뒤늦게 보내는 닫힘은 받지 않기 때문이다.
+     *
+     * StaminaRegenBlockEffectClass를 비워 두면 구간을 무시한다 (수신 연결도 하지 않는다).
+     */
+protected:
+    /* 적용해 둔 회복 정지 GE 제거 (없으면 아무것도 하지 않는다) */
+    void RemoveStaminaRegenBlock();
+
+private:
+    /* 회복 정지 구간 노티파이 이벤트 (서버, Event.StaminaRegenBlock.Open / Close) */
+    void OnStaminaRegenBlockEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
+
+    /* 회복 정지 구간 이벤트 수신 연결 / 해제 (서버) */
+    void BindStaminaRegenBlockEvent();
+    void UnbindStaminaRegenBlockEvent();
+
+protected:
+    /* 몽타주의 회복 정지 구간 동안 적용할 GE (무한 지속, State.Stamina.RegenBlock 부여) */
+    UPROPERTY(EditDefaultsOnly, Category = "Stamina")
+    TSubclassOf<UGameplayEffect> StaminaRegenBlockEffectClass;
+
+private:
+    /* 지금 적용 중인 회복 정지 GE (서버) */
+    FActiveGameplayEffectHandle StaminaRegenBlockHandle;
+
+    /* 회복 정지 구간 이벤트 수신 연결 (서버) */
+    FDelegateHandle StaminaRegenBlockEventHandle;
 #pragma endregion
 
 #pragma region[Action Montage]

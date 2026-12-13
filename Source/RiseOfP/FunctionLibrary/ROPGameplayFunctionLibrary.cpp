@@ -9,9 +9,12 @@
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Player/State/ROPPlayerState.h>
 #include <Player/Controller/ROPPlayerController.h>
+#include <Player/HUD/ROPHUD.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <Game/State/ROPGameStateBase.h>
+#include <Engine/Engine.h>
 
 UROPCharacterMovementComponent* UROPGameplayFunctionLibrary::GetCharacterMovementComponent(const AActor* Actor)
 {
@@ -319,6 +322,40 @@ UROPInputComponent* UROPGameplayFunctionLibrary::GetInputComponent(const AActor*
     return nullptr;
 }
 
+AROPHUD* UROPGameplayFunctionLibrary::GetROPHUD(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // PlayerController를 전달한 경우
+    if (const APlayerController* Controller = Cast<APlayerController>(Actor))
+    {
+        return Controller->GetHUD<AROPHUD>();
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const APawn* Pawn = Cast<APawn>(Actor))
+    {
+        if (const APlayerController* Controller = Pawn->GetController<APlayerController>())
+        {
+            return Controller->GetHUD<AROPHUD>();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const APlayerController* Controller = PlayerState->GetPlayerController())
+        {
+            return Controller->GetHUD<AROPHUD>();
+        }
+    }
+
+    return nullptr;
+}
+
 bool UROPGameplayFunctionLibrary::IsDownedOrDead(const AActor* Actor)
 {
     if (!Actor)
@@ -417,4 +454,10 @@ FName UROPGameplayFunctionLibrary::MakeDirectionalActionName(const FName& BaseNa
 {
     const TCHAR* Suffix = InFallDirection.MatchesTagExact(ROPGameplayTags::State_FallDirection_Back) ? TEXT("_B") : TEXT("_F");
     return FName(*(BaseName.ToString() + Suffix));
+}
+
+AROPGameStateBase* UROPGameplayFunctionLibrary::GetROPGameState(const UObject* WorldContextObject)
+{
+    const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+    return World ? World->GetGameState<AROPGameStateBase>() : nullptr;
 }

@@ -77,6 +77,47 @@ bool UROPGameplayEffectEditorLibrary::SetTargetTagRequirements(UBlueprint* Gamep
 	return true;
 }
 
+bool UROPGameplayEffectEditorLibrary::AddOngoingIgnoreTag(UBlueprint* GameplayEffectBlueprint, FGameplayTag Tag)
+{
+	UGameplayEffect* CDO = ROPGameplayEffectEditor::GetEditableCDO(GameplayEffectBlueprint);
+	if (nullptr == CDO || !Tag.IsValid())
+	{
+		return false;
+	}
+
+	UTargetTagRequirementsGameplayEffectComponent& Component = CDO->FindOrAddComponent<UTargetTagRequirementsGameplayEffectComponent>();
+	Component.Modify();
+	Component.OngoingTagRequirements.IgnoreTags.AddTag(Tag);
+
+	ROPGameplayEffectEditor::MarkModified(GameplayEffectBlueprint, CDO);
+	return true;
+}
+
+bool UROPGameplayEffectEditorLibrary::SetInstantSetByCallerModifier(UBlueprint* GameplayEffectBlueprint, UClass* AttributeSetClass, FName AttributeName, FGameplayTag DataTag)
+{
+	UGameplayEffect* CDO = ROPGameplayEffectEditor::GetEditableCDO(GameplayEffectBlueprint);
+	FProperty* AttributeProperty = AttributeSetClass ? FindFProperty<FProperty>(AttributeSetClass, AttributeName) : nullptr;
+	if (nullptr == CDO || nullptr == AttributeProperty || !DataTag.IsValid())
+	{
+		return false;
+	}
+
+	FSetByCallerFloat SetByCaller;
+	SetByCaller.DataTag = DataTag;
+
+	FGameplayModifierInfo Modifier;
+	Modifier.Attribute = FGameplayAttribute(AttributeProperty);
+	Modifier.ModifierOp = EGameplayModOp::Additive;
+	Modifier.ModifierMagnitude = FGameplayEffectModifierMagnitude(SetByCaller);
+
+	CDO->DurationPolicy = EGameplayEffectDurationType::Instant;
+	CDO->Modifiers.Reset();
+	CDO->Modifiers.Add(Modifier);
+
+	ROPGameplayEffectEditor::MarkModified(GameplayEffectBlueprint, CDO);
+	return true;
+}
+
 FString UROPGameplayEffectEditorLibrary::DescribeGameplayEffect(UBlueprint* GameplayEffectBlueprint)
 {
 	if (nullptr == GameplayEffectBlueprint || nullptr == GameplayEffectBlueprint->GeneratedClass)

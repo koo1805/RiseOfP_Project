@@ -24,6 +24,8 @@ void UROPInputComponent::UnbindingInputMapping(const UROPInputConfig* InInputCon
             Subsystem->RemoveMappingContext(InInputConfig->MappingContext);
         }
     }
+
+    OnBoundInputConfigsChanged.Broadcast();
 }
 
 const UInputAction* UROPInputComponent::FindInputActionByTag(const FGameplayTag& InputTag) const

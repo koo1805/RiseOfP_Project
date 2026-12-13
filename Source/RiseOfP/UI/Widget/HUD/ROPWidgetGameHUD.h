@@ -28,6 +28,15 @@ public:
     UFUNCTION(BlueprintPure, Category = "HUD")
     bool IsHUDHidden() const { return bHUDHidden; }
 
+    /**
+     * 전멸 (인게임 단계가 Wiped가 됨, 판마다 한 번). ReturnDelay 뒤 서버가 호텔로 이동시킨다.
+     * BP : 사망 화면(UIW_Alert_Death) 재생 → 이동 직전 검은 화면 페이드
+     */
+    UFUNCTION(BlueprintImplementableEvent, Category = "HUD|Wipe")
+    void OnWipeStarted(float ReturnDelay);
+
+    /* 남은 시간 카운트다운(전원 기절 → 전멸, 클리어 → 호텔 귀환)은 이벤트가 아니라 뷰모델 UROPViewModelHUDCountdown("HUDCountdown")으로 표시한다 */
+
 protected:
     /* 숨김 : 각 구역이 바깥으로 밀려나며 흐려짐 */
     UPROPERTY(Transient, meta = (BindWidgetAnimOptional))

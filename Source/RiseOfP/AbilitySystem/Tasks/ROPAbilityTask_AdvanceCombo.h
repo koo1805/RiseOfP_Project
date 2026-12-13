@@ -20,6 +20,8 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnComboAdvanced, const FName& /*NextActi
 DECLARE_MULTICAST_DELEGATE(FROPOnComboRejected);
 /* 현재 동작의 몽타주에서 입력 구간이 열림 (열린 구간 태그) */
 DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnComboInputWindowOpened, const FGameplayTag& /*WindowTag*/);
+/* 이 연결로 지금 넘어가도 되는지 어빌리티에 묻는다 (스태미나 등). false면 넘어가지 않는다 */
+DECLARE_DELEGATE_RetVal_OneParam(bool, FROPCanAdvanceCombo, const FROPComboLink& /*Link*/);
 
 /**
  * 콤보 넘김 태스크. 콤보 어빌리티가 시작할 때 하나 만들어 끝날 때까지 유지한다.
@@ -74,6 +76,13 @@ public:
 public:
     /* 다음 콤보 진행 */
     FROPOnComboAdvanced OnAdvanced;
+
+    /*
+     * 넘어가기 직전에 어빌리티에 묻는 조건 (연결하지 않으면 항상 통과).
+     *  - 조작 중인 클라이언트 / 서버가 조종하는 캐릭터 : false면 RequestAdvance가 false (입력이 무시되고 현재 동작이 끝까지 재생된다)
+     *  - 서버 (원격 플레이어의 요청)                   : false면 거부 (OnRejected). 클라이언트가 같은 조건으로 먼저 걸렀으므로 정상 플레이에서는 나오지 않는다
+     */
+    FROPCanAdvanceCombo CanAdvance;
 
 private:
     /* 현재 동작과 넘김 횟수를 갱신하고, 열린 구간 목록을 비운 뒤 OnAdvanced 호출 */

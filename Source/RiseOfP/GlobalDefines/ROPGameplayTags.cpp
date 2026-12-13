@@ -44,6 +44,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_Combo, "Ability.Action.Attack.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
@@ -65,6 +66,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Block, "State.Sprint.Block");
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Block_Exhausted, "State.Sprint.Block.Exhausted");
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Sprinting, "State.Sprint.Sprinting");
+    UE_DEFINE_GAMEPLAY_TAG(State_Stamina, "State.Stamina");
+    UE_DEFINE_GAMEPLAY_TAG(State_Stamina_RegenBlock, "State.Stamina.RegenBlock");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard, "State.Guard");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard_InputPress, "State.Guard.InputPress");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard_Guarding, "State.Guard.Guarding");
@@ -132,6 +135,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo, "Event.Ability.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo_Advance, "Event.Ability.Combo.Advance");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Depart, "Event.Ability.Stargazer.Depart");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
@@ -143,6 +148,8 @@ namespace ROPGameplayTags
 
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact, "Event.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Revive, "Event.Interact.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_AI, "Event.AI");
     UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening, "Event.AI.Opening");
@@ -152,6 +159,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck, "Event.HitCheck");
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Open, "Event.HitCheck.Open");
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Close, "Event.HitCheck.Close");
+    UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock, "Event.StaminaRegenBlock");
+    UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Open, "Event.StaminaRegenBlock.Open");
+    UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Close, "Event.StaminaRegenBlock.Close");
 #pragma endregion
 
 #pragma region [Item]
@@ -195,6 +205,13 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Fire, "Damage.Type.Element.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Electric, "Damage.Type.Element.Electric");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Acid, "Damage.Type.Element.Acid");
+#pragma endregion
+
+#pragma region [UI]
+    UE_DEFINE_GAMEPLAY_TAG(UI, "UI");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu, "UI.Menu");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer, "UI.Menu.Stargazer");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer_Travel, "UI.Menu.Stargazer.Travel");
 #pragma endregion
 
     // 피격 부위 판정에 사용할 태그

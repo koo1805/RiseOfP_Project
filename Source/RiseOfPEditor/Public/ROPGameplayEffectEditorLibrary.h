@@ -32,6 +32,17 @@ public:
 	static bool SetTargetTagRequirements(UBlueprint* GameplayEffectBlueprint, const FGameplayTagRequirements& ApplicationRequirements,
 		const FGameplayTagRequirements& OngoingRequirements, const FGameplayTagRequirements& RemovalRequirements);
 
+	/** Target Tag Requirements 컴포넌트 : 유지(Ongoing) 조건의 무시 태그에 태그 하나를 추가한다 (다른 조건은 그대로). */
+	UFUNCTION(BlueprintCallable, Category = "ROP|GameplayEffect")
+	static bool AddOngoingIgnoreTag(UBlueprint* GameplayEffectBlueprint, FGameplayTag Tag);
+
+	/**
+	 * 수정자(Modifiers)를 하나로 정한다 : AttributeSetClass의 AttributeName 속성에 Add, 크기는 SetByCaller(DataTag).
+	 * 지속 방식은 Instant로 바꾼다 (기존 수정자는 덮어씀). 예: ROPAttributeSetPlayer, "Stamina", Data.Stat.Player.Stamina
+	 */
+	UFUNCTION(BlueprintCallable, Category = "ROP|GameplayEffect")
+	static bool SetInstantSetByCallerModifier(UBlueprint* GameplayEffectBlueprint, UClass* AttributeSetClass, FName AttributeName, FGameplayTag DataTag);
+
 	/** 확인용 : 지속 방식, 컴포넌트 목록, 부여 태그, 태그 조건 */
 	UFUNCTION(BlueprintCallable, Category = "ROP|GameplayEffect")
 	static FString DescribeGameplayEffect(UBlueprint* GameplayEffectBlueprint);

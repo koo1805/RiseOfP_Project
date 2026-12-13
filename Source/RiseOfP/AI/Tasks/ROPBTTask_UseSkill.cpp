@@ -17,6 +17,7 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <AI/Defines/ROPAIConsts.h>
 
 UROPBTTask_UseSkill::UROPBTTask_UseSkill(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -40,7 +41,7 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     const AAIController* AIController = OwnerComp.GetAIOwner();
     APawn* Monster = AIController ? AIController->GetPawn() : nullptr;
     UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster);
-    const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
+    UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
     if (!Monster || !ASC || !Blackboard)
     {
         UE_LOG(LogROPCharacter, Warning, TEXT("[%s] UseSkill : no pawn / ASC / blackboard"), *GetNameSafe(Monster));
@@ -76,6 +77,10 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     {
         return EBTNodeResult::Failed;
     }
+
+    /* 스킬 카운트 올리기 */
+    int SkillCount = Blackboard->GetValueAsInt(BBKey::SkillCountKey);
+    Blackboard->SetValueAsInt(BBKey::SkillCountKey, ++SkillCount);
 
     /* 발동 직후 바로 끝났으면(몽타주 없음 등) 그대로 결과 반환 */
     if (!IsAbilityActive(ASC, Handle))
@@ -135,7 +140,18 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
 {
     FString Desc = Super::GetStaticDescription();
     Desc += FString::Printf(TEXT("\nAbility : %s"), *AbilityTag.ToString());
-    for (const FROPSkillCandidate& Candidate : Candidates)
+
+    // 후보 모음 가져오기
+    const TArray<FROPSkillCandidate>& Skills =
+        CandidateType == EROPSkillCandidate::Normal
+        ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
+
+    if (Skills.IsEmpty())
+    {
+        return FString::Printf(TEXT("No Skills"));
+    }
+
+    for (const FROPSkillCandidate& Candidate : Skills)
     {
         const UROPMonsterSkillData* Skill = Candidate.Skill;
         Desc += Skill

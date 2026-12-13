@@ -18,7 +18,7 @@ class RISEOFP_API UROPBTDecorator_CanAttack : public UBTDecorator
 {
 	GENERATED_BODY()
 public:
-    UROPBTDecorator_CanAttack();
+    UROPBTDecorator_CanAttack(const FObjectInitializer& ObjectInitializer);
 
     // 조건 검사 함수. 
     virtual bool CalculateRawConditionValue(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) const override;
@@ -34,4 +34,7 @@ private:
     UPROPERTY(EditAnywhere, Category = "Skill")
     TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
 
+    // BT에서 지정하는 쿨타임 관여 여부 설정
+    UPROPERTY(EditAnywhere, Category = "Skill")
+    bool bIsCheckGlobalCooltime = true;
 };

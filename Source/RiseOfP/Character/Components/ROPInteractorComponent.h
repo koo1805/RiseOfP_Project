@@ -109,7 +109,7 @@ private:
 
 #pragma region[Member Variables]
 protected:
-    /* 검증 거리 (cm, 상호작용자 액터 위치 ~ 대상 GetInteractionLocation()).
+    /* 검증 거리 (cm, 상호작용자 액터 위치 ~ 대상 GetInteractionLocation(). 대상의 GetInteractionRadius()만큼 더 허용한다).
        감지가 닿는 거리(캡슐 앞 85 + 반지름 55 + 대상 트리거 반경 120 = 약 260)보다 커야 감지된 대상이 검증에서 떨어지지 않는다 */
     UPROPERTY(EditDefaultsOnly, Category = "Interaction", meta = (ClampMin = "0"))
     float MaxInteractDistance = 300.f;

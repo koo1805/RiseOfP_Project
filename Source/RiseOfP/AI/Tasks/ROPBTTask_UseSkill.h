@@ -63,8 +63,8 @@ private:
 #pragma region [Skill]
 private:
     /* 후보 (위에서부터의 순서는 의미 없음, 가중치로 뽑는다) */
-    UPROPERTY(EditAnywhere, Category = "Skill")
-    TArray<FROPSkillCandidate> Candidates;
+    //UPROPERTY(EditAnywhere, Category = "Skill")
+    //TArray<FROPSkillCandidate> Candidates;
 
     /* 발동할 어빌리티 (부여된 스펙 중 DynamicTag에 이 태그가 있는 것) */
     UPROPERTY(EditAnywhere, Category = "Skill", meta = (Categories = "Monster.Ability"))

@@ -15,9 +15,22 @@ class UROPAbilitySet;
 class UROPAttributeSetCommon;
 class UROPAttributeSetPlayer;
 class AROPPlayerController;
+class AROPPlayerState;
+
+/* 플레이어 생존 상태 (서버가 ASC의 State.Downed / State.Dead 태그로 정해 모든 클라이언트에 복제) */
+UENUM(BlueprintType)
+enum class EROPPlayerLifeState : uint8
+{
+    Alive,
+    Downed,
+    Dead,
+};
+
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FROPOnPlayerLifeStateChanged, AROPPlayerState* /*PlayerState*/, EROPPlayerLifeState /*NewState*/, EROPPlayerLifeState /*OldState*/);
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnPlayerNameChanged, AROPPlayerState* /*PlayerState*/);
 
 /**
- * 
+ *
  */
 UCLASS()
 class RISEOFP_API AROPPlayerState : public APlayerState
@@ -40,6 +53,36 @@ private:
     virtual void OnRep_Owner() override;
     virtual void Destroyed() override;
     virtual void CopyProperties(APlayerState* PlayerState) override;
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+    virtual void SetPlayerName(const FString& S) override;
+    virtual void OnRep_PlayerName() override;
+#pragma endregion
+
+#pragma region[Life State]
+public:
+    /* 생존 상태 (모든 머신, 클라이언트는 복제된 값). 파티원 HUD 표시·전원 기절 판정 등에 사용 */
+    UFUNCTION(BlueprintPure, Category = "Player")
+    EROPPlayerLifeState GetLifeState() const { return LifeState; }
+
+    /* 생존 상태가 바뀜 (서버·모든 클라이언트) */
+    FROPOnPlayerLifeStateChanged OnLifeStateChanged;
+
+    /* 이름이 바뀜 (서버·모든 클라이언트) */
+    FROPOnPlayerNameChanged OnPlayerNameChanged;
+
+private:
+    /* Server - ASC의 State.Downed / State.Dead 태그 변경을 구독 */
+    void BindLifeStateTags();
+
+    /* Server - 태그 변경 → 생존 상태 다시 계산 */
+    void OnLifeStateTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+    /* Server - 지금 태그로 생존 상태를 정한다 */
+    void RefreshLifeState();
+
+private:
+    UFUNCTION()
+    void OnRep_LifeState(EROPPlayerLifeState OldState);
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -74,6 +117,11 @@ private:
 
     /* 초기 Ability 및 GameplayEffect 적용 여부 */
     uint8 bGrantedInitialAbilitySet : 1;
+
+private:
+    /* 생존 상태 (서버가 정해 복제) */
+    UPROPERTY(ReplicatedUsing = OnRep_LifeState)
+    EROPPlayerLifeState LifeState = EROPPlayerLifeState::Alive;
 
 private:
     /* 플레이어 기본 스텟(이후 DB 백엔드 연동등에 따라 달라질 수 있음) */

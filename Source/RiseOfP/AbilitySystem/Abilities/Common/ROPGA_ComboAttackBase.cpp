@@ -16,6 +16,7 @@
 
 #include <AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 #include <AbilitySystemGlobals.h>
 #include <GameplayEffect.h>
 #include <Character/Components/ROPHurtboxComponent.h>
@@ -66,6 +67,9 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
         return;
     }
 
+    /* 시작 동작의 타격 기록을 비운다 (InstancedPerActor라 이전 발동의 기록이 남아 있을 수 있다) */
+    StaminaConsumedHitIndices.Reset();
+
     if (!PlayComboMontage(StartAction))
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -83,6 +87,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     AdvanceComboTask->OnAdvanced.AddUObject(this, &ThisClass::HandleComboAdvanced);
     AdvanceComboTask->OnRejected.AddUObject(this, &ThisClass::HandleComboRejected);
     AdvanceComboTask->OnInputWindowOpened.AddUObject(this, &ThisClass::HandleInputWindowOpened);
+    AdvanceComboTask->CanAdvance.BindUObject(this, &ThisClass::HandleCanAdvance);
     AdvanceComboTask->ReadyForActivation();
 
     /* 공격 판정 태스크 (서버만) -> 플레이어 콤보는 클라이언트에서도 돌지만 판정은 서버에서만 한다 */
@@ -92,6 +97,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
         if (HitTraceTask)
         {
             HitTraceTask->OnHit.AddUObject(this, &ThisClass::HandleHitTrace);
+            HitTraceTask->OnWindowOpened.AddUObject(this, &ThisClass::HandleHitWindowOpened);
             HitTraceTask->ReadyForActivation();
         }
     }
@@ -107,6 +113,7 @@ void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
         AdvanceComboTask = nullptr;
         ComboMontageTask = nullptr;
         HitTraceTask = nullptr;
+        StaminaConsumedHitIndices.Reset();
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -208,6 +215,104 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
     SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
 }
 
+bool UROPGA_ComboAttackBase::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, OUT FGameplayTagContainer* OptionalRelevantTags) const
+{
+    if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+    {
+        return false;
+    }
+
+    /* 발동 전 확인은 인스턴스가 아니라 CDO에서 불릴 수 있으므로 넘겨받은 ActorInfo의 ASC를 쓴다 */
+    return HasStaminaForAction(ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr);
+}
+
+bool UROPGA_ComboAttackBase::HasStaminaForAction(const UAbilitySystemComponent* ASC) const
+{
+    /* 스태미나를 쓰지 않는 콤보 (몬스터) */
+    if (!StaminaCostEffectClass)
+    {
+        return true;
+    }
+
+    if (!ASC || !ASC->HasAttributeSetForAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()))
+    {
+        return true;
+    }
+
+    return ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) > 0.f;
+}
+
+float UROPGA_ComboAttackBase::ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const
+{
+    /*
+     * TODO(스태미나 소모량 계산) : 지금은 임시 고정값(TempStaminaCost)을 돌려준다. 아래 공식으로 바꾼다.
+     *
+     *   소모량 = 타격의 고정 소모량 + 무기 기준 소모량 x 타격의 소모 배율
+     *          = SkillHitRow->ConsumeStaminaPoint + BaseStaminaCost x SkillHitRow->ConsumeStaminaRatio
+     *
+     * 1. 타격 쪽 값 (FROPSkillHitRow에 필드 추가 + 임포터 MakeRow에 두 줄 추가 후 DT_SkillHit 다시 임포트)
+     *    - ConsumeStaminaRatio : 원작 SkillHitInfo._consume_stamina_ratio / 1000 (예: 장검 NA1 1.251, NA2 0.776, NA3 1.455)
+     *    - ConsumeStaminaPoint : 원작 SkillHitInfo._consume_stamina_point (무기와 무관한 고정값, 예: 낙하 공격 20)
+     *    - 대부분의 행은 둘 중 하나만 값이 있다 (배율만 = 일반 공격, 고정값만 = 낙하 공격 등).
+     *    - 이 함수로 넘어오는 SkillHitRow가 그 타격의 행이다. 판정 노티파이의 SkillHitRowName으로 히트 태스크가 찾아 준 것이므로
+     *      HitIndex로 다시 찾을 필요가 없다. (HitIndex는 로그 / 예외 처리가 필요할 때만 쓴다)
+     *    - SkillHitRow가 nullptr이면(노티파이에 행 이름이 없거나 표에 없는 행) 소모량 0으로 처리하고 경고 로그를 남긴다.
+     *
+     * 2. 무기 쪽 값 (FROPItemProperty_Weapon에 BaseStaminaCost 추가)
+     *    - BaseStaminaCost : 원작 ItemInfo 날(blade)의 _consume_stamina_point (예: 레이피어 14, 장검 19, 변형 대검 23)
+     *    - 지금 든 무기의 ItemData는 아바타의 장비 액터 컴포넌트에서 구한다 :
+     *      UROPEquipmentActorComponent::GetEquipmentItemId(Item.EquipmentSlots.Weapons) -> UROPItemSubsystem::GetItemData
+     *      -> ItemData->GetItemProperty<FROPItemProperty_Weapon>(). (액션 그룹을 고를 때와 같은 경로, AROPCharacterBase::OnHandleEquipmentActorChanged 참고)
+     *    - 맨손처럼 무기 ItemData가 없으면 BaseStaminaCost = 0 (고정 소모량만 적용). 맨손 기준값이 필요하면 별도로 정한다.
+     *
+     * 3. 주의
+     *    - 돌려주는 값은 양수다. 부호는 호출하는 쪽(HandleHitWindowOpened)이 뒤집어 SetByCaller에 넣는다.
+     *    - 서버에서만 불린다 (타격 판정 구간이 열릴 때, 한 동작에서 타격 번호마다 한 번).
+     *    - 스태미나가 소모량보다 적어도 공격은 나가고 스태미나는 0에서 멈춘다 (AttributeSet이 0~Max로 자른다). 여기서 따로 자르지 않는다.
+     *    - 스탯 / 버프로 소모량이 달라지게 되면 이 값을 그대로 SetByCaller에 넣는 대신 GE 쪽에 MMC를 두는 방식으로 옮긴다.
+     *    - 공식을 넣은 뒤 TempStaminaCost 속성은 지운다.
+     */
+    return TempStaminaCost;
+}
+
+bool UROPGA_ComboAttackBase::HandleCanAdvance(const FROPComboLink& Link)
+{
+    return HasStaminaForAction(GetAbilitySystemComponentFromActorInfo());
+}
+
+void UROPGA_ComboAttackBase::HandleHitWindowOpened(int32 HitIndex, const FROPSkillHitRow* SkillHitRow)
+{
+    if (!StaminaCostEffectClass)
+    {
+        return;
+    }
+
+    /* 한 타격에 판정 구간이 여러 개일 수 있다 (도형 여러 개, 원작의 나뉜 구간). 같은 타격 번호는 한 번만 소모한다 */
+    bool bAlreadyConsumed = false;
+    StaminaConsumedHitIndices.Add(HitIndex, &bAlreadyConsumed);
+    if (bAlreadyConsumed)
+    {
+        return;
+    }
+
+    const float StaminaCost = ResolveStaminaCost(HitIndex, SkillHitRow);
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (StaminaCost <= 0.f || !ASC)
+    {
+        return;
+    }
+
+    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(StaminaCostEffectClass, GetAbilityLevel());
+    if (!SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    /* GE는 Stamina에 더하는 방식이므로 소모량을 음수로 넣는다 */
+    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Stat_Player_Stamina, -StaminaCost);
+    ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
 bool UROPGA_ComboAttackBase::PlayComboMontage(const FName& ActionName, const FName& StartSection)
 {
     UAnimMontage* Montage = FindActionMontage(ActionName);
@@ -250,6 +355,13 @@ bool UROPGA_ComboAttackBase::PlayComboMontage(const FName& ActionName, const FNa
 
 void UROPGA_ComboAttackBase::HandleComboAdvanced(const FName& NextAction)
 {
+    /* 이전 동작의 회복 정지 구간은 여기서 끝낸다 (이전 몽타주가 뒤늦게 보내는 닫힘은 받지 않으므로).
+       새 동작의 구간은 새 몽타주의 노티파이가 다시 연다 */
+    RemoveStaminaRegenBlock();
+
+    /* 새 동작이다. 이전 동작에서 소모한 타격 기록을 비운다 */
+    StaminaConsumedHitIndices.Reset();
+
     /* 연결의 시작 섹션부터 재생한다 (원작 LinkSkillStartSectionOverride, 예: Link1) */
     const FName StartSection = AdvanceComboTask ? AdvanceComboTask->GetCurrentStartSection() : NAME_None;
     if (!PlayComboMontage(NextAction, StartSection))

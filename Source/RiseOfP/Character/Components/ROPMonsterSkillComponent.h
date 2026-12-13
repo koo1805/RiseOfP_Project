@@ -26,16 +26,20 @@ public:
     UROPMonsterSkillComponent();
 
 public:
-    /* 지금 쓸 수 있는지 (스킬·그룹·전역 쿨타임). 처음 검사하는 스킬은 초기 쿨타임을 시작한다 */
+    /* 지금 쓸 수 있는지 (스킬·그룹·전역 쿨타임). */
     bool IsSkillReady(const UROPMonsterSkillData* Skill) const;
+
     /* 글쿨 체크 */
-    bool IsSkillGlobalReady(const UROPMonsterSkillData* Skill) const;
+    bool IsSkillGlobalReady() const;
 
     /* 초기 쿨타임 시작 */
     void InitializedSkillCooldown(const UROPMonsterSkillData* Skill);
 
     /* 스킬을 썼다 : 스킬·그룹·전역 쿨타임 시작 */
     void StartCooldown(const UROPMonsterSkillData* Skill);
+
+    /* BT에서 임시 글로벌 쿨타임 설정 */
+    void SetGlobalCooldown(float Min, float Max);
 
     /* 남은 쿨타임(초, 스킬·그룹·전역 중 가장 긴 것). 디버그용 */
     float GetRemainingCooldown(const UROPMonsterSkillData* Skill) const;

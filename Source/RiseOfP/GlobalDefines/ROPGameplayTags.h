@@ -50,6 +50,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact);
     /* 기절한 동료 소생 (살려 주는 쪽) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
+    /* 별바라기 사용 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
     /* 몬스터 등장(UROPGA_MonsterOpening) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
 
@@ -73,6 +75,9 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Block);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Block_Exhausted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Sprinting);
+    /* 스태미나 자연 회복 정지 (몽타주의 "Stamina Regen Block (ROP)" 구간 동안 콤보 어빌리티가 적용하는 GE_StaminaRegenBlock이 부여한다. GE_StaminaRegen이 이 태그가 있으면 멈춘다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina_RegenBlock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard_InputPress);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard_Guarding);
@@ -151,6 +156,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo_Advance);
+    /* 별바라기 사용을 끝냄 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Close);
+    /* 별바라기에서 고른 지역으로 출발 준비를 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer. Payload = FROPTravelDestinationId) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Depart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item_UseItem);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
@@ -168,6 +177,9 @@ namespace ROPGameplayTags
        이벤트 데이터 : Instigator = 상호작용하는 캐릭터, Target = 상호작용 대상 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Revive);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer);
+    /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
 
     /* AI 이벤트 (몬스터 ASC에 보낸다).
        Opening.Wake = 등장 대기 중인 몬스터를 깨운다 (대상 발견·피격 등). Event.Ability.MonsterOpening 아래에 두지 않는다
@@ -182,6 +194,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Open);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Close);
+
+    /* 스태미나 회복 정지 구간 (UROPAnimNotifyState_StaminaRegenBlock, 서버) : OptionalObject = 보낸 몽타주 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock_Open);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock_Close);
 #pragma endregion
 
 #pragma region [Item]
@@ -222,6 +239,16 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Fire);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Electric);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Acid);
+#pragma endregion
+
+#pragma region [UI]
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI);
+    /* 메뉴 항목. 메뉴 종류(별바라기, NPC 등)별 하위 태그 아래에 항목을 둔다. 메뉴에서 고르면 이 태그가 전달된다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu);
+    /* 별바라기 메뉴 항목 (AROPStargazer::MenuEntries의 ActionTag) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer);
+    /* 다른 지역으로 이동한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer_Travel);
 #pragma endregion
 
 #pragma region [HitZone]

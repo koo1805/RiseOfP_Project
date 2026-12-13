@@ -10,8 +10,9 @@ UENUM(BlueprintType)
 enum class EROPLobbyPhase : uint8
 {
     None        UMETA(Hidden),
-    Gathering   UMETA(DisplayName = "Gathering"),   // 모집 중(입장·준비)
-    AllReady    UMETA(DisplayName = "All Ready"),   // 전원 준비 완료(준비 시스템이 생기면 사용)
+    Gathering   UMETA(DisplayName = "Gathering"),   // 모집 중(평소 로비)
+    Assembling  UMETA(DisplayName = "Assembling"),  // 출발 준비 : 지역이 정해졌고 별바라기 고리에 모이는 중
+    AllReady    UMETA(DisplayName = "All Ready"),   // 전원이 고리 안 : 출발 카운트다운 중 (새 접속을 받지 않는다)
     Traveling   UMETA(DisplayName = "Traveling"),   // 인게임 맵으로 이동 중
 };
 

@@ -4,6 +4,10 @@
 #include "ROPGA_SelfRevive.h"
 #include <AbilitySystemBlueprintLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <GlobalDefines/ROPLogDefines.h>
+#include <Game/State/InGame/ROPGSInGame.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Data/Coop/ROPCoopRules.h>
 
 UROPGA_SelfRevive::UROPGA_SelfRevive()
 {
@@ -30,15 +34,35 @@ void UROPGA_SelfRevive::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
         /* 소생되는 쪽 Ability가 처리한다 (기절 Ability를 취소하므로 State.Downed·Settled가 빠지고 전용 입력도 해제된다) */
         AActor* Owner = GetOwningActorFromActorInfo();
 
-        FGameplayEventData EventData;
-        EventData.EventTag = ROPGameplayTags::Event_Character_Revive;
-        EventData.Instigator = Owner;
-        EventData.Target = Owner;
-        UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Owner, ROPGameplayTags::Event_Character_Revive, EventData);
+        AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(this);
+        if (InGameState && InGameState->IsRevivePhase() && InGameState->TryConsumeReviveGauge(InGameState->GetCoopRules()->SelfReviveCost))
+        {
+            FGameplayEventData EventData;
+            EventData.EventTag = ROPGameplayTags::Event_Character_Revive;
+            EventData.Instigator = Owner;
+            EventData.Target = Owner;
+            UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Owner, ROPGameplayTags::Event_Character_Revive, EventData);
+        }
+        else
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("Self revive skipped : not revive phase or not enough revive gauge [%s]"), *GetNameSafe(Owner));
+        }
     }
 
     if (IsActive())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
     }
+}
+
+bool UROPGA_SelfRevive::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, OUT FGameplayTagContainer* OptionalRelevantTags) const
+{
+    if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+    {
+        return false;
+    }
+
+    const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+    const AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(Avatar);
+    return InGameState && InGameState->IsRevivePhase() && InGameState->CanAffordRevive(InGameState->GetCoopRules()->SelfReviveCost);
 }

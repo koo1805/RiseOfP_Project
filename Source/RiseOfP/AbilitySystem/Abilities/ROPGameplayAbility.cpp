@@ -4,6 +4,8 @@
 #include "ROPGameplayAbility.h"
 #include <AbilitySystemComponent.h>
 #include <GameplayPrediction.h>
+#include <GameplayEffect.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 #include <Animation/AnimMontage.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
@@ -46,12 +48,23 @@ bool UROPGameplayAbility::HasMatchingGameplayTag(const FGameplayTag& Tag) const
     return ASC && ASC->HasMatchingGameplayTag(Tag);
 }
 
+void UROPGameplayAbility::PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate, const FGameplayEventData* TriggerEventData)
+{
+    Super::PreActivate(Handle, ActorInfo, ActivationInfo, OnGameplayAbilityEndedDelegate, TriggerEventData);
+
+    BindStaminaRegenBlockEvent();
+}
+
 void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
         /* InstancedPerActor라 인스턴스가 다음 발동에 다시 쓰인다. 이전 발동의 수신 연결이 남지 않게 비운다 */
         OnClientEventReceived.Clear();
+
+        /* 회복 정지 : 수신 연결을 끊고 적용해 둔 GE를 걷는다 (구간 도중에 끝나도 남지 않게) */
+        UnbindStaminaRegenBlockEvent();
+        RemoveStaminaRegenBlock();
 
         /* 이 발동 앞으로 보관된 클라이언트 이벤트는 더 이상 받을 곳이 없으므로 버린다 */
         if (HasAuthority(&ActivationInfo))
@@ -65,6 +78,95 @@ void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, co
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
+
+#pragma region[Stamina Regen Block]
+
+void UROPGameplayAbility::BindStaminaRegenBlockEvent()
+{
+    /* 회복은 서버가 처리한다. GE를 지정하지 않은 어빌리티는 구간을 무시한다 */
+    if (!StaminaRegenBlockEffectClass || !IsInstantiated() || !HasAuthority(&CurrentActivationInfo))
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (!ASC || StaminaRegenBlockEventHandle.IsValid())
+    {
+        return;
+    }
+
+    /* 태그 컨테이너 델리게이트는 하위 태그도 맞춰 주므로 부모 태그 하나로 Open / Close를 함께 받는다 */
+    StaminaRegenBlockEventHandle = ASC->AddGameplayEventTagContainerDelegate(
+        FGameplayTagContainer(ROPGameplayTags::Event_StaminaRegenBlock),
+        FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &ThisClass::OnStaminaRegenBlockEvent));
+}
+
+void UROPGameplayAbility::UnbindStaminaRegenBlockEvent()
+{
+    if (!StaminaRegenBlockEventHandle.IsValid())
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        ASC->RemoveGameplayEventTagContainerDelegate(FGameplayTagContainer(ROPGameplayTags::Event_StaminaRegenBlock), StaminaRegenBlockEventHandle);
+    }
+
+    StaminaRegenBlockEventHandle.Reset();
+}
+
+void UROPGameplayAbility::OnStaminaRegenBlockEvent(FGameplayTag EventTag, const FGameplayEventData* Payload)
+{
+    /* 이 어빌리티가 지금 재생 중인 몽타주가 보낸 구간만 받는다.
+       (몽타주를 바꾼 뒤 도착하는 이전 몽타주의 닫힘, 다른 어빌리티가 재생한 몽타주의 구간은 버린다) */
+    const UAnimMontage* CurrentAbilityMontage = GetCurrentMontage();
+    if (!Payload || !CurrentAbilityMontage || Payload->OptionalObject.Get() != CurrentAbilityMontage)
+    {
+        return;
+    }
+
+    if (EventTag == ROPGameplayTags::Event_StaminaRegenBlock_Close)
+    {
+        RemoveStaminaRegenBlock();
+        return;
+    }
+
+    if (EventTag != ROPGameplayTags::Event_StaminaRegenBlock_Open || !StaminaRegenBlockEffectClass)
+    {
+        return;
+    }
+
+    /* 이미 적용 중이면 그대로 둔다 */
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (!ASC || StaminaRegenBlockHandle.IsValid())
+    {
+        return;
+    }
+
+    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(StaminaRegenBlockEffectClass, GetAbilityLevel());
+    if (SpecHandle.IsValid())
+    {
+        StaminaRegenBlockHandle = ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+    }
+}
+
+void UROPGameplayAbility::RemoveStaminaRegenBlock()
+{
+    if (!StaminaRegenBlockHandle.IsValid())
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        ASC->RemoveActiveGameplayEffect(StaminaRegenBlockHandle);
+    }
+
+    StaminaRegenBlockHandle.Invalidate();
+}
+
+#pragma endregion
 
 #pragma region[Action Montage]
 

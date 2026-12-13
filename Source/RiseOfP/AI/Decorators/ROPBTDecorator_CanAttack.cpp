@@ -4,6 +4,7 @@
 #include "AI/Decorators/ROPBTDecorator_CanAttack.h"
 #include <AIController.h>
 #include <BehaviorTree/BlackboardComponent.h>
+#include <BehaviorTree/BehaviorTreeTypes.h>
 
 #include <GlobalDefines/ROPLogDefines.h>
 #include <AI/Defines/ROPAIConsts.h>
@@ -11,7 +12,9 @@
 #include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
 
-UROPBTDecorator_CanAttack::UROPBTDecorator_CanAttack()
+
+UROPBTDecorator_CanAttack::UROPBTDecorator_CanAttack(const FObjectInitializer& ObjectInitializer)
+    : Super(ObjectInitializer)
 {
     bNotifyTick = true;
     bTickIntervals = true;
@@ -53,6 +56,12 @@ bool UROPBTDecorator_CanAttack::CalculateRawConditionValue(UBehaviorTreeComponen
     UBlackboardComponent* BBComp = OwnerComp.GetBlackboardComponent();
     AActor* TargetActor = Cast<AActor>(BBComp ? BBComp->GetValueAsObject(BBKey::TargetActorKey) : nullptr);
     if (!TargetActor)
+    {
+        return false;
+    }
+
+    // 글쿨 관여 체크
+    if (bIsCheckGlobalCooltime && !MonsterSkillComponent->IsSkillGlobalReady())
     {
         return false;
     }

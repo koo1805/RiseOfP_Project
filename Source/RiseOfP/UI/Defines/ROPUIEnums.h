@@ -1,0 +1,20 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include "ROPUIEnums.generated.h"
+
+/*
+ * HUD에 띄우는 남은 시간 카운트다운의 종류.
+ * AROPHUD가 로비·인게임 상태를 보고 정해 카운트다운 뷰모델(UROPViewModelHUDCountdown)에 넣고,
+ * 위젯은 이 값으로 안내 문구·막대 색 같은 보이는 모습을 고른다.
+ */
+UENUM(BlueprintType)
+enum class EROPHUDCountdownType : uint8
+{
+    None        UMETA(DisplayName = "None"),         // 카운트다운 없음
+    AllDowned   UMETA(DisplayName = "All Downed"),   // 전원 기절, 게이지가 남아 전멸을 기다리는 중 (전멸까지)
+    ClearReturn UMETA(DisplayName = "Clear Return"), // 보스를 잡고 호텔 귀환 대기 (호텔 귀환까지)
+    Departure   UMETA(DisplayName = "Departure"),    // 호텔 로비 : 전원이 별바라기 고리 안에 모여 출발을 기다리는 중 (출발까지). 지금은 화면 중앙 대신 출발 안내 패널(UROPViewModelDepartureInfo)이 보여 주므로 HUD가 넣지 않는다
+};

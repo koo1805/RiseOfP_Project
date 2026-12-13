@@ -139,7 +139,9 @@ bool UROPInteractorComponent::ValidateInteraction(const AActor* Interactor, cons
         return false;
     }
 
-    if (FVector::DistSquared(Interactor->GetActorLocation(), Interactable->GetInteractionLocation()) > FMath::Square(MaxDistance))
+    /* 큰 대상은 기준점 가까이 갈 수 없으므로 대상 크기만큼 더 허용한다 */
+    const float AllowedDistance = MaxDistance + FMath::Max(0.f, Interactable->GetInteractionRadius());
+    if (FVector::DistSquared(Interactor->GetActorLocation(), Interactable->GetInteractionLocation()) > FMath::Square(AllowedDistance))
     {
         return false;
     }
@@ -277,7 +279,17 @@ void UROPInteractorComponent::ClearCandidates()
 
 void UROPInteractorComponent::HandleCandidateStateChanged(UROPInteractableComponent* Interactable)
 {
+    AActor* TargetBefore = CurrentTarget.Get();
+
     RefreshTarget();
+
+    /* 대상은 그대로인데 그 대상의 상태만 바뀐 경우 (돌려주는 이벤트·표시 이름이 달라졌을 수 있다. 예 : 별바라기 사용 ↔ 출발 취소)
+       → 대상 변경 알림이 가지 않으므로 여기서 알린다 (안내 문구를 다시 만들게) */
+    AActor* TargetAfter = CurrentTarget.Get();
+    if (TargetAfter && TargetAfter == TargetBefore && Interactable && Interactable->GetOwner() == TargetAfter)
+    {
+        OnInteractionTargetChanged.Broadcast(TargetAfter, TargetAfter);
+    }
 }
 
 float UROPInteractorComponent::ScoreCandidate(const AActor* Candidate) const

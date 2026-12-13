@@ -16,8 +16,9 @@
  *  - bWaitForRevive = true  (플레이어)    : 기절 상태(State.Downed)로 기다린다. 기절 몽타주 Downed_F / Downed_B.
  *      · 소생 → 소생되는 쪽 Ability(UROPGA_Revived)가 이 Ability를 취소한다
  *      · BleedOutTime 경과 → Event.Character.Death를 보내 사망으로 넘긴다
- *      · 기절 몽타주 끝 노티파이(Event.Character.Downed.Settled)를 받으면 State.Downed.Settled를 붙이고,
- *        조작 중인 클라이언트는 SelfReviveInputConfig를 바인딩한다 → 전용 입력으로 셀프 소생(UROPGA_SelfRevive).
+ *      · 서버가 기절 몽타주 끝 노티파이(Event.Character.Downed.Settled)를 받으면 State.Downed.Settled를 붙인다(효과, 복제).
+ *        조작 중인 머신은 그 태그가 붙어 있는 동안 SelfReviveInputConfig를 바인딩한다 → 전용 입력으로 셀프 소생(UROPGA_SelfRevive).
+ *        입력은 자기 몽타주가 아니라 서버가 정한 태그를 따른다 (셀프 소생 발동 조건도 같은 태그라 둘이 어긋나지 않는다).
  *        이 Ability가 끝나거나 취소되면(소생·사망) 태그를 떼고 입력을 해제한다.
  *
  * State.Downed는 ActivationOwnedTags로 붙는다 (실행 중에만 있고, 끝나거나 취소되면 자동으로 빠진다).
@@ -57,10 +58,15 @@ private:
     UFUNCTION()
     void OnDownedSettled(FGameplayEventData Payload);
 
-    /* 자리 잡음 처리 : State.Downed.Settled 부착 + (조작 중인 클라이언트) 셀프 소생 입력 바인딩. 한 번만 */
+    /* 자리 잡음 처리 : 서버가 State.Downed.Settled 효과를 적용한다. 한 번만 */
     void SettleDowned();
 
-    /* 셀프 소생 전용 입력 바인딩 / 해제 (조작 중인 클라이언트) */
+    /* 조작 중인 머신 : State.Downed.Settled 태그 변경을 구독 (붙으면 셀프 소생 입력 바인딩, 빠지면 해제) */
+    void BindSettledTagEvent();
+    void UnbindSettledTagEvent();
+    void OnSettledTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+    /* 셀프 소생 전용 입력 바인딩 / 해제 (조작 중인 머신) */
     void BindSelfReviveInput();
     void UnbindSelfReviveInput();
 
@@ -114,6 +120,9 @@ private:
 
     /* 서버 : 적용한 자리 잡음 효과 */
     FActiveGameplayEffectHandle SettledEffectHandle;
+
+    /* 조작 중인 머신 : State.Downed.Settled 태그 이벤트 핸들 */
+    FDelegateHandle SettledTagChangedHandle;
 
     /* 바인딩한 셀프 소생 입력 핸들 (해제용) */
     TArray<uint32> SelfReviveInputHandles;

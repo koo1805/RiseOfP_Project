@@ -35,6 +35,12 @@ public:
     virtual FVector GetInteractionLocation() const;
 
     /**
+     * 대상의 크기 (cm, 기준점에서 잰 반경). 거리 검증에서 이만큼 빼 준다. 기본 0.
+     * 둘레가 막혀 있어 기준점 가까이 갈 수 없는 큰 오브젝트(별바라기 받침 등)가 자기 트리거 반경을 돌려준다.
+     */
+    virtual float GetInteractionRadius() const { return 0.f; }
+
+    /**
      * 대상의 표시 이름 (예 : NPC 이름). 기본은 빈 문구.
      * 안내 문구는 HUD가 이벤트 태그로 정하고(AROPHUD::InteractionTexts), 문구의 {Name} 자리에 이 이름을 넣는다.
      */

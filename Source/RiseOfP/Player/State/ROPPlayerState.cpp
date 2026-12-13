@@ -12,6 +12,7 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Net/UnrealNetwork.h>
 
 AROPPlayerState::AROPPlayerState()
 {
@@ -57,6 +58,12 @@ void AROPPlayerState::PostInitializeComponents()
         if (HasAuthority() && InventoryManagerComponent)
         {
             InventoryManagerComponent->OnActiveEquipmentItemChanged.AddUObject(this, &ThisClass::OnHandleActiveEquipmentItemChanged);
+        }
+
+        /* Server - 기절·사망 태그로 생존 상태를 정해 모든 클라이언트에 복제 (태그 자체는 다른 클라이언트로 오지 않는다) */
+        if (HasAuthority())
+        {
+            BindLifeStateTags();
         }
 
         if (APawn* CurrentPawn = GetPawn())
@@ -261,3 +268,84 @@ void AROPPlayerState::ApplyInitialAbilitySet()
         AbilitySystemComponent->ApplyGameplayEffectFromInfo(Effect);
     }
 }
+
+void AROPPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME(AROPPlayerState, LifeState);
+}
+
+void AROPPlayerState::SetPlayerName(const FString& S)
+{
+    Super::SetPlayerName(S);
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다 */
+    OnPlayerNameChanged.Broadcast(this);
+}
+
+void AROPPlayerState::OnRep_PlayerName()
+{
+    Super::OnRep_PlayerName();
+    OnPlayerNameChanged.Broadcast(this);
+}
+
+#pragma region[Life State]
+void AROPPlayerState::BindLifeStateTags()
+{
+    if (nullptr == AbilitySystemComponent)
+    {
+        return;
+    }
+
+    AbilitySystemComponent->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::OnLifeStateTagChanged);
+    AbilitySystemComponent->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::OnLifeStateTagChanged);
+
+    RefreshLifeState();
+}
+
+void AROPPlayerState::OnLifeStateTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    RefreshLifeState();
+}
+
+void AROPPlayerState::RefreshLifeState()
+{
+    if (!HasAuthority() || nullptr == AbilitySystemComponent)
+    {
+        return;
+    }
+
+    /* 사망이 기절보다 우선 (사망 중에도 기절 태그가 남아 있을 수 있다) */
+    EROPPlayerLifeState NewState = EROPPlayerLifeState::Alive;
+    if (AbilitySystemComponent->HasMatchingGameplayTag(ROPGameplayTags::State_Dead))
+    {
+        NewState = EROPPlayerLifeState::Dead;
+    }
+    else if (AbilitySystemComponent->HasMatchingGameplayTag(ROPGameplayTags::State_Downed))
+    {
+        NewState = EROPPlayerLifeState::Downed;
+    }
+
+    if (LifeState == NewState)
+    {
+        return;
+    }
+
+    const EROPPlayerLifeState OldState = LifeState;
+    LifeState = NewState;
+
+    ROP_LOG(LogROPPlayer, Log, TEXT("Life state [%s] : %s -> %s"), *GetPlayerName(),
+        *UEnum::GetValueAsString(OldState), *UEnum::GetValueAsString(NewState));
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다 */
+    OnLifeStateChanged.Broadcast(this, LifeState, OldState);
+}
+
+void AROPPlayerState::OnRep_LifeState(EROPPlayerLifeState OldState)
+{
+    OnLifeStateChanged.Broadcast(this, LifeState, OldState);
+}
+#pragma endregion

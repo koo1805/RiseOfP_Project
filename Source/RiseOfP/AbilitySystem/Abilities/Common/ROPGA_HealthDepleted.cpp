@@ -88,7 +88,13 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_FallDirection_Back);
     ASC->AddLooseGameplayTag(FallDirection);
 
-    /* 기절 몽타주 끝 노티파이 → 자리 잡음 (이후 셀프 소생 가능). 서버·조작 중인 클라이언트 각자 자기 몽타주 기준 */
+    /* 셀프 소생 입력은 서버가 붙이는 State.Downed.Settled를 따른다 (조작 중인 머신) */
+    if (IsLocallyControlled())
+    {
+        BindSettledTagEvent();
+    }
+
+    /* 기절 몽타주 끝 노티파이 → 자리 잡음 (서버가 State.Downed.Settled 효과 적용, 이후 셀프 소생 가능) */
     bSettled = false;
     if (UAbilityTask_WaitGameplayEvent* SettledTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ROPGameplayTags::Event_Character_Downed_Settled, nullptr, true, true))
     {
@@ -165,6 +171,7 @@ void UROPGA_HealthDepleted::EndAbility(const FGameplayAbilitySpecHandle Handle, 
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
         /* 소생·사망으로 끝나면 셀프 소생 입력과 자리 잡음 태그를 정리한다 */
+        UnbindSettledTagEvent();
         UnbindSelfReviveInput();
 
         /* 서버 : 자리 잡음 효과 제거 (State.Downed.Settled가 빠지고 복제된다) */
@@ -202,14 +209,8 @@ void UROPGA_HealthDepleted::SettleDowned()
 
     bSettled = true;
 
-    /* 입력을 먼저 바인딩한다 (리슨 서버·스탠드얼론은 아래 태그 이벤트에서 HUD가 바로 셀프 소생 키를 찾으므로) */
-    if (IsLocallyControlled())
-    {
-        BindSelfReviveInput();
-    }
-
     /* 자리 잡음 효과 (State.Downed.Settled) : 서버만 적용하고 태그는 복제된다.
-       서버 = 셀프 소생 검사, 본인 클라이언트 = HUD 안내, 다른 클라이언트 = 동료 소생 가능 여부(상호작용 트리거) */
+       서버 = 셀프 소생 검사, 본인 = 셀프 소생 입력·HUD 안내(태그 이벤트), 다른 클라이언트 = 동료 소생 가능 여부(상호작용 트리거) */
     if (HasAuthority(&CurrentActivationInfo) && SettledEffectClass)
     {
         const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(SettledEffectClass, GetAbilityLevel());
@@ -217,6 +218,50 @@ void UROPGA_HealthDepleted::SettleDowned()
         {
             SettledEffectHandle = ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
         }
+    }
+}
+
+void UROPGA_HealthDepleted::BindSettledTagEvent()
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (!ASC || SettledTagChangedHandle.IsValid())
+    {
+        return;
+    }
+
+    SettledTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::OnSettledTagChanged);
+
+    /* 효과 복제가 이 Ability보다 먼저 왔으면 이미 붙어 있다 */
+    if (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_Settled))
+    {
+        BindSelfReviveInput();
+    }
+}
+
+void UROPGA_HealthDepleted::UnbindSettledTagEvent()
+{
+    if (!SettledTagChangedHandle.IsValid())
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved).Remove(SettledTagChangedHandle);
+    }
+    SettledTagChangedHandle.Reset();
+}
+
+void UROPGA_HealthDepleted::OnSettledTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    if (NewCount > 0)
+    {
+        BindSelfReviveInput();
+    }
+    else
+    {
+        UnbindSelfReviveInput();
     }
 }
 

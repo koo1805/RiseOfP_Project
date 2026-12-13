@@ -20,6 +20,8 @@ struct FROPSkillHitRow;
 
 // 공격 대상에 맞음 (서버) -> 판정 결과와 히트 데이터 행
 DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnHitTrace, const FROPHitResult& /* HitResult */, const FROPSkillHitRow* /* SkillHitRow */);
+// 판정 구간이 열림 (서버). 맞았는지와 상관없이 구간마다 한 번 (타격 번호, 그 구간의 히트 데이터 행 - 없으면 nullptr)
+DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnHitWindowOpened, int32 /* HitIndex */, const FROPSkillHitRow* /* SkillHitRow */);
 
 /*  공격 판정 태스크 (서버 전용) -> 공격 어빌리티가 시작할 때 하나 만들어 끝날 때까지 유지
     
@@ -58,6 +60,10 @@ protected:
 public:
     // 공격이 목표에 맞음 (서버)
     FROPOnHitTrace OnHit;
+
+    // 판정 구간이 열림 (서버) -> 스태미나 소모처럼 "휘두른 순간"에 할 일을 여기에 연결
+    // 노티파이가 아니라 값(타격 번호, 히트 데이터 행)을 넘기므로 판정 노티파이 종류가 바뀌어도 받는 쪽은 그대로
+    FROPOnHitWindowOpened OnWindowOpened;
 
     // 기절한 대상을 때릴건지 여부 플래그
     uint8 bIgnoreDownedTargets : 1 = true;

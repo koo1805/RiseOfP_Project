@@ -11,6 +11,20 @@
 #include <UI/Widget/HUD/ROPWidgetGameHUD.h>
 #include <UI/ViewModel/ROPViewModelPlayerStatus.h>
 #include <UI/ViewModel/ROPViewModelInteraction.h>
+#include <UI/ViewModel/ROPViewModelReviveGauge.h>
+#include <UI/ViewModel/ROPViewModelPartyMember.h>
+#include <UI/ViewModel/ROPViewModelHUDCountdown.h>
+#include <UI/ViewModel/ROPViewModelDepartureInfo.h>
+#include <UI/ViewModel/ROPViewModelListMenu.h>
+#include <UI/ViewModel/ROPViewModelTravel.h>
+#include <UI/ViewModel/ROPViewModelConfirmPopup.h>
+#include <Data/Travel/ROPTravelDestinationData.h>
+#include <Game/State/InGame/ROPGSInGame.h>
+#include <Game/State/Lobby/ROPGSLobby.h>
+#include <LevelObject/Stargazer/ROPStargazer.h>
+#include <Game/State/ROPGameStateBase.h>
+#include <Engine/World.h>
+#include <EngineUtils.h>
 #include <Character/Player/ROPPlayerCharacter.h>
 #include <Character/Components/ROPInteractorComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
@@ -20,10 +34,13 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Input/ROPInputComponent.h>
+#include <Data/Coop/ROPCoopRules.h>
 
 AROPHUD::AROPHUD()
 {
-    
+    /* 전원 기절 카운트다운 중에만 켠다 */
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
 }
 
 void AROPHUD::BeginPlay()
@@ -34,6 +51,21 @@ void AROPHUD::BeginPlay()
     if (nullptr == ROPPC || !ROPPC->IsLocalController())
     {
         return;
+    }
+
+    /* Seamless Travel : 이전 맵 HUD는 이동 액터로 따라오는데, 서버가 새 컨트롤러를 만들면 새 HUD가 하나 더 생긴다.
+       로컬 HUD는 하나만 있어야 하므로 남은 HUD를 먼저 정리한다 (위젯·뷰모델·구독 해제) */
+    if (UWorld* World = GetWorld())
+    {
+        for (TActorIterator<AROPHUD> It(World); It; ++It)
+        {
+            AROPHUD* OtherHUD = *It;
+            if (OtherHUD && OtherHUD != this && !OtherHUD->IsActorBeingDestroyed())
+            {
+                ROP_LOG(LogROPGame, Log, TEXT("Destroy stale HUD [%s]"), *OtherHUD->GetName());
+                OtherHUD->Destroy();
+            }
+        }
     }
 
     CreateViewModels();
@@ -55,6 +87,17 @@ void AROPHUD::BeginPlay()
     /* 상호작용 안내 : 조종하는 폰의 상호작용자 캡슐을 구독 (폰이 바뀌면 다시 연결, 이미 있는 폰은 직접 처리) */
     ROPPC->OnPossessedPawnChanged.AddDynamic(this, &ThisClass::OnPossessedPawnChanged);
     BindInteractor(ROPPC->GetPawn());
+
+    /* 공용 소생 게이지 : GameState가 정해지면 구독 (이미 있으면 직접 처리) */
+    if (UWorld* World = GetWorld())
+    {
+        GameStateSetHandle = World->GameStateSetEvent.AddUObject(this, &ThisClass::OnGameStateSet);
+        BindGameState(World->GetGameState());
+        BindLobbyGameState(World->GetGameState());
+
+        /* 파티원 : GameState의 플레이어 추가·제거를 구독 */
+        BindPartyGameState(World->GetGameState());
+    }
 }
 
 void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -65,12 +108,188 @@ void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
         ROPPC->OnPossessedPawnChanged.RemoveDynamic(this, &ThisClass::OnPossessedPawnChanged);
     }
 
+    if (UWorld* World = GetWorld())
+    {
+        World->GameStateSetEvent.Remove(GameStateSetHandle);
+    }
+    GameStateSetHandle.Reset();
+
     PlayerStateChangedHandle.Reset();
+    UnbindPartyGameState();
+    UnbindGameState();
+    UnbindLobbyGameState();
     UnbindInteractor();
+    UnbindInputComponent();
+    /* 메뉴가 떠 있는 채로 HUD가 없어지면 입력 모드·커서를 되돌린다 (뷰모델을 빼기 전에) */
+    CloseConfirmPopup();
+    CloseTravelScreen();
+    CloseListMenu();
     UnbindAbilitySystem();
     ReleaseViewModels();
 
+    /* 위젯은 뷰포트에 남으므로 직접 뗀다 (Seamless Travel로 HUD가 바뀌면 이전 위젯이 겹쳐 남는다) */
+    if (MainHUDWidget)
+    {
+        MainHUDWidget->RemoveFromParent();
+        MainHUDWidget = nullptr;
+    }
+
     Super::EndPlay(EndPlayReason);
+}
+
+void AROPHUD::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+
+    UpdateCountdownRemaining();
+    UpdateDepartureRemaining();
+}
+
+void AROPHUD::OnPossessedPawnChanged(APawn* OldPawn, APawn* NewPawn)
+{
+    BindInteractor(NewPawn);
+}
+
+void AROPHUD::OnLobbyPhaseChanged(EROPLobbyPhase NewPhase, EROPLobbyPhase OldPhase)
+{
+    RefreshDepartureInfo();
+}
+
+void AROPHUD::OnGameStateSet(AGameStateBase* GameState)
+{
+    BindGameState(GameState);
+    BindLobbyGameState(GameState);
+    BindPartyGameState(GameState);
+}
+
+void AROPHUD::BindGameState(AGameStateBase* GameState)
+{
+    AROPGSInGame* InGameState = Cast<AROPGSInGame>(GameState);
+    if (BoundInGameState.Get() == InGameState && InGameState)
+    {
+        return;
+    }
+
+    UnbindGameState();
+
+    if (nullptr == ReviveGaugeViewModel)
+    {
+        return;
+    }
+
+    if (InGameState)
+    {
+        InGameState->OnReviveGaugeChanged.AddDynamic(this, &ThisClass::OnReviveGaugeChanged);
+        InGameState->OnInGamePhaseChanged.AddDynamic(this, &ThisClass::OnInGamePhaseChanged);
+        InGameState->OnAllDownedCountdownChanged.AddDynamic(this, &ThisClass::OnAllDownedCountdownChanged);
+        BoundInGameState = InGameState;
+
+        /* 현재 값으로 한 번 채움 (Max 먼저) */
+        ReviveGaugeViewModel->SetMaxReviveGauge(InGameState->GetMaxReviveGauge());
+        ReviveGaugeViewModel->SetReviveGauge(InGameState->GetReviveGauge());
+
+        /* 이미 카운트다운 중이거나 전멸·클리어했으면 (HUD가 늦게 생긴 경우) 바로 반영 */
+        RefreshCountdown();
+        RefreshWipePresentation();
+    }
+
+    ReviveGaugeViewModel->SetIsAvailable(nullptr != InGameState);
+}
+
+void AROPHUD::UnbindGameState()
+{
+    if (AROPGSInGame* InGameState = BoundInGameState.Get())
+    {
+        InGameState->OnReviveGaugeChanged.RemoveDynamic(this, &ThisClass::OnReviveGaugeChanged);
+        InGameState->OnInGamePhaseChanged.RemoveDynamic(this, &ThisClass::OnInGamePhaseChanged);
+        InGameState->OnAllDownedCountdownChanged.RemoveDynamic(this, &ThisClass::OnAllDownedCountdownChanged);
+    }
+    BoundInGameState.Reset();
+
+    if (ReviveGaugeViewModel)
+    {
+        ReviveGaugeViewModel->SetIsAvailable(false);
+    }
+
+    /* 카운트다운도 끈다 */
+    CountdownDeadlineServerTime = 0.0;
+    RefreshTickEnabled();
+    if (CountdownViewModel)
+    {
+        CountdownViewModel->SetIsCounting(false);
+    }
+}
+
+void AROPHUD::BindLobbyGameState(AGameStateBase* GameState)
+{
+    AROPGSLobby* LobbyGS = Cast<AROPGSLobby>(GameState);
+    if (BoundLobbyGameState.Get() == LobbyGS)
+    {
+        return;
+    }
+
+    UnbindLobbyGameState();
+
+    if (LobbyGS)
+    {
+        LobbyGS->OnLobbyPhaseChanged.AddDynamic(this, &ThisClass::OnLobbyPhaseChanged);
+        LobbyDepartureChangedHandle = LobbyGS->OnDepartureChanged.AddUObject(this, &ThisClass::OnLobbyDepartureChanged);
+        LobbyDepartureHeadcountChangedHandle = LobbyGS->OnDepartureHeadcountChanged.AddUObject(this, &ThisClass::OnLobbyDepartureHeadcountChanged);
+        BoundLobbyGameState = LobbyGS;
+
+        /* 이미 출발 준비 중이면 (HUD가 늦게 생긴 경우) 바로 반영 */
+        RefreshDepartureInfo();
+    }
+}
+
+void AROPHUD::UnbindLobbyGameState()
+{
+    AROPGSLobby* LobbyGS = BoundLobbyGameState.Get();
+    if (!LobbyGS)
+    {
+        return;
+    }
+
+    LobbyGS->OnLobbyPhaseChanged.RemoveDynamic(this, &ThisClass::OnLobbyPhaseChanged);
+    LobbyGS->OnDepartureChanged.Remove(LobbyDepartureChangedHandle);
+    LobbyGS->OnDepartureHeadcountChanged.Remove(LobbyDepartureHeadcountChangedHandle);
+    LobbyDepartureChangedHandle.Reset();
+    LobbyDepartureHeadcountChangedHandle.Reset();
+    BoundLobbyGameState.Reset();
+
+    /* 출발 안내를 끈다 */
+    RefreshDepartureInfo();
+}
+
+void AROPHUD::BindInputComponent()
+{
+    UROPInputComponent* ROPInputComponent = UROPGameplayFunctionLibrary::GetInputComponent(GetOwningPlayerController());
+    if (BoundInputComponent.Get() == ROPInputComponent)
+    {
+        return;
+    }
+
+    UnbindInputComponent();
+    if (ROPInputComponent)
+    {
+        InputConfigsChangedHandle = ROPInputComponent->OnBoundInputConfigsChanged.AddUObject(this, &ThisClass::OnBoundInputConfigsChanged);
+        BoundInputComponent = ROPInputComponent;
+    }
+}
+
+void AROPHUD::UnbindInputComponent()
+{
+    if (UROPInputComponent* ROPInputComponent = BoundInputComponent.Get())
+    {
+        ROPInputComponent->OnBoundInputConfigsChanged.Remove(InputConfigsChangedHandle);
+    }
+    BoundInputComponent.Reset();
+    InputConfigsChangedHandle.Reset();
+}
+
+void AROPHUD::OnBoundInputConfigsChanged()
+{
+    RefreshInteractionViewModel();
 }
 
 #pragma region [ViewModel]
@@ -86,18 +305,67 @@ void AROPHUD::CreateViewModels()
         return;
     }
 
+    /* 전역 컬렉션은 GameInstance 단위라 맵을 옮겨도 남는다. 같은 이름이 이미 있으면 새 등록이 거부되므로
+       (Seamless Travel 때 이전 맵 HUD의 뷰모델이 아직 남아 있는 경우) 이전 것을 빼고 이 HUD의 것으로 바꾼다 */
+    UMVVMViewModelCollectionObject* Collection = MVVMSubsystem->GetViewModelCollection();
+    auto Register = [this, Collection](UClass* ContextClass, FName ContextName, UMVVMViewModelBase* ViewModel)
+    {
+        FMVVMViewModelContext Context;
+        Context.ContextClass = ContextClass;
+        Context.ContextName = ContextName;
+
+        if (UMVVMViewModelBase* Existing = Collection->FindViewModelInstance(Context))
+        {
+            if (Existing != ViewModel)
+            {
+                ROP_LOG(LogROPGame, Log, TEXT("Replace stale global viewmodel [%s]"), *ContextName.ToString());
+                Collection->RemoveViewModel(Context);
+            }
+        }
+        Collection->AddViewModelInstance(Context, ViewModel);
+    };
+
     /* 플레이어 기본상태(HP, 스태미나 등) */
-    FMVVMViewModelContext PlayerStatusContext;
-    PlayerStatusContext.ContextClass = UROPViewModelPlayerStatus::StaticClass();
-    PlayerStatusContext.ContextName = PlayerStatusViewModelName;
-    MVVMSubsystem->GetViewModelCollection()->AddViewModelInstance(PlayerStatusContext, PlayerStatusViewModel);
+    Register(UROPViewModelPlayerStatus::StaticClass(), PlayerStatusViewModelName, PlayerStatusViewModel);
 
     /* 상호작용 안내 */
     InteractionViewModel = NewObject<UROPViewModelInteraction>(this);
-    FMVVMViewModelContext InteractionContext;
-    InteractionContext.ContextClass = UROPViewModelInteraction::StaticClass();
-    InteractionContext.ContextName = InteractionViewModelName;
-    MVVMSubsystem->GetViewModelCollection()->AddViewModelInstance(InteractionContext, InteractionViewModel);
+    Register(UROPViewModelInteraction::StaticClass(), InteractionViewModelName, InteractionViewModel);
+
+    /* 팀 공용 소생 게이지 */
+    ReviveGaugeViewModel = NewObject<UROPViewModelReviveGauge>(this);
+    Register(UROPViewModelReviveGauge::StaticClass(), ReviveGaugeViewModelName, ReviveGaugeViewModel);
+
+    /* 카운트다운 (전원 기절·클리어 귀환) */
+    CountdownViewModel = NewObject<UROPViewModelHUDCountdown>(this);
+    Register(UROPViewModelHUDCountdown::StaticClass(), CountdownViewModelName, CountdownViewModel);
+
+    /* 출발 안내 (호텔 로비에서 출발 준비 중) */
+    DepartureInfoViewModel = NewObject<UROPViewModelDepartureInfo>(this);
+    Register(UROPViewModelDepartureInfo::StaticClass(), DepartureInfoViewModelName, DepartureInfoViewModel);
+
+    /* 목록 메뉴 (별바라기 메뉴, NPC 선택지 등) */
+    ListMenuViewModel = NewObject<UROPViewModelListMenu>(this);
+    Register(UROPViewModelListMenu::StaticClass(), ListMenuViewModelName, ListMenuViewModel);
+
+    /* 이동 화면 (별바라기에서 이동할 지역 고르기) */
+    TravelViewModel = NewObject<UROPViewModelTravel>(this);
+    Register(UROPViewModelTravel::StaticClass(), TravelViewModelName, TravelViewModel);
+
+    /* 확인 팝업 */
+    ConfirmPopupViewModel = NewObject<UROPViewModelConfirmPopup>(this);
+    Register(UROPViewModelConfirmPopup::StaticClass(), ConfirmPopupViewModelName, ConfirmPopupViewModel);
+
+    /* 파티원 칸 (자기를 뺀 플레이어) */
+    PartyMemberViewModels.Reset();
+    PartySlots.SetNum(MaxPartyMemberSlots);
+    for (int32 SlotIndex = 0; SlotIndex < MaxPartyMemberSlots; ++SlotIndex)
+    {
+        UROPViewModelPartyMember* PartyViewModel = NewObject<UROPViewModelPartyMember>(this);
+        PartyMemberViewModels.Add(PartyViewModel);
+
+        Register(UROPViewModelPartyMember::StaticClass(), FName(*FString::Printf(TEXT("%s%d"), *PartyMemberViewModelNamePrefix, SlotIndex)), PartyViewModel);
+    }
 }
 
 void AROPHUD::ReleaseViewModels()
@@ -105,24 +373,263 @@ void AROPHUD::ReleaseViewModels()
     UGameInstance* GameInstance = GetGameInstance();
     UMVVMGameSubsystem* MVVMSubsystem = GameInstance ? GameInstance->GetSubsystem<UMVVMGameSubsystem>() : nullptr;
 
-    if (PlayerStatusViewModel && MVVMSubsystem)
+    /* 이 HUD가 등록한 인스턴스만 뺀다 (이름으로 빼면 새 맵 HUD가 먼저 등록한 같은 이름의 뷰모델을 지울 수 있다) */
+    if (MVVMSubsystem)
     {
-        FMVVMViewModelContext Context;
-        Context.ContextClass = UROPViewModelPlayerStatus::StaticClass();
-        Context.ContextName = PlayerStatusViewModelName;
-        MVVMSubsystem->GetViewModelCollection()->RemoveViewModel(Context);
-    }
+        UMVVMViewModelCollectionObject* Collection = MVVMSubsystem->GetViewModelCollection();
+        TArray<UMVVMViewModelBase*> OwnedViewModels = { PlayerStatusViewModel, InteractionViewModel, ReviveGaugeViewModel, CountdownViewModel, DepartureInfoViewModel, ListMenuViewModel, TravelViewModel, ConfirmPopupViewModel };
+        for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
+        {
+            OwnedViewModels.Add(PartyViewModel);
+        }
 
-    if (InteractionViewModel && MVVMSubsystem)
-    {
-        FMVVMViewModelContext Context;
-        Context.ContextClass = UROPViewModelInteraction::StaticClass();
-        Context.ContextName = InteractionViewModelName;
-        MVVMSubsystem->GetViewModelCollection()->RemoveViewModel(Context);
+        for (UMVVMViewModelBase* ViewModel : OwnedViewModels)
+        {
+            if (ViewModel)
+            {
+                Collection->RemoveAllViewModelInstance(ViewModel);
+            }
+        }
     }
 
     PlayerStatusViewModel = nullptr;
     InteractionViewModel = nullptr;
+    ReviveGaugeViewModel = nullptr;
+    CountdownViewModel = nullptr;
+    DepartureInfoViewModel = nullptr;
+    ListMenuViewModel = nullptr;
+    TravelViewModel = nullptr;
+    ConfirmPopupViewModel = nullptr;
+    OpenUIScreens.Reset();
+    PartyMemberViewModels.Reset();
+}
+#pragma endregion
+
+#pragma region [List Menu]
+bool AROPHUD::OpenListMenu(const FText& MenuName, const FText& MenuDescription, const TArray<FROPUIMenuEntry>& Entries, bool bWithBlackout)
+{
+    APlayerController* PlayerController = GetOwningPlayerController();
+    if (!ListMenuViewModel || !PlayerController || Entries.Num() == 0)
+    {
+        return false;
+    }
+
+    /* 보여 줄 위젯이 없으면 열지 않는다 (입력만 UI로 넘어가 갇힌다) */
+    if (!ListMenuViewModel->HasView())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("List menu has no view (place a UROPWidgetListMenu widget in the main HUD widget)."));
+        return false;
+    }
+
+    /* 이미 진행 중이면 닫고 새로 연다 (이전에 띄운 쪽의 연결을 비운다) */
+    CloseListMenu();
+
+    /* 설명 문구에 리치 텍스트 스타일을 씌운다 */
+    const FText StyledDescription = MenuDescription.IsEmpty() ? FText::GetEmpty() : FText::Format(ListMenuDescriptionFormat, MenuDescription);
+
+    /* 메뉴가 진행되는 동안 입력은 UI만 받고, HUD 구역과 상호작용 안내는 부른 순간 숨긴다 */
+    PushUIScreen(ListMenuViewModel);
+
+    /* 암전과 함께면 ViewModel이 배경만 켜 두고, 화면 페이드 위젯의 암전이 끝났을 때 메뉴를 연다 */
+    ListMenuViewModel->OpenMenu(MenuName, StyledDescription, Entries, bWithBlackout);
+    return true;
+}
+
+void AROPHUD::CloseListMenu()
+{
+    if (!IsListMenuOpen())
+    {
+        return;
+    }
+
+    PopUIScreen(ListMenuViewModel);
+}
+
+bool AROPHUD::IsListMenuOpen() const
+{
+    return ListMenuViewModel && ListMenuViewModel->IsMenuActive();
+}
+#pragma endregion
+
+#pragma region [Travel Screen]
+bool AROPHUD::OpenTravelScreen(const TArray<FROPTravelChapter>& Chapters)
+{
+    if (!TravelViewModel || !GetOwningPlayerController() || Chapters.Num() == 0)
+    {
+        return false;
+    }
+
+    /* 보여 줄 위젯이 없으면 열지 않는다 (입력만 UI로 넘어가 갇힌다) */
+    if (!TravelViewModel->HasView())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Travel screen has no view (place a UROPWidgetTravel widget in the main HUD widget)."));
+        return false;
+    }
+
+    /* 이미 떠 있으면 닫고 새로 연다 (이전에 띄운 쪽의 연결을 비운다) */
+    CloseTravelScreen();
+
+    /* 아래 화면(예 : 목록 메뉴)은 이 화면이 떠 있는 동안 입력을 멈춘다 */
+    PushUIScreen(TravelViewModel);
+
+    TravelViewModel->OpenScreen(Chapters);
+    return true;
+}
+
+void AROPHUD::CloseTravelScreen()
+{
+    if (!IsTravelScreenOpen())
+    {
+        return;
+    }
+
+    PopUIScreen(TravelViewModel);
+}
+
+bool AROPHUD::IsTravelScreenOpen() const
+{
+    return TravelViewModel && TravelViewModel->GetIsOpen();
+}
+
+#pragma endregion
+
+#pragma region [Confirm Popup]
+bool AROPHUD::OpenConfirmPopup(const FText& Title, const FText& Message)
+{
+    if (!ConfirmPopupViewModel || !GetOwningPlayerController())
+    {
+        return false;
+    }
+
+    /* 보여 줄 위젯이 없으면 열지 않는다 (입력만 UI로 넘어가 갇힌다) */
+    if (!ConfirmPopupViewModel->HasView())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Confirm popup has no view (place a UROPWidgetConfirmPopup widget in the main HUD widget)."));
+        return false;
+    }
+
+    /* 이미 떠 있으면 닫고 새로 연다 (이전에 띄운 쪽의 연결을 비운다) */
+    CloseConfirmPopup();
+
+    /* 아래 화면(예 : 이동 화면)은 팝업이 떠 있는 동안 입력을 멈춘다 */
+    PushUIScreen(ConfirmPopupViewModel);
+
+    ConfirmPopupViewModel->OpenPopup(Title, Message);
+    return true;
+}
+
+void AROPHUD::CloseConfirmPopup()
+{
+    if (!IsConfirmPopupOpen())
+    {
+        return;
+    }
+
+    PopUIScreen(ConfirmPopupViewModel);
+}
+
+bool AROPHUD::IsConfirmPopupOpen() const
+{
+    return ConfirmPopupViewModel && ConfirmPopupViewModel->GetIsOpen();
+}
+#pragma endregion
+
+#pragma region [UI Screen Stack]
+void AROPHUD::PushUIScreen(UROPViewModelUIScreen* Screen)
+{
+    if (!Screen)
+    {
+        return;
+    }
+
+    /* 이미 떠 있던 화면이면 맨 위로 다시 올린다 */
+    OpenUIScreens.Remove(Screen);
+
+    /* 지금 맨 위 화면은 새 화면이 떠 있는 동안 입력을 멈춘다 */
+    if (OpenUIScreens.Num() > 0 && OpenUIScreens.Last())
+    {
+        OpenUIScreens.Last()->SetInputSuspended(true);
+    }
+
+    OpenUIScreens.Add(Screen);
+    Screen->SetInputSuspended(false);
+
+    RefreshUIInputMode();
+    RefreshHUDHidden();
+    RefreshInteractionViewModel();
+}
+
+void AROPHUD::PopUIScreen(UROPViewModelUIScreen* Screen)
+{
+    if (!Screen)
+    {
+        return;
+    }
+
+    const int32 ScreenIndex = OpenUIScreens.IndexOfByKey(Screen);
+    if (ScreenIndex == INDEX_NONE)
+    {
+        /* 배열에 없는 화면 (띄우다 만 경우 등) : 그 화면만 닫는다 */
+        Screen->CloseScreen();
+        return;
+    }
+
+    /* Screen과 그 위에 떠 있는 화면을 위에서부터 닫는다 (Screen이 사라지면 그 위 화면은 주인이 없다) */
+    while (OpenUIScreens.Num() > ScreenIndex)
+    {
+        UROPViewModelUIScreen* TopScreen = OpenUIScreens.Pop();
+        if (TopScreen)
+        {
+            TopScreen->CloseScreen();
+            TopScreen->SetInputSuspended(false);
+        }
+    }
+
+    /* 새로 맨 위가 된 화면이 다시 입력을 받는다 */
+    if (OpenUIScreens.Num() > 0 && OpenUIScreens.Last())
+    {
+        OpenUIScreens.Last()->SetInputSuspended(false);
+    }
+
+    RefreshUIInputMode();
+    RefreshHUDHidden();
+    RefreshInteractionViewModel();
+}
+
+bool AROPHUD::IsAnyUIScreenOpen() const
+{
+    return OpenUIScreens.Num() > 0;
+}
+
+void AROPHUD::RefreshUIInputMode()
+{
+    const bool bShouldApply = IsAnyUIScreenOpen();
+    if (bUIInputModeApplied == bShouldApply)
+    {
+        return;
+    }
+    bUIInputModeApplied = bShouldApply;
+
+    APlayerController* PlayerController = GetOwningPlayerController();
+    if (!PlayerController)
+    {
+        return;
+    }
+
+    if (bShouldApply)
+    {
+        /* UI가 떠 있는 동안 입력은 UI만 받는다. 포커스는 각 위젯이 열릴 때 스스로 가져온다 */
+        FInputModeUIOnly InputMode;
+        InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        PlayerController->SetInputMode(InputMode);
+        PlayerController->SetShowMouseCursor(true);
+        PlayerController->FlushPressedKeys();
+    }
+    else
+    {
+        PlayerController->SetInputMode(FInputModeGameOnly());
+        PlayerController->SetShowMouseCursor(false);
+    }
 }
 #pragma endregion
 
@@ -131,6 +638,9 @@ void AROPHUD::OnPlayerStateChanged(APlayerState* PrevState, APlayerState* Curren
 {
     const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(CurrentState);
     UAbilitySystemComponent* ASC = ASI ? ASI->GetAbilitySystemComponent() : nullptr;
+
+    /* 자기 PlayerState가 정해지면 파티원 목록에서 자기를 빼야 하므로 다시 채운다 */
+    RefreshPartyMembers();
 
     if (BoundASC.Get() == ASC)
     {
@@ -241,16 +751,17 @@ void AROPHUD::RefreshHUDHidden()
     const UAbilitySystemComponent* ASC = BoundASC.Get();
     if (MainHUDWidget)
     {
-        const bool bShouldHide = ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
+        const bool bDownedOrDead = ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
+        const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen();
         MainHUDWidget->SetHUDHidden(bShouldHide);
     }
 }
 #pragma endregion
 
 #pragma region [Interaction]
-void AROPHUD::OnPossessedPawnChanged(APawn* OldPawn, APawn* NewPawn)
+void AROPHUD::OnInteractionTargetChanged(AActor* OldTarget, AActor* NewTarget)
 {
-    BindInteractor(NewPawn);
+    RefreshInteractionViewModel();
 }
 
 void AROPHUD::BindInteractor(APawn* Pawn)
@@ -267,6 +778,9 @@ void AROPHUD::BindInteractor(APawn* Pawn)
         }
     }
 
+    /* 컨트롤러 입력 컴포넌트는 조종이 시작될 때 만들어지므로 폰이 바뀔 때마다 확인한다 */
+    BindInputComponent();
+
     RefreshInteractionViewModel();
 }
 
@@ -278,11 +792,6 @@ void AROPHUD::UnbindInteractor()
     }
     BoundInteractor.Reset();
 
-    RefreshInteractionViewModel();
-}
-
-void AROPHUD::OnInteractionTargetChanged(AActor* OldTarget, AActor* NewTarget)
-{
     RefreshInteractionViewModel();
 }
 
@@ -318,7 +827,8 @@ void AROPHUD::RefreshInteractionViewModel()
     }
 
     const UROPInteractorComponent* Interactor = BoundInteractor.Get();
-    const bool bHasTarget = Interactor && Interactor->GetCurrentTarget();
+    /* 화면을 덮는 UI(목록 메뉴, 이동 화면)가 떠 있는 동안에는 안내를 숨긴다 */
+    const bool bHasTarget = !IsAnyUIScreenOpen() && Interactor && Interactor->GetCurrentTarget();
 
     /* 문구 : 이벤트 태그로 표에서 찾고 {Name}에 대상 이름을 넣은 뒤 스타일을 씌운다 */
     FText Text = FText::GetEmpty();
@@ -340,5 +850,403 @@ void AROPHUD::RefreshInteractionViewModel()
     /* 문구를 먼저 바꾼 뒤 표시 (보이는 순간 이전 문구가 한 프레임 나오지 않게) */
     InteractionViewModel->SetInteractionText(Text);
     InteractionViewModel->SetHasTarget(bHasTarget);
+}
+#pragma endregion
+
+#pragma region [Revive Gauge]
+void AROPHUD::OnReviveGaugeChanged(int32 NewGauge, int32 OldGauge, int32 MaxGauge)
+{
+    if (ReviveGaugeViewModel)
+    {
+        ReviveGaugeViewModel->SetMaxReviveGauge(MaxGauge);
+        ReviveGaugeViewModel->SetReviveGauge(NewGauge);
+    }
+}
+
+void AROPHUD::OnInGamePhaseChanged(EROPInGamePhase NewPhase, EROPInGamePhase OldPhase)
+{
+    RefreshCountdown();
+    RefreshWipePresentation();
+}
+
+void AROPHUD::OnAllDownedCountdownChanged(double DeadlineServerTime)
+{
+    RefreshCountdown();
+}
+
+void AROPHUD::RefreshCountdown()
+{
+    const AROPGSInGame* InGameState = BoundInGameState.Get();
+    if (!CountdownViewModel || !InGameState)
+    {
+        return;
+    }
+
+    double Deadline = 0.0;
+    float Total = 0.f;
+    EROPHUDCountdownType CountdownType = EROPHUDCountdownType::None;
+    const UROPCoopRules* Rules = InGameState->GetCoopRules();
+    if (InGameState->GetInGamePhase() == EROPInGamePhase::Cleared)
+    {
+        /* 보스를 잡고 호텔 귀환 대기 */
+        Total = Rules->ClearReturnDelay;
+        Deadline = Total > 0.f ? InGameState->GetPhaseStartServerTime() + Total : 0.0;
+        CountdownType = EROPHUDCountdownType::ClearReturn;
+    }
+    else if (InGameState->GetAllDownedDeadlineServerTime() > 0.0)
+    {
+        /* 전원 기절, 게이지가 남아 전멸을 기다리는 중 */
+        Total = Rules->AllDownedWipeTime;
+        Deadline = InGameState->GetAllDownedDeadlineServerTime();
+        CountdownType = EROPHUDCountdownType::AllDowned;
+    }
+
+    CountdownDeadlineServerTime = Deadline;
+    const bool bCounting = Deadline > 0.0;
+
+    /* 종류는 숨길 때 그대로 둔다 (사라지는 동안 문구·색이 바뀌지 않게). 안내 문구·막대 색은 위젯이 종류로 고른다 */
+    if (bCounting)
+    {
+        CountdownViewModel->SetCountdownType(CountdownType);
+        CountdownViewModel->SetTotalSeconds(Total);
+    }
+    UpdateCountdownRemaining();
+    CountdownViewModel->SetIsCounting(bCounting);
+
+    RefreshTickEnabled();
+}
+
+void AROPHUD::UpdateCountdownRemaining()
+{
+    /* 서버 시각은 로비·인게임 어느 GameState에서든 같은 방식으로 얻는다 */
+    const UWorld* World = GetWorld();
+    const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+    if (!CountdownViewModel || !GameState)
+    {
+        return;
+    }
+
+    const float Remaining = CountdownDeadlineServerTime > 0.0
+        ? FMath::Max(0.f, static_cast<float>(CountdownDeadlineServerTime - GameState->GetServerWorldTimeSeconds()))
+        : 0.f;
+    CountdownViewModel->SetRemainingSeconds(Remaining);
+}
+
+void AROPHUD::RefreshTickEnabled()
+{
+    SetActorTickEnabled(CountdownDeadlineServerTime > 0.0 || DepartureDeadlineServerTime > 0.0);
+}
+
+void AROPHUD::RefreshWipePresentation()
+{
+    const AROPGSInGame* InGameState = BoundInGameState.Get();
+    if (bWipePresented || !MainHUDWidget || !InGameState || InGameState->GetInGamePhase() != EROPInGamePhase::Wiped)
+    {
+        return;
+    }
+
+    bWipePresented = true;
+
+    /* 서버가 단계를 바꾼 뒤 남은 대기 시간 (복제 지연만큼 줄인다) */
+    const float ReturnDelay = InGameState->GetCoopRules()->WipeReturnDelay;
+    const float Elapsed = static_cast<float>(InGameState->GetServerWorldTimeSeconds() - InGameState->GetPhaseStartServerTime());
+    const float Remaining = FMath::Max(0.f, ReturnDelay - FMath::Max(0.f, Elapsed));
+
+    ROP_LOG(LogROPGame, Log, TEXT("Wipe presentation : return in %.1fs"), Remaining);
+    MainHUDWidget->OnWipeStarted(Remaining);
+}
+#pragma endregion
+
+#pragma region [Departure Info]
+void AROPHUD::OnLobbyDepartureChanged()
+{
+    RefreshDepartureInfo();
+}
+
+void AROPHUD::OnLobbyDepartureHeadcountChanged()
+{
+    RefreshDepartureInfo();
+}
+
+void AROPHUD::RefreshDepartureInfo()
+{
+    if (!DepartureInfoViewModel)
+    {
+        return;
+    }
+
+    const AROPGSLobby* LobbyGS = BoundLobbyGameState.Get();
+    const EROPLobbyPhase Phase = LobbyGS ? LobbyGS->GetLobbyPhase() : EROPLobbyPhase::None;
+    const bool bDeparting = LobbyGS && LobbyGS->GetDeparture().IsValid()
+        && (Phase == EROPLobbyPhase::Assembling || Phase == EROPLobbyPhase::AllReady);
+
+    if (!bDeparting)
+    {
+        /* 지역·인원은 그대로 둔다 (패널이 사라지는 동안 내용이 비지 않게) */
+        DepartureDeadlineServerTime = 0.0;
+        DepartureInfoViewModel->SetIsCounting(false);
+        DepartureInfoViewModel->SetIsActive(false);
+        RefreshTickEnabled();
+        return;
+    }
+
+    /* 이동할 지역 : 출발 별바라기의 지역 목록에서 찾는다 (서버가 같은 목록으로 검증한 지역이다) */
+    const FROPLobbyDeparture& Departure = LobbyGS->GetDeparture();
+    const UROPTravelDestinationData* DestinationData = Departure.Stargazer ? Departure.Stargazer->GetTravelDestinations() : nullptr;
+    const FROPTravelDestination* Destination = DestinationData ? DestinationData->FindDestination(Departure.DestinationId) : nullptr;
+    if (Destination)
+    {
+        DepartureInfoViewModel->SetDestination(Destination->DisplayName, Destination->PreviewImage);
+    }
+    else
+    {
+        DepartureInfoViewModel->SetDestination(FText::FromString(Departure.DestinationId.ToString()), nullptr);
+    }
+
+    DepartureInfoViewModel->SetHeadcount(LobbyGS->GetDepartureGatheredCount(), LobbyGS->GetDeparturePlayerCount());
+
+    /* 전원이 고리 안에 모여 출발을 기다리는 중.
+       전체 시간은 서버(게임모드)만 알고 있으므로 마감 − 단계 시작 시각으로 구한다 (둘 다 카운트다운이 시작될 때 정해진다) */
+    const bool bCounting = Phase == EROPLobbyPhase::AllReady && LobbyGS->GetDepartureDeadlineServerTime() > 0.0;
+    DepartureDeadlineServerTime = bCounting ? LobbyGS->GetDepartureDeadlineServerTime() : 0.0;
+    if (bCounting)
+    {
+        DepartureInfoViewModel->SetTotalSeconds(static_cast<float>(DepartureDeadlineServerTime - LobbyGS->GetPhaseStartServerTime()));
+    }
+    UpdateDepartureRemaining();
+    DepartureInfoViewModel->SetIsCounting(bCounting);
+    DepartureInfoViewModel->SetIsActive(true);
+
+    RefreshTickEnabled();
+}
+
+void AROPHUD::UpdateDepartureRemaining()
+{
+    const UWorld* World = GetWorld();
+    const AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+    if (!DepartureInfoViewModel || !GameState || DepartureDeadlineServerTime <= 0.0)
+    {
+        return;
+    }
+
+    DepartureInfoViewModel->SetRemainingSeconds(FMath::Max(0.f, static_cast<float>(DepartureDeadlineServerTime - GameState->GetServerWorldTimeSeconds())));
+}
+#pragma endregion
+
+#pragma region [Party Members]
+void AROPHUD::BindPartyGameState(AGameStateBase* GameState)
+{
+    AROPGameStateBase* ROPGameState = Cast<AROPGameStateBase>(GameState);
+    if (BoundPartyGameState.Get() != ROPGameState)
+    {
+        UnbindPartyGameState();
+
+        if (ROPGameState)
+        {
+            PlayerAddedHandle = ROPGameState->OnPlayerStateAdded.AddUObject(this, &ThisClass::OnPartyPlayerStateAdded);
+            PlayerRemovedHandle = ROPGameState->OnPlayerStateRemoved.AddUObject(this, &ThisClass::OnPartyPlayerStateRemoved);
+            BoundPartyGameState = ROPGameState;
+        }
+    }
+
+    RefreshPartyMembers();
+}
+
+void AROPHUD::UnbindPartyGameState()
+{
+    if (AROPGameStateBase* ROPGameState = BoundPartyGameState.Get())
+    {
+        ROPGameState->OnPlayerStateAdded.Remove(PlayerAddedHandle);
+        ROPGameState->OnPlayerStateRemoved.Remove(PlayerRemovedHandle);
+    }
+    PlayerAddedHandle.Reset();
+    PlayerRemovedHandle.Reset();
+    BoundPartyGameState.Reset();
+
+    UnbindAllPartySlots();
+}
+
+void AROPHUD::OnPartyPlayerStateAdded(APlayerState* PlayerState)
+{
+    RefreshPartyMembers();
+}
+
+void AROPHUD::OnPartyPlayerStateRemoved(APlayerState* PlayerState)
+{
+    RefreshPartyMembers();
+}
+
+void AROPHUD::RefreshPartyMembers()
+{
+    if (PartyMemberViewModels.Num() == 0)
+    {
+        return;
+    }
+
+    /* 자기를 뺀 플레이어를 PlayerId 순으로 (모든 머신에서 같은 순서) */
+    TArray<AROPPlayerState*> Members;
+    const APlayerController* OwningPC = GetOwningPlayerController();
+    const APlayerState* OwnPlayerState = OwningPC ? OwningPC->PlayerState : nullptr;
+    const AGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState() : nullptr;
+    if (GameState && OwnPlayerState)
+    {
+        for (APlayerState* Each : GameState->PlayerArray)
+        {
+            AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(Each);
+            if (ROPPlayerState && ROPPlayerState != OwnPlayerState && !ROPPlayerState->IsInactive())
+            {
+                Members.Add(ROPPlayerState);
+            }
+        }
+        Members.Sort([](const AROPPlayerState& A, const AROPPlayerState& B) { return A.GetPlayerId() < B.GetPlayerId(); });
+    }
+
+    for (int32 SlotIndex = 0; SlotIndex < PartyMemberViewModels.Num(); ++SlotIndex)
+    {
+        AROPPlayerState* NewMember = Members.IsValidIndex(SlotIndex) ? Members[SlotIndex] : nullptr;
+        if (PartySlots[SlotIndex].PlayerState.Get() != NewMember)
+        {
+            UnbindPartySlot(SlotIndex);
+            if (NewMember)
+            {
+                BindPartySlot(SlotIndex, NewMember);
+            }
+        }
+        else if (NewMember)
+        {
+            /* 같은 사람이라도 ASC가 늦게 복제되었을 수 있다 */
+            RefreshPartySlotValues(SlotIndex);
+        }
+
+        PartyMemberViewModels[SlotIndex]->SetIsAvailable(nullptr != NewMember);
+    }
+}
+
+void AROPHUD::BindPartySlot(int32 SlotIndex, AROPPlayerState* PlayerState)
+{
+    check(PlayerState);
+    FPartySlotBinding& Slot = PartySlots[SlotIndex];
+    Slot.PlayerState = PlayerState;
+    Slot.LifeStateHandle = PlayerState->OnLifeStateChanged.AddUObject(this, &ThisClass::OnPartyLifeStateChanged);
+    Slot.NameHandle = PlayerState->OnPlayerNameChanged.AddUObject(this, &ThisClass::OnPartyNameChanged);
+
+    RefreshPartySlotValues(SlotIndex);
+}
+
+void AROPHUD::UnbindPartySlot(int32 SlotIndex)
+{
+    if (!PartySlots.IsValidIndex(SlotIndex))
+    {
+        return;
+    }
+
+    FPartySlotBinding& Slot = PartySlots[SlotIndex];
+    if (UAbilitySystemComponent* ASC = Slot.ASC.Get())
+    {
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute()).Remove(Slot.HealthHandle);
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute()).Remove(Slot.MaxHealthHandle);
+    }
+
+    if (AROPPlayerState* PlayerState = Slot.PlayerState.Get())
+    {
+        PlayerState->OnLifeStateChanged.Remove(Slot.LifeStateHandle);
+        PlayerState->OnPlayerNameChanged.Remove(Slot.NameHandle);
+    }
+
+    Slot = FPartySlotBinding();
+
+    if (UROPViewModelPartyMember* PartyViewModel = PartyMemberViewModels.IsValidIndex(SlotIndex) ? PartyMemberViewModels[SlotIndex].Get() : nullptr)
+    {
+        PartyViewModel->SetIsAvailable(false);
+        PartyViewModel->SetIsDowned(false);
+        PartyViewModel->SetIsDead(false);
+    }
+}
+
+void AROPHUD::UnbindAllPartySlots()
+{
+    for (int32 SlotIndex = 0; SlotIndex < PartySlots.Num(); ++SlotIndex)
+    {
+        UnbindPartySlot(SlotIndex);
+    }
+}
+
+void AROPHUD::RefreshPartySlotValues(int32 SlotIndex)
+{
+    FPartySlotBinding& Slot = PartySlots[SlotIndex];
+    AROPPlayerState* PlayerState = Slot.PlayerState.Get();
+    UROPViewModelPartyMember* PartyViewModel = PartyMemberViewModels[SlotIndex];
+    if (nullptr == PlayerState || nullptr == PartyViewModel)
+    {
+        return;
+    }
+
+    /* 체력 속성 구독 (ASC를 처음 얻었을 때 한 번) */
+    const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(PlayerState);
+    UAbilitySystemComponent* ASC = ASI ? ASI->GetAbilitySystemComponent() : nullptr;
+    if (ASC && Slot.ASC.Get() != ASC)
+    {
+        Slot.ASC = ASC;
+        Slot.HealthHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute())
+            .AddUObject(this, &ThisClass::OnPartyHealthChanged, SlotIndex);
+        Slot.MaxHealthHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute())
+            .AddUObject(this, &ThisClass::OnPartyMaxHealthChanged, SlotIndex);
+    }
+
+    PartyViewModel->SetMemberName(FText::FromString(PlayerState->GetPlayerName()));
+    if (ASC)
+    {
+        PartyViewModel->SetMaxHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetMaxHealthAttribute()));
+        PartyViewModel->SetHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()));
+    }
+    PartyViewModel->SetIsDowned(PlayerState->GetLifeState() == EROPPlayerLifeState::Downed);
+    PartyViewModel->SetIsDead(PlayerState->GetLifeState() == EROPPlayerLifeState::Dead);
+}
+
+void AROPHUD::OnPartyHealthChanged(const FOnAttributeChangeData& Data, int32 SlotIndex)
+{
+    if (PartyMemberViewModels.IsValidIndex(SlotIndex))
+    {
+        PartyMemberViewModels[SlotIndex]->SetHealth(Data.NewValue);
+    }
+}
+
+void AROPHUD::OnPartyMaxHealthChanged(const FOnAttributeChangeData& Data, int32 SlotIndex)
+{
+    if (PartyMemberViewModels.IsValidIndex(SlotIndex))
+    {
+        PartyMemberViewModels[SlotIndex]->SetMaxHealth(Data.NewValue);
+    }
+}
+
+void AROPHUD::OnPartyLifeStateChanged(AROPPlayerState* PlayerState, EROPPlayerLifeState NewState, EROPPlayerLifeState OldState)
+{
+    const int32 SlotIndex = FindPartySlot(PlayerState);
+    if (PartyMemberViewModels.IsValidIndex(SlotIndex))
+    {
+        PartyMemberViewModels[SlotIndex]->SetIsDowned(NewState == EROPPlayerLifeState::Downed);
+        PartyMemberViewModels[SlotIndex]->SetIsDead(NewState == EROPPlayerLifeState::Dead);
+    }
+}
+
+void AROPHUD::OnPartyNameChanged(AROPPlayerState* PlayerState)
+{
+    const int32 SlotIndex = FindPartySlot(PlayerState);
+    if (PartyMemberViewModels.IsValidIndex(SlotIndex) && PlayerState)
+    {
+        PartyMemberViewModels[SlotIndex]->SetMemberName(FText::FromString(PlayerState->GetPlayerName()));
+    }
+}
+
+int32 AROPHUD::FindPartySlot(const AROPPlayerState* PlayerState) const
+{
+    for (int32 SlotIndex = 0; SlotIndex < PartySlots.Num(); ++SlotIndex)
+    {
+        if (PartySlots[SlotIndex].PlayerState.Get() == PlayerState)
+        {
+            return SlotIndex;
+        }
+    }
+    return INDEX_NONE;
 }
 #pragma endregion

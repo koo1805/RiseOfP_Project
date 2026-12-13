@@ -6,6 +6,9 @@
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Game/State/InGame/ROPGSInGame.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Data/Coop/ROPCoopRules.h>
 
 UROPGA_Revive::UROPGA_Revive()
 {
@@ -60,6 +63,18 @@ void UROPGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FG
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
+bool UROPGA_Revive::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, OUT FGameplayTagContainer* OptionalRelevantTags) const
+{
+    if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+    {
+        return false;
+    }
+
+    const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+    const AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(Avatar);
+    return InGameState && InGameState->IsRevivePhase() && InGameState->CanAffordRevive(InGameState->GetCoopRules()->AllyReviveCost);
+}
+
 void UROPGA_Revive::OnReviveMontageInterrupted()
 {
     if (IsActive())
@@ -80,6 +95,14 @@ void UROPGA_Revive::SendReviveEvent()
     if (!RevalidateTarget())
     {
         UE_LOG(LogROPAbility, Log, TEXT("Revive skipped : target no longer valid [%s]"), *GetNameSafe(GetInteractTarget()));
+        return;
+    }
+
+    /* 그 사이 다른 소생으로 게이지가 모자라졌으면 소생하지 않는다 */
+    AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(this);
+    if (!InGameState || !InGameState->IsRevivePhase() || !InGameState->TryConsumeReviveGauge(InGameState->GetCoopRules()->AllyReviveCost))
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Revive skipped : not revive phase or not enough revive gauge [%s]"), *GetNameSafe(GetInteractTarget()));
         return;
     }
 

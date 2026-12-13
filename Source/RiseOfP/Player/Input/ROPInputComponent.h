@@ -8,6 +8,9 @@
 #include <Player/Input/ROPInputConfig.h>
 #include "ROPInputComponent.generated.h"
 
+/* 바인딩된 입력 설정 목록이 바뀜 (입력 설정 바인딩·해제 직후) */
+DECLARE_MULTICAST_DELEGATE(FROPOnBoundInputConfigsChanged);
+
 /**
  * 
  */
@@ -39,6 +42,13 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category = "Input")
     FKey FindMappedKey(FGameplayTag InputTag, bool bGamepad = false) const;
+
+    /**
+     * 입력 설정을 바인딩·해제한 직후 (FindMappedKey 결과가 바뀔 수 있음).
+     * 키 안내 문구처럼 매핑된 키를 표시하는 쪽이 다시 그릴 때 쓴다
+     * (예: 셀프 소생 입력이 복제된 State.Downed.Settled 태그보다 늦게 바인딩되는 클라이언트)
+     */
+    FROPOnBoundInputConfigsChanged OnBoundInputConfigsChanged;
 
 private:
     template<class UserClass>
@@ -101,6 +111,8 @@ void UROPInputComponent::BindingInputConfig(
         InInputConfig->AbilityInputActions,
         InAbilityInputBindFunctions,
         OutBindingHandles);
+
+    OnBoundInputConfigsChanged.Broadcast();
 }
 
 template<class UserClass>
