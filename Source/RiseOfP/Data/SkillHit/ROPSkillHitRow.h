@@ -102,6 +102,17 @@ public:
     float GuardKnockbackDuration = 0.0f;
 #pragma endregion
 
+#pragma region[Stamina]
+public:
+    // 스태미나 소모 배율 -> 무기 기준 소모량에 곱함
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stamina", meta = (ClampMin = "0.0"))
+    float ConsumeStaminaRatio = 0.0f;
+    
+    // 스태미나 고정 소모량 -> 무기와 무관하게 더함
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Stamina", meta = (ClampMin = "0.0"))
+    float ConsumeStaminaPoint = 0.0f;
+#pragma endregion
+
 #pragma region[Ignore]
 public:
     // 회피 중이어도 적중

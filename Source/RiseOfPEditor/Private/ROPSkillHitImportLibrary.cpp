@@ -166,6 +166,10 @@ namespace ROPSkillHitImport
             Row.GuardKnockbackDistance = GetFloat(Src, TEXT("_guard_knockback_distance"));
             Row.GuardKnockbackDuration = GetFloat(Src, TEXT("_guard_knockback_duration")) * MillisecondsToSeconds;
 
+            /* Stamina */
+            Row.ConsumeStaminaRatio = GetFloat(Src, TEXT("_consume_stamina_ratio")) / RatioScale;
+            Row.ConsumeStaminaPoint = GetFloat(Src, TEXT("_consume_stamina_point"));
+
             /* Ignore */
             Row.bIgnoreDodge = GetBool(Src, TEXT("_ignore_dodge"));
             Row.bIgnoreGuard = GetBool(Src, TEXT("_ignore_guard"));
