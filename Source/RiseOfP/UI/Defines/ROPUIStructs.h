@@ -23,3 +23,21 @@ struct FROPUIMenuEntry
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Menu")
     FText Label;
 };
+
+/**
+ * 전체 화면 창(UROPWidgetWindow)의 탭 하나 (예 : 장비 창의 "장비" / "사용 아이템").
+ * 탭을 고르면 그 탭의 패널만 보이고 나머지 탭 패널은 숨는다. 창 위젯 BP의 기본값(Tabs)에서 정한다.
+ */
+USTRUCT(BlueprintType)
+struct FROPWindowTab
+{
+    GENERATED_BODY()
+
+    /* 이 탭을 고르면 보일 패널 위젯 이름 (창 위젯 BP 안의 위젯 이름, 예 : Equip_Group) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Window")
+    FName PanelName;
+
+    /* 탭에 보이는 문구 */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Window")
+    FText Label;
+};

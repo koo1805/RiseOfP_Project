@@ -15,6 +15,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_Look);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_QuickSlot_Upper);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_QuickSlot_Lower);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Native_GameMenu);
 
     /* Ability 입력들 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability);

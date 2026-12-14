@@ -12,6 +12,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Native_Look, "Input.Native.Look");
     UE_DEFINE_GAMEPLAY_TAG(Input_Native_QuickSlot_Upper, "Input.Native.QuickSlot.Upper");
     UE_DEFINE_GAMEPLAY_TAG(Input_Native_QuickSlot_Lower, "Input.Native.QuickSlot.Lower");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Native_GameMenu, "Input.Native.GameMenu");
 
     /* Ability 입력들 */
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability, "Input.Ability");

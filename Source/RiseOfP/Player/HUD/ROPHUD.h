@@ -15,6 +15,9 @@ class UROPWidgetGameHUD;
 class UROPViewModelListMenu;
 class UROPViewModelTravel;
 class UROPViewModelConfirmPopup;
+class UROPViewModelGameMenu;
+class UROPViewModelWindow;
+class UROPWidgetWindow;
 class UROPViewModelUIScreen;
 struct FROPTravelChapter;
 class UROPViewModelPlayerStatus;
@@ -155,6 +158,45 @@ public:
     bool IsConfirmPopupOpen() const;
 
     UROPViewModelConfirmPopup* GetConfirmPopupViewModel() const { return ConfirmPopupViewModel; }
+#pragma endregion
+
+#pragma region [Game Menu]
+public:
+    /**
+     * ESC 메뉴(원작 UIW_HUD_Menu)를 띄운다 : ESC 메뉴 ViewModel을 연다. 위젯(UROPWidgetGameMenu)은 메인 HUD 위젯 안에 배치돼 있다.
+     * 다른 화면(별바라기 메뉴, 팝업 등)이 떠 있거나 기절·사망 중이면 열지 않는다. 메뉴를 보여 줄 위젯이 없어도 false.
+     * 닫기 키(위젯이 받는다)를 누르면 HUD가 스스로 닫는다.
+     */
+    UFUNCTION(BlueprintCallable, Category = "UI|GameMenu")
+    bool OpenGameMenu();
+
+    /* ESC 메뉴를 닫는다. 그 위에 떠 있던 화면(장비 창 등)도 함께 닫힌다. 떠 있지 않으면 아무것도 하지 않는다 */
+    UFUNCTION(BlueprintCallable, Category = "UI|GameMenu")
+    void CloseGameMenu();
+
+    UFUNCTION(BlueprintPure, Category = "UI|GameMenu")
+    bool IsGameMenuOpen() const;
+
+    UROPViewModelGameMenu* GetGameMenuViewModel() const { return GameMenuViewModel; }
+
+private:
+    /* ESC 메뉴 버튼을 골랐을 때 (WindowName = 원작 버튼의 WidgetName) → 그 창을 연다 */
+    void OnGameMenuWindowRequested(FName WindowName);
+#pragma endregion
+
+#pragma region [Window]
+public:
+    /**
+     * 전체 화면 창(원작 UIW_Window 계열 : 장비 UIW_Equipment, 인벤토리 UIW_Inventory 등)을 연다.
+     * 원작처럼 메인 HUD 위젯에 미리 배치하지 않고, 이름 → 위젯 클래스 표(WindowClasses)에서 찾아 그때 만들어 뷰포트에 올린다.
+     * 창마다 ViewModel(UROPViewModelWindow)을 하나 만들어 화면 스택에 넣는다 → 아래 화면(ESC 메뉴)은 입력을 멈추고 숨는다.
+     * 창의 닫기 키를 누르면 HUD가 닫는다 (CloseWindow). 표에 없는 이름이면 false.
+     */
+    UFUNCTION(BlueprintCallable, Category = "UI|Window")
+    bool OpenWindow(FName WindowName);
+
+    /* 창을 닫는다. 그 위에 떠 있던 화면도 함께 닫히고, 아래 화면이 다시 입력을 받는다 */
+    void CloseWindow(UROPViewModelWindow* Window);
 #pragma endregion
 
 #pragma region [UI Screen Stack]
@@ -325,6 +367,9 @@ private:
     UPROPERTY()
     TObjectPtr<UROPViewModelConfirmPopup> ConfirmPopupViewModel;
 
+    UPROPERTY()
+    TObjectPtr<UROPViewModelGameMenu> GameMenuViewModel;
+
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
     TArray<TObjectPtr<UROPViewModelUIScreen>> OpenUIScreens;
@@ -435,6 +480,18 @@ protected:
     /* 위젯이 전역 컬렉션에서 확인 팝업 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetConfirmPopup::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName ConfirmPopupViewModelName = TEXT("ConfirmPopup");
+
+    /* 위젯이 전역 컬렉션에서 ESC 메뉴 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGameMenu::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName GameMenuViewModelName = TEXT("GameMenu");
+
+    /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
+    TMap<FName, TSoftClassPtr<UROPWidgetWindow>> WindowClasses;
+
+    /* 창을 올릴 뷰포트 Z 순서 (메인 HUD 위젯 = 0보다 위) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
+    int32 WindowZOrder = 10;
 
     /* 목록 메뉴 설명 문구에 씌우는 리치 텍스트 형식 ({0} = 설명, 스타일 이름은 UIDT_TextStyle 행). 설명이 비어 있으면 씌우지 않는다 */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ListMenu")

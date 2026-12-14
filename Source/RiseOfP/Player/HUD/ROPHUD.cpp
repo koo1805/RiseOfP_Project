@@ -18,6 +18,9 @@
 #include <UI/ViewModel/ROPViewModelListMenu.h>
 #include <UI/ViewModel/ROPViewModelTravel.h>
 #include <UI/ViewModel/ROPViewModelConfirmPopup.h>
+#include <UI/ViewModel/ROPViewModelGameMenu.h>
+#include <UI/ViewModel/ROPViewModelWindow.h>
+#include <UI/Widget/Common/ROPWidgetWindow.h>
 #include <Data/Travel/ROPTravelDestinationData.h>
 #include <Game/State/InGame/ROPGSInGame.h>
 #include <Game/State/Lobby/ROPGSLobby.h>
@@ -121,6 +124,7 @@ void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
     UnbindInteractor();
     UnbindInputComponent();
     /* 메뉴가 떠 있는 채로 HUD가 없어지면 입력 모드·커서를 되돌린다 (뷰모델을 빼기 전에) */
+    CloseGameMenu();
     CloseConfirmPopup();
     CloseTravelScreen();
     CloseListMenu();
@@ -356,6 +360,12 @@ void AROPHUD::CreateViewModels()
     ConfirmPopupViewModel = NewObject<UROPViewModelConfirmPopup>(this);
     Register(UROPViewModelConfirmPopup::StaticClass(), ConfirmPopupViewModelName, ConfirmPopupViewModel);
 
+    /* ESC 메뉴. 닫기 / 창 요청은 HUD가 받는다 (연결은 HUD가 살아 있는 동안 유지) */
+    GameMenuViewModel = NewObject<UROPViewModelGameMenu>(this);
+    GameMenuViewModel->OnCloseRequested.AddUObject(this, &ThisClass::CloseGameMenu);
+    GameMenuViewModel->OnWindowRequested.AddUObject(this, &ThisClass::OnGameMenuWindowRequested);
+    Register(UROPViewModelGameMenu::StaticClass(), GameMenuViewModelName, GameMenuViewModel);
+
     /* 파티원 칸 (자기를 뺀 플레이어) */
     PartyMemberViewModels.Reset();
     PartySlots.SetNum(MaxPartyMemberSlots);
@@ -377,7 +387,16 @@ void AROPHUD::ReleaseViewModels()
     if (MVVMSubsystem)
     {
         UMVVMViewModelCollectionObject* Collection = MVVMSubsystem->GetViewModelCollection();
-        TArray<UMVVMViewModelBase*> OwnedViewModels = { PlayerStatusViewModel, InteractionViewModel, ReviveGaugeViewModel, CountdownViewModel, DepartureInfoViewModel, ListMenuViewModel, TravelViewModel, ConfirmPopupViewModel };
+        TArray<UMVVMViewModelBase*> OwnedViewModels = { PlayerStatusViewModel, 
+                                                        InteractionViewModel, 
+                                                        ReviveGaugeViewModel, 
+                                                        CountdownViewModel, 
+                                                        DepartureInfoViewModel, 
+                                                        ListMenuViewModel, 
+                                                        TravelViewModel, 
+                                                        ConfirmPopupViewModel, 
+                                                        GameMenuViewModel };
+
         for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
         {
             OwnedViewModels.Add(PartyViewModel);
@@ -400,6 +419,7 @@ void AROPHUD::ReleaseViewModels()
     ListMenuViewModel = nullptr;
     TravelViewModel = nullptr;
     ConfirmPopupViewModel = nullptr;
+    GameMenuViewModel = nullptr;
     OpenUIScreens.Reset();
     PartyMemberViewModels.Reset();
 }
@@ -531,6 +551,109 @@ void AROPHUD::CloseConfirmPopup()
 bool AROPHUD::IsConfirmPopupOpen() const
 {
     return ConfirmPopupViewModel && ConfirmPopupViewModel->GetIsOpen();
+}
+#pragma endregion
+
+#pragma region [Game Menu]
+bool AROPHUD::OpenGameMenu()
+{
+    if (!GameMenuViewModel || !GetOwningPlayerController())
+    {
+        return false;
+    }
+
+    /* ESC 메뉴는 아무 화면도 떠 있지 않을 때만 연다 (별바라기 메뉴·팝업 위에 겹쳐 뜨지 않게) */
+    if (IsAnyUIScreenOpen())
+    {
+        return false;
+    }
+
+    /* 기절·사망 중에는 열지 않는다 */
+    const UAbilitySystemComponent* ASC = BoundASC.Get();
+    if (ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead)))
+    {
+        return false;
+    }
+
+    /* 보여 줄 위젯이 없으면 열지 않는다 (입력만 UI로 넘어가 갇힌다) */
+    if (!GameMenuViewModel->HasView())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Game menu has no view (place a UROPWidgetGameMenu widget in the main HUD widget)."));
+        return false;
+    }
+
+    PushUIScreen(GameMenuViewModel);
+    GameMenuViewModel->OpenMenu();
+    return true;
+}
+
+void AROPHUD::CloseGameMenu()
+{
+    if (!IsGameMenuOpen())
+    {
+        return;
+    }
+
+    PopUIScreen(GameMenuViewModel);
+}
+
+bool AROPHUD::IsGameMenuOpen() const
+{
+    return GameMenuViewModel && GameMenuViewModel->GetIsOpen();
+}
+
+void AROPHUD::OnGameMenuWindowRequested(FName WindowName)
+{
+    OpenWindow(WindowName);
+}
+#pragma endregion
+
+#pragma region [Window]
+bool AROPHUD::OpenWindow(FName WindowName)
+{
+    APlayerController* PlayerController = GetOwningPlayerController();
+    if (!PlayerController || WindowName.IsNone())
+    {
+        return false;
+    }
+
+    const TSoftClassPtr<UROPWidgetWindow>* SoftClass = WindowClasses.Find(WindowName);
+    UClass* WindowClass = SoftClass ? SoftClass->LoadSynchronous() : nullptr;
+    if (!WindowClass)
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("No window class for [%s] (BP_HUD WindowClasses)"), *WindowName.ToString());
+        return false;
+    }
+
+    UROPWidgetWindow* WindowWidget = CreateWidget<UROPWidgetWindow>(PlayerController, WindowClass);
+    if (!WindowWidget)
+    {
+        return false;
+    }
+
+    /* 창마다 화면 핸들(ViewModel)을 하나 만든다. 위젯이 들고 있고, 떠 있는 동안 화면 스택도 들고 있다 */
+    UROPViewModelWindow* WindowViewModel = NewObject<UROPViewModelWindow>(this);
+    WindowViewModel->OnCloseRequested.AddUObject(this, &ThisClass::CloseWindow);
+    WindowWidget->SetWindowViewModel(WindowViewModel);
+
+    /* 아래 화면(ESC 메뉴)은 창이 떠 있는 동안 입력을 멈춘다 */
+    PushUIScreen(WindowViewModel);
+    WindowViewModel->OpenWindow(WindowName);
+    WindowWidget->AddToViewport(WindowZOrder);
+
+    ROP_LOG(LogROPGame, Log, TEXT("Window opened [%s] %s"), *WindowName.ToString(), *WindowClass->GetName());
+    return true;
+}
+
+void AROPHUD::CloseWindow(UROPViewModelWindow* Window)
+{
+    if (!Window || !Window->GetIsOpen())
+    {
+        return;
+    }
+
+    /* 창 위젯은 ViewModel이 닫히면 스스로 뷰포트에서 떨어진다 */
+    PopUIScreen(Window);
 }
 #pragma endregion
 
@@ -743,6 +866,12 @@ void AROPHUD::OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount)
 
 void AROPHUD::OnDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
+    /* 기절·사망하면 ESC 메뉴를 닫는다 */
+    if (NewCount > 0)
+    {
+        CloseGameMenu();
+    }
+
     RefreshHUDHidden();
 }
 

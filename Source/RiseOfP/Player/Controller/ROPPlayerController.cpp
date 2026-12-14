@@ -19,6 +19,7 @@
 #include <EngineUtils.h>
 
 #include <Item/Components/ROPInventoryManagerComponent.h>
+#include <Player/HUD/ROPHUD.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -217,6 +218,16 @@ UROPInputComponent* AROPPlayerController::GetInputComponent() const
 
 void AROPPlayerController::OnNativeActionInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
+    /* ESC : 메뉴 열기 (UI만 다루므로 이 머신에서 바로 처리한다. 메뉴가 뜬 뒤의 닫기 키는 메뉴 위젯이 받는다) */
+    if (InInputTag == ROPGameplayTags::Input_Native_GameMenu)
+    {
+        if (AROPHUD* ROPHUD = GetHUD<AROPHUD>())
+        {
+            ROPHUD->OpenGameMenu();
+        }
+        return;
+    }
+
     /* 퀵슬롯 전환 관련 인풋 태그를 보고 어떤 슬롯을 전환할지 선택 */
     FGameplayTag QuickSlotGroupTag;
     if (InInputTag == ROPGameplayTags::Input_Native_QuickSlot_Upper)
