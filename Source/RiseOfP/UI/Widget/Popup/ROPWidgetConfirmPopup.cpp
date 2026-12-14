@@ -130,9 +130,11 @@ void UROPWidgetConfirmPopup::BindViewModel()
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::bIsOpen, Delegate);
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::Title, Delegate);
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::Message, Delegate);
+    ViewModel->AddFieldValueChangedDelegate(FDescriptor::Buttons, Delegate);
 
     /* 지금 값으로 맞춘다 (평소에는 닫혀 있으므로 숨긴다) */
     RefreshTexts();
+    RefreshButtons();
     RefreshOpen();
 }
 
@@ -153,6 +155,10 @@ void UROPWidgetConfirmPopup::HandleViewModelFieldChanged(UObject* Object, UE::Fi
     if (FieldId == FDescriptor::bIsOpen)
     {
         RefreshOpen();
+    }
+    else if (FieldId == FDescriptor::Buttons)
+    {
+        RefreshButtons();
     }
     else
     {
@@ -232,4 +238,22 @@ void UROPWidgetConfirmPopup::FocusPopup()
         SetUserFocus(PlayerController);
     }
     SetKeyboardFocus();
+}
+
+void UROPWidgetConfirmPopup::RefreshButtons()
+{
+    const EROPPopupButtons Buttons = ViewModel ? ViewModel->GetButtons() : EROPPopupButtons::ConfirmCancel;
+
+    if (Btn_Confirm)
+    {
+        Btn_Confirm->SetVisibility(Buttons == EROPPopupButtons::None ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+    }
+    if (Btn_Cancel)
+    {
+        Btn_Cancel->SetVisibility(Buttons == EROPPopupButtons::ConfirmCancel ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
+    if (Busy)
+    {
+        Busy->SetVisibility(Buttons == EROPPopupButtons::None ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
 }

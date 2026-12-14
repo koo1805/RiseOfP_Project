@@ -393,7 +393,24 @@ void UROPOnlineSessionSubsystem::HandleFindSessionsComplete(bool bWasSuccessful)
             Entry.PingMs = Result.PingInMs;
             Settings.Get(ROPSession::ServerNameKey, Entry.ServerName);
             Settings.Get(SETTING_MAPNAME, Entry.MapName);
-            Settings.Get(ROPSession::PlayerCountKey, Entry.PlayerCount);
+
+            /*
+             * EOS는 정수 속성을 int64로 돌려준다 (서버가 int32로 넣어도). Settings.Get(int32)는 타입이 달라 실패하고 0으로 남는다.
+             * Settings.Get(int64)는 엔진이 내보내지 않아 링크가 안 된다 → 값을 직접 꺼내 타입별로 읽는다.
+             */
+            if (const FOnlineSessionSetting* PlayerCountSetting = Settings.Settings.Find(ROPSession::PlayerCountKey))
+            {
+                if (PlayerCountSetting->Data.GetType() == EOnlineKeyValuePairDataType::Int64)
+                {
+                    int64 PlayerCount = 0;
+                    PlayerCountSetting->Data.GetValue(PlayerCount);
+                    Entry.PlayerCount = static_cast<int32>(PlayerCount);
+                }
+                else
+                {
+                    PlayerCountSetting->Data.GetValue(Entry.PlayerCount);
+                }
+            }
 
             UE_LOG(LogROPGame, Log, TEXT("[EOS]   [%d] %s, Map[%s], Players[%d/%d], SessionId[%s]"),
                 Index, *Entry.ServerName, *Entry.MapName, Entry.PlayerCount, Entry.MaxPlayers, *Result.GetSessionIdStr());

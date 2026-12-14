@@ -4,6 +4,7 @@
 
 #include <CoreMinimal.h>
 #include <UI/ViewModel/ROPViewModelUIScreen.h>
+#include <UI/Defines/ROPUIEnums.h>
 #include "ROPViewModelConfirmPopup.generated.h"
 
 /* 확인 / 취소를 골랐을 때. 팝업은 아직 떠 있다 → 받은 쪽이 닫는다 */
@@ -19,6 +20,7 @@ DECLARE_MULTICAST_DELEGATE(FROPOnConfirmPopupAnswered);
  *  - bIsOpen : 팝업이 떠 있는지
  *  - Title   : 제목 (예 : 이동)
  *  - Message : 안내 문구 (예 : 겨울숲의 오두막 / 해당 장소로 이동하시겠습니까?)
+ *  - Buttons : 보일 버튼 (확인·취소 / 확인만 / 없음 = 처리 중 안내)
  */
 UCLASS(BlueprintType)
 class RISEOFP_API UROPViewModelConfirmPopup : public UROPViewModelUIScreen
@@ -28,7 +30,7 @@ class RISEOFP_API UROPViewModelConfirmPopup : public UROPViewModelUIScreen
 #pragma region [Open / Close]
 public:
     /* 내용을 채우고 연다. 띄운 쪽의 연결은 건드리지 않는다 (ClosePopup에서 비운다) */
-    void OpenPopup(const FText& InTitle, const FText& InMessage);
+    void OpenPopup(const FText& InTitle, const FText& InMessage, EROPPopupButtons InButtons = EROPPopupButtons::ConfirmCancel);
 
     /* 닫는다. 띄운 쪽의 연결(OnConfirmed / OnCanceled)을 비운다 */
     void ClosePopup();
@@ -39,6 +41,7 @@ public:
     bool GetIsOpen() const { return bIsOpen; }
     const FText& GetTitle() const { return Title; }
     const FText& GetMessage() const { return Message; }
+    EROPPopupButtons GetButtons() const { return Buttons; }
 #pragma endregion
 
 #pragma region [View]
@@ -74,6 +77,9 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetMessage, meta = (AllowPrivateAccess = "true"))
     FText Message;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetButtons, meta = (AllowPrivateAccess = "true"))
+    EROPPopupButtons Buttons = EROPPopupButtons::ConfirmCancel;
 
     int32 ViewCount = 0;
 };

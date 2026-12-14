@@ -19,6 +19,18 @@ class RISEOFP_API UROPGameInstance : public UGameInstance
 	GENERATED_BODY()
 
 public:
+    virtual void Shutdown() override;
+
+private:
+    /*
+     * 종료(Shutdown) 때 이 게임 인스턴스가 쓰던 EOS 온라인 서브시스템을 정리한다. 이 함수는 그 인스턴스 이름(EOS 모듈이 안 올라왔으면 None)을 구한다.
+     * 기본 서브시스템이 Null이라 EOS는 처음 쓸 때 늦게 만들어진다 → 엔진 종료 때 EOS SDK(EOSShared 모듈)가 먼저 내려간 뒤
+     * OnlineSubsystem 모듈이 EOS를 정리하다 이미 해제된 플랫폼에 접근해 크래시가 났다(FOnlineSubsystemEOS::Shutdown).
+     * 게임 인스턴스 종료는 모듈 정리보다 먼저 오므로 여기서 미리 정리한다.
+     */
+    FName FindEOSInstanceKey() const;
+
+public:
     TSubclassOf<UROPWidgetLoading> GetFirstLoadingScreenWidgetClass() const { return FirstLoadingScreenWidgetClass; }
     TSubclassOf<UROPWidgetLoading> GetLoadingScreenWidgetClass() const { return LoadingScreenWidgetClass; }
     const TArray<TSoftObjectPtr<UTexture2D>>& GetLoadingScreenImages() const { return LoadingScreenImages; }

@@ -33,6 +33,10 @@ enum class EROPPlayerLifeState : uint8;
  * 클리어 (보스 처치, 서버) :
  *  - NotifyBossDefeated → Cleared 단계 → 쓰러진 플레이어를 모두 일으킨다(게이지 차감 없음) → ClearReturnDelay 뒤 호텔로 이동
  *  - 클리어 중에 다시 쓰러진 플레이어도 바로 일으킨다
+ *
+ * 전원 퇴장 (서버) :
+ *  - 입장 대기가 끝난 뒤 마지막 플레이어가 나가면 Aborted 단계로 바꾸고 바로 호텔로 이동 (빈 서버가 다시 로비에서 광고되게)
+ *  - 입장 대기 중 전원 퇴장은 기존대로 도착 제한 시간이 끝날 때 Aborted
  */
 UCLASS()
 class RISEOFP_API AROPGMInGame : public AROPGameModeBase
@@ -113,6 +117,12 @@ private:
 
     /* 실제 호텔 이동 (단계는 바꾸지 않는다) */
     bool TravelToHotel();
+
+    /* 입장 대기가 끝난 뒤 접속자가 0명이 되면 원정을 끝내고 호텔로 (Aborted). 이미 복귀 중이면 그대로 */
+    void HandleAllPlayersLeft();
+
+    /* 월드에 남은 플레이어 컨트롤러 수 (Excluding 제외, seamless 교체 중인 것 제외) */
+    int32 CountRemainingPlayers(const AController* Excluding) const;
 
 #pragma region [Coop Rules]
 private:

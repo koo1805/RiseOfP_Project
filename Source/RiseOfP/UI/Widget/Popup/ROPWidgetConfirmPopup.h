@@ -27,6 +27,8 @@ class UWidgetAnimation;
  *  - Module_Title : 제목 모듈(원작 UIW_Module_TitleText). 그 안의 TitleTextName(Text_Title) 리치 텍스트에 제목을 넣는다
  *  - Module_Info  : 안내 모듈(원작 UIW_Module_InfoText). 그 안의 InfoTextName(Text_Info) 리치 텍스트에 안내 문구를 넣는다
  *  - Btn_Confirm / Btn_Cancel : 키 안내 버튼(UROPWidgetKeyButton). 보여 줄 키 그림과 문구는 위젯 BP의 각 버튼 인스턴스에서 정한다
+ *    ViewModel의 Buttons에 따라 숨긴다 (확인만 = 취소 숨김, 없음 = 둘 다 숨김)
+ *  - Busy         : 처리 중 표시(원작 UIW_Indicator 등). 버튼이 없는 팝업(처리 중 안내)에서만 보인다
  *
  * 열림 연출 : 위젯 애니메이션 Ani_Open (있으면 열릴 때 처음부터 재생). 닫힐 때는 바로 사라진다.
  * 입력 모드(UI 전용)·커서는 AROPHUD가 맡는다. 이 위젯은 열릴 때 키보드 포커스만 스스로 가져온다.
@@ -69,6 +71,9 @@ private:
     void RefreshOpen();
     void RefreshTexts();
 
+    /* ViewModel의 Buttons에 맞춰 키 버튼·처리 중 표시를 보이거나 숨긴다 */
+    void RefreshButtons();
+
     /* 모듈 위젯 안의 리치 텍스트에 형식을 씌운 문구를 넣는다 */
     void SetModuleText(UUserWidget* Module, FName TextWidgetName, const FText& Format, const FText& Text);
 
@@ -93,6 +98,9 @@ protected:
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UROPWidgetKeyButton> Btn_Cancel;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> Busy;
 
     /* 전역 컬렉션에서 확인 팝업 ViewModel을 찾을 때 쓰는 이름 (AROPHUD::ConfirmPopupViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "Popup")

@@ -3,8 +3,9 @@
 
 #include "ROPViewModelConfirmPopup.h"
 
-void UROPViewModelConfirmPopup::OpenPopup(const FText& InTitle, const FText& InMessage)
+void UROPViewModelConfirmPopup::OpenPopup(const FText& InTitle, const FText& InMessage, EROPPopupButtons InButtons)
 {
+    UE_MVVM_SET_PROPERTY_VALUE(Buttons, InButtons);
     UE_MVVM_SET_PROPERTY_VALUE(Title, InTitle);
     UE_MVVM_SET_PROPERTY_VALUE(Message, InMessage);
 
@@ -28,7 +29,7 @@ void UROPViewModelConfirmPopup::CloseScreen()
 
 void UROPViewModelConfirmPopup::Confirm()
 {
-    if (!bIsOpen || GetInputSuspended())
+    if (!bIsOpen || GetInputSuspended() || Buttons == EROPPopupButtons::None)
     {
         return;
     }
@@ -40,12 +41,13 @@ void UROPViewModelConfirmPopup::Confirm()
 
 void UROPViewModelConfirmPopup::Cancel()
 {
-    if (!bIsOpen || GetInputSuspended())
+    if (!bIsOpen || GetInputSuspended() || Buttons == EROPPopupButtons::None)
     {
         return;
     }
 
-    const FROPOnConfirmPopupAnswered Delegate = OnCanceled;
+    /* 확인만 있는 팝업(알림)은 닫기 키도 확인으로 처리한다 */
+    const FROPOnConfirmPopupAnswered Delegate = (Buttons == EROPPopupButtons::ConfirmOnly) ? OnConfirmed : OnCanceled;
     Delegate.Broadcast();
 }
 

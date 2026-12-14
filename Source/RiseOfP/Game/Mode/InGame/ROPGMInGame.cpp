@@ -197,8 +197,47 @@ void AROPGMInGame::Logout(AController* Exiting)
 
     Super::Logout(Exiting);
 
+    /* 마지막 플레이어가 나갔다. GetNumPlayers는 아직 월드에 남아 있는 나가는 컨트롤러까지 세므로 직접 센다 */
+    if (ExitingPC && CountRemainingPlayers(ExitingPC) == 0)
+    {
+        HandleAllPlayersLeft();
+        return;
+    }
+
     /* 남은 인원이 모두 쓰러져 있으면 전멸 (나간 사람의 PlayerState 정리가 끝난 뒤 검사) */
     EvaluateWipeNextTick();
+}
+
+int32 AROPGMInGame::CountRemainingPlayers(const AController* Excluding) const
+{
+    int32 Count = 0;
+    for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+    {
+        const APlayerController* PC = It->Get();
+        if (PC && PC != Excluding && !IsSwappedOutPlayerController(PC))
+        {
+            ++Count;
+        }
+    }
+    return Count;
+}
+
+void AROPGMInGame::HandleAllPlayersLeft()
+{
+    const EROPInGamePhase Phase = GetInGamePhase();
+    if (Phase == EROPInGamePhase::None || Phase == EROPInGamePhase::WaitingPlayers)
+    {
+        /* 입장 대기 중에는 도착 제한 시간이 처리한다 */
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("All players left : Phase[%s] -> return to hotel"), *UEnum::GetValueAsString(Phase));
+
+    /* 전멸·클리어·중단으로 이미 복귀 중이면 ReturnToHotel이 아무것도 하지 않는다 (예약된 복귀 타이머가 그대로 이동) */
+    if (!ReturnToHotel(EROPInGamePhase::Aborted))
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("All players left : already returning or hotel map not set"));
+    }
 }
 
 AROPGSInGame* AROPGMInGame::GetInGameGameState() const
