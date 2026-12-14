@@ -157,6 +157,9 @@ public:
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
+
+    // ROP.Debug.Hurtbox가 켜져 있을 때만 틱이 켜짐 -> 현재 Hurtbox를 그림
+    virtual void TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -203,9 +206,15 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Hurtbox|Debug")
     void DrawDebugHurtbox(float Duration = 0.f, FColor Color = FColor::Green);
 
+    // ROP.Debug.Hurtbox 명령어의 값에 맞춰 디버그 시각화용 Tick을 켜고 끄는 함수
+    void UpdateDebugDrawTick();
+
 private:
-    // 해당 컴포넌트에서 화면과 관계없이 Bone을 갱신하도록 설정하는 함수
+    // 안전장치 : 소유 캐릭터가 서버 본 갱신을 켜지 않았을 때만 메시 설정을 보정하고 경고를 남김(원래 책임은 AROPCharacterBase::bServerBoneRefresh)
     void EnsureServerBoneRefresh();
+
+    // 서버/클라이언트에서 Hurtbox를 그려야 하는지 여부 함수 [ROP.Debug.Hurtbox 1 = 서버 월드, 2 = 클라이언트 월드, 3 = 둘 다]
+    bool ShouldDrawDebug() const;
 
     // 판정에 사용할 PhysicsAsset을 고르는 함수
     UPhysicsAsset* ResolvePhysicsAsset(EROPHurtboxSource& OutSource) const;
@@ -246,10 +255,10 @@ private:
     UPROPERTY(EditAnywhere, Category = "Hurtbox")
     uint8 bUseCharacterCapsule : 1 = false;
 
-    // Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO를 끔
-    // 다른 곳에서 직접 관리할 때 false로 설정을 해당 컴포넌트에서 관리를 안하게 함
+    // 안전장치 사용 여부 -> 소유 캐릭터가 bServerBoneRefresh를 켜지 않았을 때 서버에서 메시 설정을 보정하고 경고를 남김
+    // 끄면 이 컴포넌트는 메시 설정을 건드리지 않음
     UPROPERTY(EditAnywhere, Category = "Hurtbox")
-    uint8 bForceBoneRefreshOnServer : 1 = true;
+    uint8 bUseSafeBoneRefreshOnServer : 1 = true;
 #pragma endregion
 
 private:

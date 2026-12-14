@@ -14,10 +14,41 @@
 #include <Engine/SkinnedAsset.h>
 #include <DrawDebugHelpers.h>
 
+namespace
+{
+    // ROP.Debug.Hurtbox 값이 바뀌면 게임 중인 모든 Hurtbox의 디버그 Tick을 다시 정함
+    void OnHurtboxDebugChanged(IConsoleVariable* Var)
+    {
+        for (TObjectIterator<UROPHurtboxComponent> It; It; ++It)
+        {
+            UROPHurtboxComponent* Hurtbox = *It;
+            if (IsValid(Hurtbox) && Hurtbox->HasBegunPlay())
+            {
+                Hurtbox->UpdateDebugDrawTick();
+            }
+        }
+    }
+}
+
+// Hurtbox 디버그 : 1 = 서버 기준 | 2 = 클라이언트 기준 | 3 = 둘 다
+static TAutoConsoleVariable<int32> CVarROPHurtboxDebug(
+    TEXT("ROP.Debug.Hurtbox"),
+    0,
+    TEXT("Hurtbox 그리기 (판정 기준) : 1 = 서버 월드(주황), 2 = 클라이언트 월드(청록), 3 = 둘 다 .. Standalone / Listen 호스트는 서버 월드. 서버 월드 그림은 PIE 단일 프로세스에서만 보임"),
+    FConsoleVariableDelegate::CreateStatic(&OnHurtboxDebugChanged),
+    ECVF_Default
+);
+
 // Sets default values for this component's properties
 UROPHurtboxComponent::UROPHurtboxComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+    // 평소에는 Tick을 활성화 하지 않음 -> ROP.Debug.Hurtbox로 켤 때만 Tick을 활성화 함
+	PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
+
+    // 그 프레임의 애니메이션 Bone 갱신이 끝난 뒤에 그림
+    PrimaryComponentTick.TickGroup = TG_PostUpdateWork;
+
     SetIsReplicatedByDefault(false);
 }
 
@@ -30,7 +61,26 @@ void UROPHurtboxComponent::BeginPlay()
     EnsureServerBoneRefresh();
 
     // 캐시 강제 생성
-    ForceRebuildCache();	
+    ForceRebuildCache();
+
+    // CVar가 이미 켜진 상태에서 생성된 캐릭터도 바로 그리도록함
+    UpdateDebugDrawTick();
+}
+
+void UROPHurtboxComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+#if ENABLE_DRAW_DEBUG
+    if (false == ShouldDrawDebug())
+    {
+        SetComponentTickEnabled(false);
+        return;
+    }
+
+    // 판정기준 -> 서버 월드 = 주황, 클라이언트 = 청록
+    DrawDebugHurtbox(0.0f, (GetNetMode() != NM_Client) ? FColor::Orange : FColor::Cyan);
+#endif
 }
 #pragma endregion
 
@@ -38,7 +88,7 @@ void UROPHurtboxComponent::BeginPlay()
 void UROPHurtboxComponent::EnsureServerBoneRefresh()
 {
     // 판정은 권한이 있는 쪽에서 처리함
-    if (false == bForceBoneRefreshOnServer || GetNetMode() == NM_Client)
+    if (false == bUseSafeBoneRefreshOnServer || GetNetMode() == NM_Client)
     {
         return;
     }
@@ -51,7 +101,7 @@ void UROPHurtboxComponent::EnsureServerBoneRefresh()
 
     if (MeshComp->VisibilityBasedAnimTickOption != EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
     {
-        ROP_SUBLOG(LogROPCharacter, Log, TEXT("[%s] Hurtbox : VisibilityBasedAnimTickOption %s -> AlwaysTickPoseAndRefreshBones"),
+        ROP_SUBLOG(LogROPCharacter, Warning, TEXT("[%s] Hurtbox : owner did not enable server bone refresh (bServerBoneRefresh). VisibilityBasedAnimTickOption %s -> AlwaysTickPoseAndRefreshBones"),
             *GetNameSafe(GetOwner()), *UEnum::GetValueAsString(MeshComp->VisibilityBasedAnimTickOption));
 
         MeshComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
@@ -60,10 +110,20 @@ void UROPHurtboxComponent::EnsureServerBoneRefresh()
     // URO가 켜져있으면 화면에 안보이는 메쉬의 본 갱신이 몇 프레임씩 건너뛰어짐
     if (MeshComp->bEnableUpdateRateOptimizations)
     {
-        ROP_SUBLOG(LogROPCharacter, Log, TEXT("[%s] Hurtbox : disabling update rate optimizations"), *GetNameSafe(GetOwner()));
+        ROP_SUBLOG(LogROPCharacter, Warning, TEXT("[%s] Hurtbox : owner did not enable server bone refresh (bServerBoneRefresh). Disabling update rate optimizations"),
+            *GetNameSafe(GetOwner()));
 
         MeshComp->bEnableUpdateRateOptimizations = false;
     }
+}
+
+bool UROPHurtboxComponent::ShouldDrawDebug() const
+{
+    const int32 DebugLevel = CVarROPHurtboxDebug.GetValueOnGameThread();
+    const bool bServerWorld = (GetNetMode() != NM_Client);
+
+    // 1 = 서버 월드, 2 = 클라이언트 월드, 3 = 둘 다(비트 플래그)
+    return bServerWorld ? (0 != (DebugLevel & 1)) : (0 != (DebugLevel & 2));
 }
 
 USkeletalMeshComponent* UROPHurtboxComponent::GetTargetMesh() const
@@ -272,6 +332,13 @@ void UROPHurtboxComponent::DrawDebugHurtbox(float Duration, FColor Color)
         }
     }
 
+#endif
+}
+
+void UROPHurtboxComponent::UpdateDebugDrawTick()
+{
+#if ENABLE_DRAW_DEBUG
+        SetComponentTickEnabled(ShouldDrawDebug());
 #endif
 }
 

@@ -30,6 +30,7 @@ protected:
 
 #pragma region[Parent Functions Override]
 protected:
+    virtual void BeginPlay() override;
     virtual void PostInitializeComponents() override;
 #pragma endregion
 
@@ -79,6 +80,10 @@ protected:
      * (플레이어 = 상호작용 상태 갱신에서, 몬스터 = 자기 ASC의 태그 이벤트에서 부른다)
      */
     void SetIgnorePawnWhileDowned(bool bIgnore);
+
+private:
+    // bServerBoneRefresh가 true면 서버에서 Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO(Update Rate Optimization)를 끔
+    void ApplyServerBoneRefresh();
 #pragma endregion
 
 private:
@@ -98,4 +103,11 @@ private:
     /* 액션 그룹(애님 레이어, 몽타주) 관리 컴포넌트 */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPActionGroupComponent> ActionGroupComponent;
+
+protected:
+    /* 서버 판정 대상 여부 플래그
+       - true면 서버(데디케이티드, 리슨 호스트)에서 Mesh Bone을 화면과 상관없이 매 프레임 갱신
+       - 플레이어/몬스터 생성자에서 켠다 (NPC는 판정 대상이 아니라 꺼 둔다) */
+    UPROPERTY(VisibleDefaultsOnly, Category = "Character|Hit")
+    uint8 bServerBoneRefresh : 1 = false;
 };

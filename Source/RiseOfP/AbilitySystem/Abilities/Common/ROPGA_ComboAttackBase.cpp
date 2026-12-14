@@ -184,6 +184,17 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
     }
 
     const float Damage = AttackPower * HitDataRatio * HitZoneMultiplier;
+
+    /* 디버그 (ROP.Debug.HitTrace 1 이상) : 데미지 계산 값 로그 -> 부위 배율 확인용 */
+    static const IConsoleVariable* HitTraceDebugCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.HitTrace"));
+    if (HitTraceDebugCVar && HitTraceDebugCVar->GetInt() >= 1)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitDamage : %s -> %s (Bone : %s, HitZone : %s, AttackPower : %.1f x HitData : %.3f x HitZone : %.2f = Damage : %.1f)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), *GetNameSafe(Target), *HitResult.HitBone.ToString(),
+            *HitResult.HitZoneTag.ToString(), AttackPower, HitDataRatio, HitZoneMultiplier, Damage);
+    }
+
+    // 예외 처리
     if (Damage <= 0.f)
     {
         return;

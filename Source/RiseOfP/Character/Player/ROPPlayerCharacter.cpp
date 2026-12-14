@@ -15,6 +15,7 @@
 #include <GlobalDefines/ROPGlobalEnums.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Character/Components/ROPHurtboxComponent.h>
 
 static TAutoConsoleVariable<int32> CVarROPInteractionDebug(
     TEXT("ROP.Debug.Interaction"),
@@ -59,6 +60,11 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     check(nullptr != InteractableComponent);
     InteractableComponent->SetupAttachment(RootComponent);
     InteractableComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    /* Hurtbox (맞는 판정) -> 서버 판정 대상이라 서버에서 본을 매 프레임 갱신한다 */
+    HurtboxComponent = CreateDefaultSubobject<UROPHurtboxComponent>(TEXT("HurtboxComponent"));
+    check(nullptr != HurtboxComponent);
+    bServerBoneRefresh = true;
 
     /* 충돌체 초기 설정 */
     UCapsuleComponent* CapsuleComp = GetCapsuleComponent();

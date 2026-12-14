@@ -18,6 +18,7 @@ class UROPAttributeSetMonster;
 class UBehaviorTree;
 class UROPMoveMontageComponent;
 class UROPMonsterSkillComponent;
+class UROPHurtboxComponent;
 
 /**
  * 캐릭터 - 몬스터 베이스 클래스
@@ -100,6 +101,10 @@ public:
     /* 스킬 쿨타임 컴포넌트 반환 */
     UFUNCTION(BlueprintPure, Category = "Character|Component|MonsterSkill")
     UROPMonsterSkillComponent* GetMonsterSkillComponent() const { return MonsterSkillComponent; }
+
+    // Hurtbox 반환
+    UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
+    UROPHurtboxComponent* GetHurtboxComponent() const { return HurtboxComponent; }
     
 private:
     /* 초기 Ability 부여 및 GameplayEffect 적용 (서버) */
@@ -169,6 +174,10 @@ private:
     /* 스킬 쿨타임 (BT Use Skill 노드와 몬스터 콤보 어빌리티가 사용, 서버) */
     UPROPERTY(VisibleAnywhere, Category = "Character|Component|MonsterSkill")
     TObjectPtr<UROPMonsterSkillComponent> MonsterSkillComponent;
+
+    // Hurtbox
+    UPROPERTY(VisibleAnywhere, Category = "Character|Component|Hurtbox")
+    TObjectPtr<UROPHurtboxComponent> HurtboxComponent;
 
     /* 기본 부여할 Ability 및 GameplayEffect Set */
     UPROPERTY(EditDefaultsOnly, Category = "AbilitySystem", meta = (AllowPrivateAccess))

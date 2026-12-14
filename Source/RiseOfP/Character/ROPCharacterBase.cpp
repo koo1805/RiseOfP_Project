@@ -11,6 +11,8 @@
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <MotionWarpingComponent.h>
 #include <Components/CapsuleComponent.h>
+#include <GlobalDefines/ROPLogDefines.h>
+#include <Components/SkeletalMeshComponent.h>
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -36,6 +38,15 @@ UAbilitySystemComponent* AROPCharacterBase::GetAbilitySystemComponent() const
 #pragma endregion
 
 #pragma region[Parent Functions Override]
+void AROPCharacterBase::BeginPlay()
+{
+    // Mesh 플래그에 따라 값 초기화
+    // Hurtbox컴포넌트의 안전장치보다 먼저 Mesh설정
+    ApplyServerBoneRefresh();
+
+    Super::BeginPlay();
+}
+
 void AROPCharacterBase::PostInitializeComponents()
 {
     Super::PostInitializeComponents();
@@ -106,6 +117,29 @@ void AROPCharacterBase::SetIgnorePawnWhileDowned(bool bIgnore)
     {
         CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, SavedCapsulePawnResponse);
     }
+}
+
+void AROPCharacterBase::ApplyServerBoneRefresh()
+{
+    // 판정은 권한이 있는 쪽에서 처리함
+    if (false == bServerBoneRefresh || GetNetMode() == NM_Client)
+    {
+        return;
+    }
+
+    USkeletalMeshComponent* MeshComp = GetMesh();
+    if (nullptr == MeshComp)
+    {
+        return;
+    }
+
+    // AlwaysTickPose는 애니메이션 시간만 흐르고 Bone은 갱신하지 않음 -> 서버에는 화면이 없어 Bone이 멈춤
+    MeshComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+    // URO가 켜져 있으면 화면에 안보이는 Mesh의 Bone 갱신이 몇프레임씩 건너뛰어짐
+    MeshComp->bEnableUpdateRateOptimizations = false;
+
+    ROP_LOG(LogROPCharacter, Log, TEXT("[%s] Server bone refresh : AlwaysTickPoseAndRefreshBones, URO off"), *GetName());
 }
 
 const UROPAttributeSetCommon* AROPCharacterBase::GetCommonAttributeSet() const

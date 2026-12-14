@@ -16,6 +16,7 @@ class UAbilitySystemComponent;
 class UROPTargetLockComponent;
 class UROPInteractorComponent;
 class UROPInteractableComponent;
+class UROPHurtboxComponent;
 
 /**
  * 캐릭터 - 플레이어 베이스 클래스
@@ -77,6 +78,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Character|Component|Interaction")
     UROPInteractableComponent* GetInteractableComponent() const { return InteractableComponent; }
 
+    // Hurtbox 반환
+    UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
+    UROPHurtboxComponent* GetHurtboxComponent() const { return HurtboxComponent; }
+
 private:
     /* State.Downed / State.Dead 태그 변화 : 대상 트리거 켜고 끄기 + 내 상호작용 대상 다시 고르기 */
     void BindInteractionStateTags(UAbilitySystemComponent* ASC);
@@ -119,4 +124,8 @@ private:
     /* 상호작용 대상 트리거 (기절해 있을 때만 켜짐) */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPInteractableComponent> InteractableComponent;
+
+    // Hurtbox
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPHurtboxComponent> HurtboxComponent;
 };

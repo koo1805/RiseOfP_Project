@@ -18,6 +18,7 @@
 #include <UI/Widget/HUD/ROPTargetLockMarkerWidget.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <Character/Components/ROPEquipmentActorComponent.h>
+#include <Character/Components/ROPHurtboxComponent.h>
 
 AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     :Super(ObjectInitializer)
@@ -48,6 +49,10 @@ AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     TargetLockMarkerComponent->SetGenerateOverlapEvents(false);
     TargetLockMarkerComponent->SetCanEverAffectNavigation(false);
     TargetLockMarkerComponent->SetHiddenInGame(true);
+
+    /* Hurtbox (맞는 판정) -> 서버 판정 대상이라 서버에서 본을 매 프레임 갱신한다 */
+    HurtboxComponent = CreateDefaultSubobject<UROPHurtboxComponent>(TEXT("HurtboxComponent"));
+    bServerBoneRefresh = true;
 
     /* 컨트롤러 Yaw Rotaiton Off */
     bUseControllerRotationYaw = false;
