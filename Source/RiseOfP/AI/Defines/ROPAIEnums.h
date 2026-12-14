@@ -28,3 +28,13 @@ enum class EROPSkillCandidate : uint8
     Normal,
     Special
 };
+
+/*
+* 공격 선택 분류
+*/
+UENUM(BlueprintType)
+enum class EROPSkillSelectionMode : uint8
+{
+    SpecifiedSkill      UMETA(DisplayName = "지정 스킬"),
+    WeightedCandidates  UMETA(DisplayName = "가중치 스킬")
+};

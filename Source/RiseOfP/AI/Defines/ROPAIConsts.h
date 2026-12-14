@@ -10,4 +10,6 @@ namespace BBKey
     inline const FName TargetActorKey(TEXT("TargetActor"));
     inline const FName StrafeTargetPositionKey(TEXT("StrafeTargetPosition"));
     inline const FName SkillCountKey(TEXT("SkillCount"));
+    inline const FName TargetDistanceKey(TEXT("TargetDistance"));
+    inline const FName TargetAngleKey(TEXT("TargetAngle"));
 }

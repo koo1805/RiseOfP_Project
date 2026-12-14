@@ -57,6 +57,7 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
     UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
     /* 스킬 고르기 */
+
     const FROPSkillCandidate* Candidate = PickCandidate(OwnerComp);
     if (!Candidate)
     {
@@ -141,24 +142,42 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
     FString Desc = Super::GetStaticDescription();
     Desc += FString::Printf(TEXT("\nAbility : %s"), *AbilityTag.ToString());
 
-    // 후보 모음 가져오기
-    const TArray<FROPSkillCandidate>& Skills =
-        CandidateType == EROPSkillCandidate::Normal
-        ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
-
-    if (Skills.IsEmpty())
+    if (SelectionMode == EROPSkillSelectionMode::SpecifiedSkill)
     {
-        return FString::Printf(TEXT("No Skills"));
-    }
+        if (!SpecifiedSkill.Skill)
+        {
+            return FString::Printf(TEXT("No Skills"));
+        }
 
-    for (const FROPSkillCandidate& Candidate : Skills)
-    {
-        const UROPMonsterSkillData* Skill = Candidate.Skill;
+        const UROPMonsterSkillData* Skill = SpecifiedSkill.Skill;
         Desc += Skill
-            ? FString::Printf(TEXT("\n%s  w%.0f  %.0f~%.0f cm  %.0f->%.0f deg  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), Candidate.Weight,
+            ? FString::Printf(TEXT("\n%s  w%.0f  %.0f~%.0f cm  %.0f->%.0f deg  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), SpecifiedSkill.Weight,
                 Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd, Skill->CooldownMin, Skill->CooldownMax)
-            : FString::Printf(TEXT("\n(None)  w%.0f"), Candidate.Weight);
+            : FString::Printf(TEXT("\n(None)  w%.0f"), SpecifiedSkill.Weight);
     }
+
+    else
+    {
+        // 후보 모음 가져오기
+        const TArray<FROPSkillCandidate>& Skills =
+            CandidateType == EROPSkillCandidate::Normal
+            ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
+
+        if (Skills.IsEmpty())
+        {
+            return FString::Printf(TEXT("No Skills"));
+        }
+
+        for (const FROPSkillCandidate& Candidate : Skills)
+        {
+            const UROPMonsterSkillData* Skill = Candidate.Skill;
+            Desc += Skill
+                ? FString::Printf(TEXT("\n%s  w%.0f  %.0f~%.0f cm  %.0f->%.0f deg  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), Candidate.Weight,
+                    Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd, Skill->CooldownMin, Skill->CooldownMax)
+                : FString::Printf(TEXT("\n(None)  w%.0f"), Candidate.Weight);
+        }
+    }
+    
     return Desc;
 }
 
@@ -169,11 +188,45 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
     {
         return nullptr;
     }
+
     AActor* Target = Cast<AActor>(Blackboard->GetValue<UBlackboardKeyType_Object>(BlackboardKey.GetSelectedKeyID()));
     if (!Target)
     {
         return nullptr;
     }
+
+    /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
+    AAIController* AIController = OwnerComp.GetAIOwner();
+    AActor* Monster = AIController ? AIController->GetPawn() : nullptr;
+    /* 후보 모음 */
+    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> ValidCandidate;
+    /* 가중치 */
+    float TotalWeight = 0.f;
+
+    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+    if (!MonsterSkillComponent)
+    {
+        return nullptr;
+    }
+
+    // 지정 스킬일 때
+    UROPMonsterSkillData* SelectSkill = nullptr;
+    if (SelectionMode == EROPSkillSelectionMode::SpecifiedSkill)
+    {
+        if (!SpecifiedSkill.Skill || SpecifiedSkill.Skill->ActionName.IsNone())
+        {
+            return nullptr;
+        }
+
+        // 지정 스킬은 쿨타임만 검사. 
+        if (!MonsterSkillComponent->IsSkillReady(SpecifiedSkill.Skill))
+        {
+            return nullptr;
+        }
+
+        return &SpecifiedSkill;
+    }
+
 
     if (!SkillsData)
     {
@@ -190,20 +243,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
         return nullptr;
     }
 
-    /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
-    AAIController* AIController = OwnerComp.GetAIOwner();
-    AActor* Monster = AIController ? AIController->GetPawn() : nullptr;
-    /* 후보 모음 */
-    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> ValidCandidate;
-    /* 가중치 */
-    float TotalWeight = 0.f;
-
     /* 후보 모으기 */
-    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
-    if (!MonsterSkillComponent)
-    {
-        return nullptr;
-    }
     for (const FROPSkillCandidate& Candidate : Skills)
     {
         // 반환 성공 시 후보에 넣기. 

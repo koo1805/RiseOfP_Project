@@ -63,21 +63,40 @@ private:
 #pragma region [Skill]
 private:
     /* 후보 (위에서부터의 순서는 의미 없음, 가중치로 뽑는다) */
-    //UPROPERTY(EditAnywhere, Category = "Skill")
-    //TArray<FROPSkillCandidate> Candidates;
-
-    /* 발동할 어빌리티 (부여된 스펙 중 DynamicTag에 이 태그가 있는 것) */
-    UPROPERTY(EditAnywhere, Category = "Skill", meta = (Categories = "Monster.Ability"))
-    FGameplayTag AbilityTag;
-
-private:
-    // 공격 타입. 
     UPROPERTY(EditAnywhere, Category = "Skill")
+    EROPSkillSelectionMode SelectionMode = EROPSkillSelectionMode::WeightedCandidates;
+
+    // 가중치 모드에서만 표시
+    UPROPERTY(EditAnywhere, Category = "Skill",
+        meta = (
+            EditCondition =
+            "SelectionMode == EROPSkillSelectionMode::WeightedCandidates",
+            EditConditionHides
+            ))
+    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
+
+    UPROPERTY(EditAnywhere, Category = "Skill",
+        meta = (
+            EditCondition =
+            "SelectionMode == EROPSkillSelectionMode::WeightedCandidates",
+            EditConditionHides
+            ))
     EROPSkillCandidate CandidateType = EROPSkillCandidate::Normal;
 
-    // 스킬 모음
-    UPROPERTY(EditAnywhere, Category = "Skill")
-    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
+    // 지정 스킬 모드에서만 표시
+    UPROPERTY(EditAnywhere, Category = "Skill",
+        meta = (
+            EditCondition =
+            "SelectionMode == EROPSkillSelectionMode::SpecifiedSkill",
+            EditConditionHides
+            ))
+    FROPSkillCandidate SpecifiedSkill;
+
 #pragma endregion
+
+private:
+    /* 발동할 어빌리티 (부여된 스펙 중 DynamicTag에 이 태그가 있는 것) */
+    UPROPERTY(EditAnywhere, Category = "Ability", meta = (Categories = "Monster.Ability"))
+    FGameplayTag AbilityTag;
 
 };

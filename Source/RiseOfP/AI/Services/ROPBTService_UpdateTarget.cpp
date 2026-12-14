@@ -9,6 +9,7 @@
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <AI/Defines/ROPAIConsts.h>
 
 UROPBTService_UpdateTarget::UROPBTService_UpdateTarget(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -78,13 +79,42 @@ void UROPBTService_UpdateTarget::UpdateTarget(UBehaviorTreeComponent& OwnerComp)
 
     AActor* Target = Cast<AActor>(BlackboardComp->GetValueAsObject(BlackboardKey.SelectedKeyName));
 
-    const float Distance = IsValid(Target) ?
+    // 타깃과의 거리 계산. 
+    if(!IsValid(Target))
+    {
+        BlackboardComp->SetValueAsFloat(
+            BBKey::TargetDistanceKey, TNumericLimits<float>::Max());
+
+        BlackboardComp->SetValueAsFloat(
+            BBKey::TargetAngleKey, TNumericLimits<float>::Max());
+
+        return;
+    }
+    
+    const float Distance = 
         static_cast<float>(FVector::Dist2D(
             OwnerPawn->GetActorLocation(),
-            Target->GetActorLocation()
-        )) : TNumericLimits<float>::Max();
+            Target->GetActorLocation()));
 
-    BlackboardComp->SetValueAsFloat(TEXT("TargetDistance"), Distance);
+    BlackboardComp->SetValueAsFloat(BBKey::TargetDistanceKey, Distance);
+
+    // 타깃과의 각도 계산. 
+    // 타깃이 몬스터를 향하는 방향으로 계산해야 마주보고 있을 때 0도로 계산됨.
+    FVector ToTarget = Target->GetActorLocation() - OwnerPawn->GetActorLocation();
+    ToTarget.Z = 0.0f;
+
+    // 몬스터 정면 기준 -180 ~ 180
+    // 양수: 오른쪽, 음수: 왼쪽
+    const float DeltaYaw = static_cast<float>(
+            FMath::FindDeltaAngleDegrees(
+                OwnerPawn->GetActorRotation().Yaw, 
+                ToTarget.Rotation().Yaw));
+
+    // 0~360도로 변환. 음수라면 360를 더해서 180+ 로 만든다. 
+    const float Angle = DeltaYaw < 0.0f ? DeltaYaw + 360.0f : DeltaYaw;
+
+    BlackboardComp->SetValueAsFloat(BBKey::TargetDistanceKey, Distance);
+    BlackboardComp->SetValueAsFloat(BBKey::TargetAngleKey, Angle);
 }
 
 void UROPBTService_UpdateTarget::SendWakeEvent(const APawn& OwnerPawn, AActor* NewTarget)
