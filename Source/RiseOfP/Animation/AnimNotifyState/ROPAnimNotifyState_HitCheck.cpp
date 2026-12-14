@@ -2,11 +2,7 @@
 
 
 #include "Animation/AnimNotifyState/ROPAnimNotifyState_HitCheck.h"
-#include <GlobalDefines/ROPGameplayTags.h>
 #include <Components/SkeletalMeshComponent.h>
-#include <Engine/World.h>
-#include <AbilitySystemComponent.h>
-#include <AbilitySystemGlobals.h>
 
 UROPAnimNotifyState_HitCheck::UROPAnimNotifyState_HitCheck()
 {
@@ -15,43 +11,19 @@ UROPAnimNotifyState_HitCheck::UROPAnimNotifyState_HitCheck()
 #endif
 }
 
-void UROPAnimNotifyState_HitCheck::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
+bool UROPAnimNotifyState_HitCheck::BuildWorldShapes(const USkeletalMeshComponent* MeshComp, TArray<FROPHitCheckWorldShape>& OutShapes) const
 {
-    Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
-
-    SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Open);
-}
-
-void UROPAnimNotifyState_HitCheck::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
-{
-    Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
-
-#if WITH_EDITOR
-    // 애니메이션 에디터 미리보기에서만 도형을 그림 (게임 중 디버그 그리기는 히트 태스크 쪽에서)
-    if (false == bDrawInEditorPreview || nullptr == MeshComp)
-    {
-        return;
-    }
-
-    const UWorld* World = MeshComp->GetWorld();
-    if (nullptr == World || World->WorldType != EWorldType::EditorPreview)
-    {
-        return;
-    }
+    OutShapes.Reset();
 
     FROPHitCheckWorldShape Shape;
-    if (ShapeInfo.BuildWorldShape(MeshComp, Shape))
+    if (false == ShapeInfo.BuildWorldShape(MeshComp, Shape))
     {
-        ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
+        return false;
     }
-#endif
-}
 
-void UROPAnimNotifyState_HitCheck::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
-{
-    Super::NotifyEnd(MeshComp, Animation, EventReference);
+    OutShapes.Add(Shape);
 
-    SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Close);
+    return true;
 }
 
 FString UROPAnimNotifyState_HitCheck::GetNotifyName_Implementation() const
@@ -61,32 +33,4 @@ FString UROPAnimNotifyState_HitCheck::GetNotifyName_Implementation() const
     const FString SocketName = ShapeInfo.SocketName.IsNone() ? TEXT("-") : ShapeInfo.SocketName.ToString();
 
     return FString::Printf(TEXT("Hit %s [%s] #%d"), *ShapeName, *SocketName, HitIndex);
-}
-
-void UROPAnimNotifyState_HitCheck::SendHitCheckEvent(USkeletalMeshComponent* MeshComp, const FGameplayTag& EventTag) const
-{
-    AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
-
-    // 서버에서 판정
-    if (nullptr == Owner || false == Owner->HasAuthority())
-    {
-        return;
-    }
-
-    // ASC가 없으면 건너뜀
-    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Owner);
-    if (nullptr == ASC)
-    {
-        return;
-    }
-
-    FGameplayEventData Payload;
-
-    Payload.EventTag = EventTag;
-    Payload.Instigator = Owner;
-    Payload.Target = Owner;
-    Payload.OptionalObject = this;
-    Payload.OptionalObject2 = MeshComp;
-
-    ASC->HandleGameplayEvent(EventTag, &Payload);
 }

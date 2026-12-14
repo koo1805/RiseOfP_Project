@@ -39,6 +39,10 @@ public:
     USkeletalMeshComponent* GetHandleMeshComponent() const { return HandleMeshComponent; }
     USkeletalMeshComponent* GetBladeMeshComponent() const { return BladeMeshComponent; }
 
+    /* 판정 캡슐 (콜리전은 꺼져있고 모양 데이터만 받아 사용) */
+    UCapsuleComponent* GetHandleCollisionComponent() const { return HandleCollisionComponent; }
+    UCapsuleComponent* GetBladeCollisionComponent() const { return BladeCollisionComponent; }
+
 protected:
     /* 손잡이 / 날 메시를 소켓 기준으로 조립 (OnConstruction에서 호출) */
     void SnapMeshAttachment();
