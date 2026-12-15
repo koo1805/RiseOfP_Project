@@ -2,7 +2,7 @@
 
 
 #include "AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h"
-#include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheck.h>
+#include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h>
 #include <Character/ROPCharacterBase.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
@@ -120,73 +120,79 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
     // 2. 열린 구간마다 공격 도형 계산 -> 후보 대상 판정
     TArray<FPendingHit> PendingHits;
 
+    // 이번 틱 공격 도형 (구간마다 다시 채움, 무기 판정은 캡슐 여러 개)
+    TArray<FROPHitCheckWorldShape> AttackShapes;
+
     for (int32 WindowIndex = 0; WindowIndex < ActiveWindows.Num(); ++WindowIndex)
     {
         FActiveWindow& Window = ActiveWindows[WindowIndex];
-        const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+        const UROPAnimNotifyState_HitCheckBase* Notify = Window.Notify.Get();
         const USkeletalMeshComponent* Mesh = Window.Mesh.Get();
 
-        FROPHitCheckWorldShape Shape;
-
-        if (nullptr == Notify || nullptr == Mesh || false == Notify->ShapeInfo.BuildWorldShape(Mesh, Shape))
+        if (nullptr == Notify || nullptr == Mesh || false == Notify->BuildWorldShapes(Mesh, AttackShapes))
         {
-            Window.bHasPrevShape = false;
+            Window.PrevShapes.Reset();
             continue;
         }
 
-        // 스윕은 UseSweepTest가 켜져 있고 이전 틱 도형이 있을 때만
-        const FROPHitCheckWorldShape* PrevShape = (Notify->ShapeInfo.bUseSweepTest && Window.bHasPrevShape) ? &Window.PrevShape : nullptr;
+        // 스윕은 UseSweepTest가 켜져 있고 이전 틱 도형이 같은 개수로 있을 때만 (무기가 바뀌면 개수가 달라질 수 있음)
+        const bool bSweep = Notify->UseSweepTest() && Window.PrevShapes.Num() == AttackShapes.Num();
 
-        // 후보 거리 : 도형 크기 + 이번 틱 이동 거리 + 여유
-        const float MoveDistance = PrevShape ? FVector::Dist(PrevShape->Center, Shape.Center) : 0.0f;
-        const float CandidateRange = GetShapeBoundRadius(Shape) + MoveDistance + CandidateDistance;
-
-        for (const TPair<AActor*, UROPHurtboxComponent*>& Candidate : Candidates)
+        for (int32 ShapeIndex = 0; ShapeIndex < AttackShapes.Num(); ++ShapeIndex)
         {
-            AActor* Target = Candidate.Key;
-            UROPHurtboxComponent* Hurtbox = Candidate.Value;
+            const FROPHitCheckWorldShape& Shape = AttackShapes[ShapeIndex];
+            const FROPHitCheckWorldShape* PrevShape = bSweep ? &Window.PrevShapes[ShapeIndex] : nullptr;
 
-            if (FVector::DistSquared(Target->GetActorLocation(), Shape.Center) > FMath::Square(CandidateRange))
+            // 후보 거리 : 도형 크기 + 이번 틱 이동 거리 + 여유
+            const float MoveDistance = PrevShape ? FVector::Dist(PrevShape->Center, Shape.Center) : 0.0f;
+            const float CandidateRange = GetShapeBoundRadius(Shape) + MoveDistance + CandidateDistance;
+
+            for (const TPair<AActor*, UROPHurtboxComponent*>& Candidate : Candidates)
             {
-                continue;
-            }
+                AActor* Target = Candidate.Key;
+                UROPHurtboxComponent* Hurtbox = Candidate.Value;
 
-            if (false == CanHitAgain(Window, Target, Now))
-            {
-                continue;
-            }
-
-            TArray<FROPHurtboxWorldShape>* Shapes = TargetShapes.Find(Target);
-            if (nullptr == Shapes)
-            {
-                Shapes = &TargetShapes.Add(Target);
-                Hurtbox->GetWorldShapes(*Shapes);
-
-                if (DebugLevel >= 2)
+                if (FVector::DistSquared(Target->GetActorLocation(), Shape.Center) > FMath::Square(CandidateRange))
                 {
-                    Hurtbox->DrawDebugHurtbox(0.0f, FColor::Green);
+                    continue;
+                }
+
+                if (false == CanHitAgain(Window, Target, Now))
+                {
+                    continue;
+                }
+
+                TArray<FROPHurtboxWorldShape>* Shapes = TargetShapes.Find(Target);
+                if (nullptr == Shapes)
+                {
+                    Shapes = &TargetShapes.Add(Target);
+                    Hurtbox->GetWorldShapes(*Shapes);
+
+                    if (DebugLevel >= 2)
+                    {
+                        Hurtbox->DrawDebugHurtbox(0.0f, FColor::Green);
+                    }
+                }
+
+                FROPHurtboxQueryHit QueryHit;
+
+                if (ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit))
+                {
+                    FPendingHit& Pending = PendingHits.AddDefaulted_GetRef();
+                    Pending.WindowIndex = WindowIndex;
+                    Pending.Target = Target;
+                    Pending.Hurtbox = Hurtbox;
+                    Pending.QueryHit = QueryHit;
                 }
             }
 
-            FROPHurtboxQueryHit QueryHit;
-
-            if (ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit))
+            if (DebugLevel >= 1)
             {
-                FPendingHit& Pending = PendingHits.AddDefaulted_GetRef();
-                Pending.WindowIndex = WindowIndex;
-                Pending.Target = Target;
-                Pending.Hurtbox = Hurtbox;
-                Pending.QueryHit = QueryHit;
+                ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
             }
         }
 
-        if (DebugLevel >= 1)
-        {
-            ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
-        }
-
-        Window.PrevShape = Shape;
-        Window.bHasPrevShape = true;
+        Window.PrevShapes = AttackShapes;
     }
 
     if (PendingHits.IsEmpty())
@@ -200,7 +206,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
     for (int32 PendingIndex = 0; PendingIndex < PendingHits.Num(); ++PendingIndex)
     {
         const FPendingHit& Candidate = PendingHits[PendingIndex];
-        const UROPAnimNotifyState_HitCheck* CandidateNotify = ActiveWindows[Candidate.WindowIndex].Notify.Get();
+        const UROPAnimNotifyState_HitCheckBase* CandidateNotify = ActiveWindows[Candidate.WindowIndex].Notify.Get();
 
         int32* Existing = Selected.FindByPredicate([this, &PendingHits, &Candidate, CandidateNotify](int32 SelectedIndex)
             {
@@ -210,7 +216,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                     return false;
                 }
 
-                const UROPAnimNotifyState_HitCheck* OtherNotify = ActiveWindows[Other.WindowIndex].Notify.Get();
+                const UROPAnimNotifyState_HitCheckBase* OtherNotify = ActiveWindows[Other.WindowIndex].Notify.Get();
                 if (CandidateNotify->HitGroup <= 0 || OtherNotify->HitGroup <= 0)
                 {
                     return Other.WindowIndex == Candidate.WindowIndex;
@@ -226,7 +232,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
         }
 
         const FPendingHit& Current = PendingHits[*Existing];
-        const UROPAnimNotifyState_HitCheck* CurrentNotify = ActiveWindows[Current.WindowIndex].Notify.Get();
+        const UROPAnimNotifyState_HitCheckBase* CurrentNotify = ActiveWindows[Current.WindowIndex].Notify.Get();
 
         const bool bHigherPriority = CandidateNotify->HitPriority < CurrentNotify->HitPriority;
         const bool bSamePriorityEarlier = CandidateNotify->HitPriority == CurrentNotify->HitPriority
@@ -298,7 +304,7 @@ void UROPAbilityTask_HitTrace::OnHitCheckEvent(FGameplayTag EventTag, const FGam
         return;
     }
 
-    const UROPAnimNotifyState_HitCheck* Notify = Cast<UROPAnimNotifyState_HitCheck>(Payload->OptionalObject.Get());
+    const UROPAnimNotifyState_HitCheckBase* Notify = Cast<UROPAnimNotifyState_HitCheckBase>(Payload->OptionalObject.Get());
     const USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Payload->OptionalObject2.Get());
     if (nullptr == Notify || nullptr == Mesh)
     {
@@ -315,7 +321,7 @@ void UROPAbilityTask_HitTrace::OnHitCheckEvent(FGameplayTag EventTag, const FGam
     }
 }
 
-void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh)
+void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh)
 {
     // 자기 아바타의 메시만
     if (Mesh->GetOwner() != GetAvatarActor())
@@ -361,7 +367,7 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheck* No
     }
 }
 
-void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh)
+void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh)
 {
     const int32 WindowIndex = ActiveWindows.IndexOfByPredicate([Notify, Mesh](const FActiveWindow& Window)
         {
@@ -389,7 +395,7 @@ void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheck* N
 
     const bool bGroupStillOpen = ActiveWindows.ContainsByPredicate([ClosedGroup](const FActiveWindow& Window)
         {
-            const UROPAnimNotifyState_HitCheck* OpenNotify = Window.Notify.Get();
+            const UROPAnimNotifyState_HitCheckBase* OpenNotify = Window.Notify.Get();
             return nullptr != OpenNotify && OpenNotify->HitGroup == ClosedGroup;
         });
     if (false == bGroupStillOpen)
@@ -451,7 +457,7 @@ UROPHurtboxComponent* UROPAbilityTask_HitTrace::GetHittableHurtbox(AActor* Targe
 #pragma region[Hit Record]
 bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AActor* Target, double Now) const
 {
-    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    const UROPAnimNotifyState_HitCheckBase* Notify = Window.Notify.Get();
     if (nullptr == Notify)
     {
         return false;
@@ -466,14 +472,14 @@ bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AA
     const FHitRecord& Record = HitRecords[RecordIndex];
 
     // 다단 히트가 아니면 한 번만
-    const float TickInterval = Notify->ShapeInfo.TickInterval;
+    const float TickInterval = Notify->GetTickInterval();
     if (TickInterval <= 0.0f)
     {
         return false;
     }
 
     // 최대 횟수 (0 = 제한 없음)
-    const int32 MaxCount = Notify->ShapeInfo.TickIntervalMaxCount;
+    const int32 MaxCount = Notify->GetTickIntervalMaxCount();
     if (MaxCount > 0 && Record.HitCount >= MaxCount)
     {
         return false;
@@ -484,7 +490,7 @@ bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AA
 
 void UROPAbilityTask_HitTrace::RecordHit(const FActiveWindow& Window, AActor* Target, double Now)
 {
-    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    const UROPAnimNotifyState_HitCheckBase* Notify = Window.Notify.Get();
     const int32 HitGroup = Notify ? Notify->HitGroup : 0;
 
     const int32 RecordIndex = FindHitRecordIndex(HitGroup, Window.WindowId, Target);
@@ -535,7 +541,7 @@ int32 UROPAbilityTask_HitTrace::FindHitRecordIndex(int32 HitGroup, int32 WindowI
 
 FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Window, const FPendingHit& PendingHit, double Now) const
 {
-    const UROPAnimNotifyState_HitCheck* Notify = Window.Notify.Get();
+    const UROPAnimNotifyState_HitCheckBase* Notify = Window.Notify.Get();
     AActor* Target = PendingHit.Target.Get();
 
     FROPHitResult HitResult;

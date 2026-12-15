@@ -18,6 +18,17 @@ enum class EROPHitCheckShapeType : uint8
     Sphere,
 };
 
+// 무기 판정이 사용할 부착된 위치 열거형
+// R = Item.EquipmentSlots.Weapons / L = Item.EquipmentSlots.WeaponSub / EX1, EX2 = 무기 3개 이상 (몬스터쪽) -> 아직 슬롯 없음 : 기본 값 R로 처리
+UENUM(BlueprintType)
+enum class EROPWeaponAttachPoint : uint8
+{
+    Right,
+    Left,
+    EX01,
+    EX02,
+};
+
 // 공격 판정 도형 (월드 공간, 매 틱 계산하는 실행 중 값)
 struct FROPHitCheckWorldShape
 {

@@ -12,7 +12,7 @@
 
 // 전방 선언
 class USkeletalMeshComponent;
-class UROPAnimNotifyState_HitCheck;
+class UROPAnimNotifyState_HitCheckBase;
 class UROPHurtboxComponent;
 
 struct FGameplayEventData;
@@ -75,7 +75,7 @@ private:
     // 열려 있는 판정 구간 하나 (노티파이 하나)
     struct FActiveWindow
     {
-        TWeakObjectPtr<const UROPAnimNotifyState_HitCheck> Notify;
+        TWeakObjectPtr<const UROPAnimNotifyState_HitCheckBase> Notify;
         TWeakObjectPtr<const USkeletalMeshComponent> Mesh;
 
         // 구간 번호 (열릴 때마다 새 값)
@@ -85,8 +85,7 @@ private:
         const FROPSkillHitRow* SkillHitRow = nullptr;
 
         // 이전 틱의 공격 도형 (Sweep용)
-        FROPHitCheckWorldShape PrevShape;
-        uint8 bHasPrevShape : 1 = false;
+        TArray<FROPHitCheckWorldShape> PrevShapes;
     };
 
     // 이미 때린 기록
@@ -115,8 +114,8 @@ private:
     // 판정 노티파이 이벤트 (Event.HitCheck.Open / Close)
     void OnHitCheckEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
 
-    void OpenWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh);
-    void CloseWindow(const UROPAnimNotifyState_HitCheck* Notify, const USkeletalMeshComponent* Mesh);
+    void OpenWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
+    void CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
 
     // 때릴 수 있는 대상인지 확인하는 함수 -> Hurtbox반환 없으면 nullptr
     UROPHurtboxComponent* GetHittableHurtbox(AActor* Target) const;
