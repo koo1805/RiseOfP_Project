@@ -158,6 +158,11 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
 
     else
     {
+        if (!IsValid(SkillsData.Get()))
+        {
+            return Desc + TEXT("\n Not Valid SkillsData.");
+        }
+
         // 후보 모음 가져오기
         const TArray<FROPSkillCandidate>& Skills =
             CandidateType == EROPSkillCandidate::Normal

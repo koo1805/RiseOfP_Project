@@ -16,6 +16,13 @@ void UROPAnimNotifyState_InputWindow::NotifyBegin(USkeletalMeshComponent* MeshCo
     SendWindowEvent(MeshComp, Animation, ROPGameplayTags::Event_InputWindow_Open);
 }
 
+void UROPAnimNotifyState_InputWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
+{
+    Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+
+    SendWindowEvent(MeshComp, Animation, ROPGameplayTags::Event_InputWindow_Open);
+}
+
 void UROPAnimNotifyState_InputWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
     Super::NotifyEnd(MeshComp, Animation, EventReference);
