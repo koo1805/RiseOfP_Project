@@ -23,11 +23,18 @@ struct FAnimMontageInstance;
  *
  * 같은 몽타주가 겹쳐 재생될 때(콤보 순환) 다른 인스턴스를 건드리지 않도록
  * 노티파이 컨텍스트의 몽타주 인스턴스 ID로 대상을 찾는다. 그래서 몽타주 타임라인에 놓아야 동작한다.
+ *
+ * 겹쳐 재생될 때 재생마다 시작 / 끝을 따로 받도록 NoMergeOnConcurrentPlay를 켠다 (생성자).
+ * 엔진의 기본 동작은 같은 노티파이를 하나로 합치는 것이라, 이전 재생이 블렌드 아웃 중일 때 같은 몽타주를 다시 재생하면
+ * 새 재생의 시작이 불리지 않아 배율이 걸리지 않는다. (2026-12-15 지연 로그 : 연속 대시에서 클라이언트만 1.0배로 재생되어 위치 보정이 이어졌다)
  */
 UCLASS(Blueprintable, meta = (DisplayName = "Anim Play Rate (ROP)"))
 class RISEOFP_API UROPAnimNotifyState_AnimPlayRate : public UAnimNotifyState
 {
     GENERATED_BODY()
+
+public:
+    UROPAnimNotifyState_AnimPlayRate();
 
 public:
     virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;

@@ -4,8 +4,10 @@
 #include "ROPCharacterMovementComponent.h"
 #include <GameFramework/Character.h>
 #include <Animation/AnimMontage.h>
+#include <Animation/AnimNotifyState/ROPAnimNotifyState_RootMotionScale.h>
 #include <AbilitySystemInterface.h>
 #include <AbilitySystemComponent.h>
+#include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Net/UnrealNetwork.h>
@@ -67,6 +69,22 @@ void UROPCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const
 	{
 		OnPostUpdateMoveStateFlags();
 	}
+
+    /* 임시 측정용 (2026-12-15, ROP.Debug.ComboNet 2) : 루트 모션 몽타주 재생 중 이동 하나마다
+       몽타주 위치 / 재생 속도 / 루트 모션 배율 / 위치를 찍는다. 서버와 클라이언트 로그를 MT(이동 시각)로 나란히 놓고 비교한다.
+       보정 후 재실행(bClientUpdating)과 다른 클라이언트의 화면(SimulatedProxy)은 찍지 않는다 */
+    if (CharacterOwner && !CharacterOwner->bClientUpdating && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy && CharacterOwner->IsPlayerControlled())
+    {
+        static const IConsoleVariable* ComboNetCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.ComboNet"));
+        const FAnimMontageInstance* TraceMontageInstance = (ComboNetCVar && ComboNetCVar->GetInt() >= 2) ? CharacterOwner->GetRootMotionAnimMontageInstance() : nullptr;
+        if (TraceMontageInstance && UpdatedComponent)
+        {
+            const FVector TraceLocation = UpdatedComponent->GetComponentLocation();
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveTrace dt=%.4f rate=%.3f scale=%.3f loc=(%.1f, %.1f) yaw=%.1f"),
+                *ROPComboNetDebug::Describe(CharacterOwner), DeltaSeconds, TraceMontageInstance->GetPlayRate(),
+                CharacterOwner->GetAnimRootMotionTranslationScale(), TraceLocation.X, TraceLocation.Y, UpdatedComponent->GetComponentRotation().Yaw);
+        }
+    }
 }
 
 UROPCharacterMovementComponent::UROPCharacterMovementComponent()
@@ -125,6 +143,46 @@ void UROPCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
     if (CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy)
     {
         MovementStateFlags = ResolveMovementStateFlags();
+
+        /* 이어서 엔진이 이번 이동의 루트 모션을 뽑는다. 그 전에 배율을 정해 둔다 */
+        UpdateAnimRootMotionTranslationScale();
+    }
+}
+
+void UROPCharacterMovementComponent::UpdateAnimRootMotionTranslationScale()
+{
+    if (!CharacterOwner)
+    {
+        return;
+    }
+
+    float NewScale = 1.f;
+
+    /* 지금 루트 모션을 내는 몽타주의 재생 위치가 배율 구간 안인지 본다.
+       (끊겨서 블렌드 아웃 중인 이전 몽타주는 루트 모션을 내지 않으므로 여기에 잡히지 않는다) */
+    if (const FAnimMontageInstance* MontageInstance = CharacterOwner->GetRootMotionAnimMontageInstance())
+    {
+        if (const UAnimMontage* Montage = MontageInstance->Montage)
+        {
+            const float Position = MontageInstance->GetPosition();
+
+            for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
+            {
+                const UROPAnimNotifyState_RootMotionScale* ScaleNotify = Cast<UROPAnimNotifyState_RootMotionScale>(NotifyEvent.NotifyStateClass);
+                /* 시작 쪽에 조금 여유를 둔다. 0초부터 놓은 구간의 실제 시작 시각이 0보다 조금 크게 저장되어 있어서(0.0001초),
+                   여유가 없으면 몽타주 위치가 0인 첫 이동에는 배율이 걸리지 않는다 */
+                if (ScaleNotify && Position >= NotifyEvent.GetTriggerTime() - 0.001f && Position <= NotifyEvent.GetEndTriggerTime())
+                {
+                    NewScale = ScaleNotify->GetTranslationScale();
+                    break;
+                }
+            }
+        }
+    }
+
+    if (!FMath::IsNearlyEqual(CharacterOwner->GetAnimRootMotionTranslationScale(), NewScale))
+    {
+        CharacterOwner->SetAnimRootMotionTranslationScale(NewScale);
     }
 }
 
@@ -148,9 +206,45 @@ void UROPCharacterMovementComponent::MoveAutonomous(float ClientTimeStamp,
 
         /* 캐릭터 방향을 클라이언트의 이동 시작 방향으로 (서버가 원격 플레이어의 이동을 처리할 때만) */
         OnMoveAutonomous_FacingUpdate(*CurrentCustomNetworkMoveData);
+
+        /* 이동 입력으로 동작을 끝낸 이동이면 서버도 이 이동을 처리하기 전에 끝낸다 */
+        OnMoveAutonomous_MoveCancel(NewAccel);
+    }
+
+    /* 서버 : 지금 처리하는 이동의 클라이언트 시각. 이 이동을 처리하는 동안 실행되는 몽타주 노티파이가 읽는다.
+       (클라이언트의 보정 후 재실행도 이 함수를 거치므로 서버일 때만 저장한다) */
+    if (CharacterOwner && CharacterOwner->HasAuthority())
+    {
+        ServerClientMoveTimeStamp = ClientTimeStamp;
+        bHasServerClientMoveTimeStamp = true;
     }
 
     Super::MoveAutonomous(ClientTimeStamp, DeltaTime, CompressedFlags, NewAccel);
+}
+
+void UROPCharacterMovementComponent::OnClientTimeStampResetDetected()
+{
+    Super::OnClientTimeStampResetDetected();
+
+    /* 엔진은 이 함수를 부른 직후 서버 기준값(CurrentClientTimeStamp)에서 MinTimeBetweenTimeStampResets를 뺀다.
+       이어서 처리되는 이동(MoveAutonomous)은 되돌려진 시각으로 온다. 저장해 둔 시각과 기록을 같은 양만큼 옮겨 둔다 */
+    if (bHasServerClientMoveTimeStamp)
+    {
+        ServerClientMoveTimeStamp -= MinTimeBetweenTimeStampResets;
+    }
+
+    OnServerClientMoveTimeStampReset.Broadcast(MinTimeBetweenTimeStampResets);
+}
+
+bool UROPCharacterMovementComponent::GetServerClientMoveTimeStamp(float& OutTimeStamp) const
+{
+    if (!bHasServerClientMoveTimeStamp)
+    {
+        return false;
+    }
+
+    OutTimeStamp = ServerClientMoveTimeStamp;
+    return true;
 }
 
 void UROPCharacterMovementComponent::ClientAdjustRootMotionPosition_Implementation(float TimeStamp, float ServerMontageTrackPosition, FVector ServerLoc, FVector_NetQuantizeNormal ServerRotation, float ServerVelZ, FMovementBaseInterfaceData* ServerMovementBaseInterfaceData, FName ServerBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode)
@@ -329,6 +423,57 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_FacingUpdate(const FROPCha
 
     Rotation.Yaw = InNetworkMoveData.StartYaw;
     MoveUpdatedComponent(FVector::ZeroVector, Rotation, false);
+}
+
+void UROPCharacterMovementComponent::ControlledCharacterMove(const FVector& InputVector, float DeltaSeconds)
+{
+    UpdateMoveCancelInput(InputVector);
+
+    /* 질주 입력은 이 머신이 보기에 질주가 막혀 있지 않을 때만 이동에 싣는다.
+       탈진이 풀리는 순간은 서버가 먼저 안다 (태그가 복제로 온다). 입력을 그대로 실어 보내면 서버만 먼저 질주를 시작해
+       왕복 지연 동안 서버가 더 빨리 달린다 (보정 최대 약 50 cm). 막혀 보이는 동안 입력을 빼 두면,
+       이 머신에서 탈진이 풀린 이동부터 양쪽이 함께 질주를 시작한다. (서버는 자기 쪽 차단도 그대로 검사한다) */
+    SetMovementInputFlag(EROPMovementInputFlags::Sprint, HasAnyTagForInputFlag(EROPMovementInputFlags::Sprint) && !IsSprintBlocked());
+
+    Super::ControlledCharacterMove(InputVector, DeltaSeconds);
+}
+
+void UROPCharacterMovementComponent::UpdateMoveCancelInput(const FVector& InputVector)
+{
+    bool bMoveCancel = false;
+
+    if (!InputVector.IsNearlyZero())
+    {
+        if (UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(BoundAbilitySystemComponent.Get()))
+        {
+            bMoveCancel = ASC->EndAbilitiesInMoveWindow();
+        }
+    }
+
+    /* 끝낸 이동 하나에만 켠다 (다음 이동에서는 구간이 열린 어빌리티가 없으므로 꺼진다) */
+    SetMovementInputFlag(EROPMovementInputFlags::MoveCancel, bMoveCancel);
+}
+
+void UROPCharacterMovementComponent::OnMoveAutonomous_MoveCancel(const FVector& NewAccel)
+{
+    /* 서버가 원격 플레이어의 이동을 처리할 때만. (클라이언트의 재실행에서는 하지 않는다 : 그 머신은 이미 끝냈다) */
+    if (!CharacterOwner || !CharacterOwner->HasAuthority() || CharacterOwner->bClientUpdating)
+    {
+        return;
+    }
+
+    if (!EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::MoveCancel) || NewAccel.IsNearlyZero())
+    {
+        return;
+    }
+
+    UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(BoundAbilitySystemComponent.Get());
+    const bool bEnded = ASC && ASC->EndAbilitiesInMoveWindow();
+
+    if (!bEnded && ROPComboNetDebug::IsEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveCancel IGNORED (no ability with the move window open)"), *ROPComboNetDebug::Describe(CharacterOwner));
+    }
 }
 
 void UROPCharacterMovementComponent::OnPostUpdateMoveStateFlags()
@@ -589,7 +734,7 @@ void UROPCharacterMovementComponent::OnClientCorrectionReceived(FNetworkPredicti
     Super::OnClientCorrectionReceived(ClientData, TimeStamp, NewLocation, NewVelocity, NewMovementBaseInterfaceData, NewBaseBoneName, bHasBase, bBaseRelativePosition, ServerMovementMode, ServerGravityDirection);
 }
 
-/* 1 = 공격 중 한도 안에서 클라이언트 위치를 받아들인다 (AttackClientPositionTolerance). 0 = 끔 (비교 시험용) */
+/* 1 = 공격 / 회피 중 한도 안에서 클라이언트 위치를 받아들인다 (AttackClientPositionTolerance). 0 = 끔 (비교 시험용) */
 static TAutoConsoleVariable<int32> CVarROPNetAttackClientPosition(
     TEXT("ROP.Net.AttackClientPosition"), 1,
     TEXT("1 = while attacking, the server accepts the client's position within a tolerance and budget, 0 = always correct"));
@@ -607,13 +752,14 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         return false;
     }
 
-    /* 공격 중이 아니거나 기능이 꺼져 있으면 평소대로 */
+    /* 기능이 꺼져 있으면 평소대로 */
     if (AttackClientPositionTolerance <= 0.f || CVarROPNetAttackClientPosition.GetValueOnGameThread() == 0 || !UpdatedComponent)
     {
         return true;
     }
 
-    if (!HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack))
+    /* 공격과 회피 : 둘 다 루트 모션으로 몬스터 캡슐에 밀고 들어갈 수 있다 */
+    if (!HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack) && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Dodge))
     {
         return true;
     }

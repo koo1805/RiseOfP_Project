@@ -45,9 +45,151 @@ public:
     /* TryActivateAbility 직전 활성화 트리거가 된 입력 태그 지정 */
     void SetLastActivationInputTag(const FGameplayTag& InputTag);
 
+    /**
+     * 입력으로 발동하기 직전, 발동 요청에 실어 보낼 이벤트 데이터를 채운다 (bActivateWithInputEvent를 켠 어빌리티만 불린다).
+     * 조작 중인 머신에서 불리고, 채운 값은 발동 요청과 같은 RPC로 서버에 전달되어 서버의 ActivateAbility도
+     * 같은 TriggerEventData를 받는다. 발동하는 순간 클라이언트만 아는 값(입력 방향 등)을 서버와 맞출 때 쓴다.
+     *
+     *  - 아직 발동 전이라 인스턴스가 아니라 CDO에서 불린다. 멤버 상태를 쓰지 말고 넘겨받은 ActorInfo만 쓴다.
+     *  - EventTag(발동시킨 입력 태그), Instigator, Target은 ASC가 이미 채워 두었다.
+     *  - 서버는 받은 값을 그대로 믿지 않고 범위를 확인해야 한다.
+     */
+    virtual void FillActivationEventData(const FGameplayAbilityActorInfo* ActorInfo, FGameplayEventData& EventData) const {}
+
 public:
+    /* 다른 어빌리티가 발동하면서 이 어빌리티를 끊는 경우, 조작 중인 클라이언트는 취소를 서버에 알리지 않는다.
+       (서버도 그 어빌리티를 발동하면서 스스로 끊는다. UROPAbilitySystemComponent, Cancel For Activation) */
+    virtual void CancelAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateCancelAbility) override;
+
     /* 종료 시 클라이언트 이벤트 수신 연결과 이 발동 앞으로 보관된 이벤트를 정리한다 */
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+#pragma region[Input Window]
+    /*
+     * 입력 구간 조회.
+     * 몽타주의 입력 구간(Input Window (ROP) 노티파이)을 추적하는 어빌리티는 이 함수를 재정의해서
+     * "지금 그 구간이 열려 있는지"를 알려 준다. 추적하지 않는 어빌리티는 항상 false.
+     *
+     * 다른 어빌리티가 이 어빌리티를 끊고 들어와도 되는지 판단할 때 쓴다 (공격 중 회피 구간 등).
+     * 실행 중인 모든 어빌리티를 대상으로 물으려면 UROPAbilitySystemComponent::IsAbilityInputWindowOpen을 쓴다.
+     */
+public:
+    virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const { return false; }
+#pragma endregion
+
+#pragma region[Reserved Input]
+    /*
+     * 선입력 예약 (다른 어빌리티를 끊고 발동하는 어빌리티용).
+     *
+     * 실행 중인 어빌리티의 예약 구간(InputWindow.Reserve)에서 이 어빌리티의 입력이 들어왔는데 아직 발동할 수 없으면
+     * (캔슬 구간이 아직 안 열림), ASC가 그 입력을 기억했다가 입력 구간이 열릴 때 다시 발동을 시도한다.
+     * (UROPAbilitySystemComponent, Reserved Input. 조종하는 머신에서만 동작한다)
+     *
+     * 같은 어빌리티 안에서 이어 가는 입력의 예약(콤보의 다음 타, 회피 중 다시 회피)은 그 어빌리티가 직접 기억한다.
+     * ASC가 다른 입력을 새로 예약하면 ClearReservedInput으로 그 기억을 버리게 한다 (마지막에 누른 입력만 남긴다).
+     */
+public:
+    FORCEINLINE bool ShouldReserveInputWhenBlocked() const
+    {
+        return bReserveInputWhenBlocked;
+    }
+
+    /* 이 어빌리티가 기억해 둔 선입력을 버린다 (기억하는 어빌리티가 재정의한다) */
+    virtual void ClearReservedInput() {}
+
+protected:
+    void SetReserveInputWhenBlocked(bool bEnable) { bReserveInputWhenBlocked = bEnable; }
+
+private:
+    /* 발동이 막혔을 때, 실행 중인 어빌리티의 예약 구간이 열려 있으면 ASC가 이 입력을 기억했다가 다시 시도한다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Input")
+    bool bReserveInputWhenBlocked = false;
+#pragma endregion
+
+#pragma region[Cancel Window]
+    /*
+     * 캔슬 구간 : 다른 어빌리티가 실행 중이어도, 그 어빌리티의 입력 구간이 열려 있으면 끊고 발동한다.
+     * (공격 중 회피 구간에서 회피, 회피 중 공격 구간에서 공격 등. 서로 다른 어빌리티 사이의 전환에 쓴다.
+     *  같은 어빌리티가 몽타주만 바꿔 이어 가는 경우(콤보 넘김, 회피 중 다시 회피)는 그 어빌리티가 입력을 받아 직접 처리한다)
+     *
+     *  - ActivationCancelWindowTags : 이 입력 구간 중 하나라도 열려 있을 때 (실행 중인 어빌리티 중 하나라도. UROPAbilitySystemComponent::IsAbilityInputWindowOpen)
+     *  - CancelWindowBypassTags    : ActivationBlockedTags에 걸리더라도 통과시킬 캐릭터 태그 (그 구간을 가진 어빌리티가 붙이는 상태 태그)
+     *
+     * 통과시키는 것은 "발동을 막는 태그" 하나뿐이다. 실행 중인 어빌리티를 실제로 끊는 것은 엔진의
+     * CancelAbilitiesWithTag로 한다 (발동할 때 그 태그의 어빌리티를 취소. 클라이언트 예측과 서버가 같은 방식으로 처리한다).
+     *
+     * 서버 : 클라이언트의 발동 요청이 서버의 구간 시작보다 조금 먼저 도착하면 아직 발동할 수 없다.
+     *        ASC가 요청을 잠시 보관했다가 구간이 열리면 발동한다 (UROPAbilitySystemComponent, Pending Activation).
+     */
+public:
+    virtual bool DoesAbilitySatisfyTagRequirements(const UAbilitySystemComponent& AbilitySystemComponent, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, OUT FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
+
+protected:
+    void SetActivationCancelWindow(const FGameplayTagContainer& WindowTags, const FGameplayTagContainer& BypassTags);
+
+    /* 캔슬 구간으로 지정한 입력 구간 중 하나라도 지금 열려 있는지 */
+    bool IsActivationCancelWindowOpen(const UAbilitySystemComponent& AbilitySystemComponent) const;
+
+private:
+    /* 캔슬 구간이 열려 있을 때의 태그 조건 검사 (통과시킬 태그를 뺀 캐릭터 태그로 다시 검사한다).
+       MissingOwnedTags : 캐릭터 태그에 더해서 볼 태그 (CollectMissingActivationOwnedTags) */
+    bool SatisfiesTagRequirementsInCancelWindow(const UAbilitySystemComponent& AbilitySystemComponent, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, const FGameplayTagContainer& MissingOwnedTags) const;
+
+    /*
+     * 실행 중인 어빌리티가 붙였어야 하는데 지금 캐릭터 태그에 없는 태그를 모은다 (클라이언트).
+     *
+     * 발동 태그(ActivationOwnedTags)는 개수까지 서버에서 복제되고, 받은 값이 클라이언트의 값을 덮어쓴다.
+     * 같은 태그를 붙이는 어빌리티를 연달아 쓰면(회피 -> 회피, 공격 -> 공격) 서버가 앞의 것을 끝낸 순간의 "0개"가
+     * 이미 다음 것을 실행 중인 클라이언트에 도착해 태그가 잠깐 사라진다.
+     * 그 사이에는 발동 차단 태그 검사가 통과돼 구간 밖에서 캔슬이 나가고, 서버는 그 발동을 거절한다.
+     * 그래서 발동 검사에서는 실행 중인 어빌리티의 발동 태그를 캐릭터 태그에 있는 것으로 함께 본다.
+     */
+    void CollectMissingActivationOwnedTags(const UAbilitySystemComponent& AbilitySystemComponent, FGameplayTagContainer& OutMissingTags) const;
+
+private:
+    /* 이 입력 구간 중 하나라도 열려 있으면 CancelWindowBypassTags에 의한 발동 차단을 통과한다. 비워 두면 캔슬 구간을 쓰지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Cancel Window", meta = (Categories = "InputWindow"))
+    FGameplayTagContainer ActivationCancelWindowTags;
+
+    /* 캔슬 구간이 열려 있을 때 발동을 막지 않는 캐릭터 태그 (하위 태그 포함) */
+    UPROPERTY(EditDefaultsOnly, Category = "Cancel Window")
+    FGameplayTagContainer CancelWindowBypassTags;
+#pragma endregion
+
+#pragma region[Server Driven End]
+    /*
+     * 정상 종료를 서버가 스스로 정하는 어빌리티 (bServerDrivenEnd).
+     *
+     * 예측 어빌리티는 보통 조작 중인 클라이언트가 먼저 끝내고 서버에 종료를 알린다. 그런데 그 알림은 이동 패킷과
+     * 다른 통로로 가서, 서버가 클라이언트와 다른 이동에서 어빌리티를 끝낼 수 있다 (끝난 직후 이동 하나만큼 위치 보정).
+     * 서버의 원격 플레이어 몽타주는 클라이언트 이동 패킷으로 진행되므로, 서버가 자기 몽타주 끝에서 스스로 끝내면
+     * 클라이언트와 같은 이동에서 끝난다.
+     *
+     *  - 켠 어빌리티는 정상 종료를 EndAbilityNormally()로 한다. 조작 중인 클라이언트는 서버에 알리지 않고 끝낸다.
+     *  - 취소(CancelAbility)는 지금처럼 서로 알린다.
+     *  - 클라이언트가 끝낸 직후 보낸 다음 발동 요청은 서버의 이 어빌리티가 아직 끝나기 전에 도착할 수 있다.
+     *    ASC가 그 요청을 잠시 보관했다가 이 어빌리티가 끝나면 발동한다 (UROPAbilitySystemComponent, Pending Activation).
+     */
+public:
+    FORCEINLINE bool IsServerDrivenEnd() const
+    {
+        return bServerDrivenEnd;
+    }
+
+    /* 이동 허용 구간(InputWindow.Allow.Move)에서 이동 입력으로 끝낸다. 조작 중인 머신과 서버가 각자 부른다
+       (서버는 이동 패킷의 MoveCancel 플래그로. UROPAbilitySystemComponent::EndAbilitiesInMoveWindow) */
+    virtual void EndByMoveInput();
+
+protected:
+    void SetServerDrivenEnd(bool bEnable) { bServerDrivenEnd = bEnable; }
+
+    /* 정상 종료. bServerDrivenEnd를 켠 어빌리티의 조작 중인 클라이언트는 서버에 알리지 않는다 */
+    void EndAbilityNormally();
+
+private:
+    UPROPERTY(EditDefaultsOnly, Category = "Network")
+    bool bServerDrivenEnd = false;
+#pragma endregion
 
 #pragma region[Client Event]
     /*

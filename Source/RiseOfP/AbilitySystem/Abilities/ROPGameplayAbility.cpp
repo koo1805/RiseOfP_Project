@@ -10,6 +10,8 @@
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <GlobalDefines/ROPLogDefines.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
 
 UROPGameplayAbility::UROPGameplayAbility()
 {
@@ -55,9 +57,27 @@ void UROPGameplayAbility::PreActivate(const FGameplayAbilitySpecHandle Handle, c
     BindStaminaRegenBlockEvent();
 }
 
+void UROPGameplayAbility::CancelAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateCancelAbility)
+{
+    /* 다른 어빌리티가 발동하면서 이 어빌리티를 끊는 중 (조작 중인 클라이언트) : 서버에 알리지 않는다 */
+    if (bReplicateCancelAbility && IsInstantiated() && IsPredictingClient())
+    {
+        const UROPAbilitySystemComponent* ASC = ActorInfo ? Cast<UROPAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()) : nullptr;
+        if (ASC && ASC->IsCancellingAbilitiesForActivation())
+        {
+            bReplicateCancelAbility = false;
+        }
+    }
+
+    Super::CancelAbility(Handle, ActorInfo, ActivationInfo, bReplicateCancelAbility);
+}
+
 void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-    if (IsEndAbilityValid(Handle, ActorInfo))
+    const bool bEndValid = IsEndAbilityValid(Handle, ActorInfo);
+    const bool bServer = HasAuthority(&ActivationInfo);
+
+    if (bEndValid)
     {
         /* InstancedPerActor라 인스턴스가 다음 발동에 다시 쓰인다. 이전 발동의 수신 연결이 남지 않게 비운다 */
         OnClientEventReceived.Clear();
@@ -77,7 +97,195 @@ void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, co
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+
+    /* 서버 : 이 어빌리티가 끝나기를 기다리며 보관된 발동 요청이 있으면 지금 발동한다.
+       (종료가 미뤄진 경우(ScopeLock)에는 아직 실행 중이므로 실제로 끝났을 때만) */
+    if (bEndValid && bServer && !IsActive())
+    {
+        if (UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+        {
+            ASC->ActivatePendingAbilityActivations();
+        }
+    }
 }
+
+#pragma region[Cancel Window]
+
+void UROPGameplayAbility::SetActivationCancelWindow(const FGameplayTagContainer& WindowTags, const FGameplayTagContainer& BypassTags)
+{
+    ActivationCancelWindowTags = WindowTags;
+    CancelWindowBypassTags = BypassTags;
+}
+
+bool UROPGameplayAbility::IsActivationCancelWindowOpen(const UAbilitySystemComponent& AbilitySystemComponent) const
+{
+    const UROPAbilitySystemComponent* ROPASC = Cast<UROPAbilitySystemComponent>(&AbilitySystemComponent);
+    if (!ROPASC)
+    {
+        return false;
+    }
+
+    for (const FGameplayTag& WindowTag : ActivationCancelWindowTags)
+    {
+        if (ROPASC->IsAbilityInputWindowOpen(WindowTag))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool UROPGameplayAbility::DoesAbilitySatisfyTagRequirements(const UAbilitySystemComponent& AbilitySystemComponent, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, OUT FGameplayTagContainer* OptionalRelevantTags) const
+{
+    /* 클라이언트 : 실행 중인 어빌리티의 발동 태그가 복제로 잠깐 지워졌으면, 있는 것으로 보고 차단 태그를 검사한다 */
+    FGameplayTagContainer MissingOwnedTags;
+    CollectMissingActivationOwnedTags(AbilitySystemComponent, MissingOwnedTags);
+
+    const bool bBlockedByMissingTags = !MissingOwnedTags.IsEmpty() && !ActivationBlockedTags.IsEmpty() && MissingOwnedTags.HasAny(ActivationBlockedTags);
+
+    /* 평소 검사. 실패 이유 태그는 캔슬 구간으로도 통과하지 못했을 때만 넘겨준다 */
+    FGameplayTagContainer FailureTags;
+    if (Super::DoesAbilitySatisfyTagRequirements(AbilitySystemComponent, SourceTags, TargetTags, &FailureTags) && !bBlockedByMissingTags)
+    {
+        return true;
+    }
+
+    if (bBlockedByMissingTags)
+    {
+        FailureTags.AppendTags(MissingOwnedTags.Filter(ActivationBlockedTags));
+    }
+
+    /* 캔슬 구간이 열려 있으면 통과시킬 태그를 빼고 다시 검사한다 */
+    if (!ActivationCancelWindowTags.IsEmpty() && !CancelWindowBypassTags.IsEmpty())
+    {
+        const bool bWindowOpen = IsActivationCancelWindowOpen(AbilitySystemComponent);
+        const bool bSatisfied = bWindowOpen && SatisfiesTagRequirementsInCancelWindow(AbilitySystemComponent, SourceTags, TargetTags, MissingOwnedTags);
+
+        /* 측정 로그 (ROP.Debug.ComboNet) : 캔슬 구간으로 발동을 시도한 결과 */
+        ROP_COMBO_NET_LOG(AbilitySystemComponent.GetAvatarActor(), TEXT("CancelWindow ability=%s windowOpen=%d satisfied=%d fail=%s owned=%s"),
+            *GetName(), bWindowOpen ? 1 : 0, bSatisfied ? 1 : 0, *FailureTags.ToStringSimple(), *AbilitySystemComponent.GetOwnedGameplayTags().ToStringSimple());
+
+        if (bSatisfied)
+        {
+            return true;
+        }
+    }
+
+    if (OptionalRelevantTags)
+    {
+        OptionalRelevantTags->AppendTags(FailureTags);
+    }
+
+    return false;
+}
+
+void UROPGameplayAbility::CollectMissingActivationOwnedTags(const UAbilitySystemComponent& AbilitySystemComponent, FGameplayTagContainer& OutMissingTags) const
+{
+    /* 서버의 태그는 덮어써지지 않는다 */
+    if (AbilitySystemComponent.IsOwnerActorAuthoritative())
+    {
+        return;
+    }
+
+    const FGameplayTagContainer& OwnedTags = AbilitySystemComponent.GetOwnedGameplayTags();
+
+    for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent.GetActivatableAbilities())
+    {
+        if (!Spec.IsActive())
+        {
+            continue;
+        }
+
+        const UROPGameplayAbility* ActiveAbility = Cast<UROPGameplayAbility>(Spec.GetPrimaryInstance());
+        if (!ActiveAbility || !ActiveAbility->IsActive())
+        {
+            continue;
+        }
+
+        for (const FGameplayTag& OwnedTag : ActiveAbility->ActivationOwnedTags)
+        {
+            if (!OwnedTags.HasTagExact(OwnedTag))
+            {
+                OutMissingTags.AddTag(OwnedTag);
+            }
+        }
+    }
+}
+
+bool UROPGameplayAbility::SatisfiesTagRequirementsInCancelWindow(const UAbilitySystemComponent& AbilitySystemComponent, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, const FGameplayTagContainer& MissingOwnedTags) const
+{
+    /* 다른 어빌리티가 이 어빌리티의 태그를 막고 있으면(BlockAbilitiesWithTag) 통과하지 못한다 */
+    if (AbilitySystemComponent.AreAbilityTagsBlocked(GetAssetTags()))
+    {
+        return false;
+    }
+
+    /* 캐릭터 태그에서 통과시킬 태그(하위 태그 포함)를 뺀 것으로 차단 태그를 검사한다 */
+    const FGameplayTagContainer& OwnedTags = AbilitySystemComponent.GetOwnedGameplayTags();
+
+    FGameplayTagContainer CheckedTags = OwnedTags;
+    CheckedTags.AppendTags(MissingOwnedTags);
+    CheckedTags.RemoveTags(CheckedTags.Filter(CancelWindowBypassTags));
+
+    if (!ActivationBlockedTags.IsEmpty() && CheckedTags.HasAny(ActivationBlockedTags))
+    {
+        return false;
+    }
+
+    /* 나머지 조건은 평소와 같다 */
+    if (!ActivationRequiredTags.IsEmpty() && !OwnedTags.HasAll(ActivationRequiredTags))
+    {
+        return false;
+    }
+
+    if (SourceTags)
+    {
+        if ((!SourceBlockedTags.IsEmpty() && SourceTags->HasAny(SourceBlockedTags)) ||
+            (!SourceRequiredTags.IsEmpty() && !SourceTags->HasAll(SourceRequiredTags)))
+        {
+            return false;
+        }
+    }
+
+    if (TargetTags)
+    {
+        if ((!TargetBlockedTags.IsEmpty() && TargetTags->HasAny(TargetBlockedTags)) ||
+            (!TargetRequiredTags.IsEmpty() && !TargetTags->HasAll(TargetRequiredTags)))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+#pragma endregion
+
+#pragma region[Server Driven End]
+
+void UROPGameplayAbility::EndAbilityNormally()
+{
+    /* 조작 중인 클라이언트는 알리지 않는다. 서버가 자기 몽타주 끝에서 스스로 끝낸다.
+       서버는 지금처럼 클라이언트에 알린다 (클라이언트가 이미 끝냈으면 아무 일도 없다) */
+    const bool bReplicateEnd = !(bServerDrivenEnd && IsPredictingClient());
+
+    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, bReplicateEnd, false);
+}
+
+#pragma endregion
+
+#pragma region[Move Cancel]
+
+void UROPGameplayAbility::EndByMoveInput()
+{
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("MoveCancel end ability=%s"), *GetName());
+
+    /* 정상 종료와 같은 방식 : 조작 중인 클라이언트는 알리지 않고 끝내고, 서버는 자기 쪽 이동에서 스스로 끝낸다 */
+    EndAbilityNormally();
+}
+
+#pragma endregion
 
 #pragma region[Stamina Regen Block]
 

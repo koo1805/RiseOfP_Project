@@ -69,6 +69,13 @@ void UROPGA_PlayerComboAttack::OnNotifyAbilityInput(const FInputActionValue& Inp
     }
 }
 
+void UROPGA_PlayerComboAttack::ClearReservedInput()
+{
+    Super::ClearReservedInput();
+
+    ReservedInputTag = FGameplayTag();
+}
+
 void UROPGA_PlayerComboAttack::HandleInputPressed(const FGameplayTag& InputTag)
 {
     /* 현재 동작에 이 입력으로 넘어가는 연결이 없으면 무시 */

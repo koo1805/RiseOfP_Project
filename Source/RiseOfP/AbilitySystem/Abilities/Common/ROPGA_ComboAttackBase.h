@@ -7,6 +7,7 @@
 #include "ROPGA_ComboAttackBase.generated.h"
 
 class UROPAbilityTask_AdvanceCombo;
+class UROPAbilityTask_TrackInputWindow;
 class UAbilityTask_PlayMontageAndWait;
 class UROPAbilityTask_HitTrace;
 class UGameplayEffect;
@@ -54,6 +55,16 @@ public:
                             bool bReplicateEndAbility, 
                             bool bWasCancelled) override;
 
+    /* 발동 직전의 캐릭터 태그를 기억해 둔다 (회피를 끊고 시작할 때, 끊기 전의 회피 상태로 시작 동작을 고른다) */
+    virtual void PreActivate(const FGameplayAbilitySpecHandle Handle,
+                             const FGameplayAbilityActorInfo* ActorInfo,
+                             const FGameplayAbilityActivationInfo ActivationInfo,
+                             FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate,
+                             const FGameplayEventData* TriggerEventData = nullptr) override;
+
+    /* 회피 중에 온 공격 요청은 그 입력의 적용 구간이 열려 있을 때만 받는다 (약공격 -> 약공격 구간, 강공격 -> 강공격 구간) */
+    virtual bool ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const override;
+
     /* 발동 조건 : 스태미나를 쓰는 콤보(StaminaCostEffectClass 지정)는 스태미나가 0보다 커야 시작할 수 있다 */
     virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle,
                            const FGameplayAbilityActorInfo* ActorInfo,
@@ -73,7 +84,7 @@ protected:
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) {}
 
     /* 현재 동작의 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
-    bool IsInputWindowOpen(const FGameplayTag& WindowTag) const;
+    virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
 
     /* 넘김 요청. Link는 GetCurrentLinks에서 고른 현재 동작의 연결. 넘어갔으면 true */
     bool TryAdvance(const FROPComboLink& Link);
@@ -138,9 +149,16 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UROPAbilityTask_AdvanceCombo> AdvanceComboTask;
 
+    /* 콤보 몽타주의 입력 구간 추적 태스크 (지금 어떤 구간이 열려 있는지 기억한다) */
+    UPROPERTY(Transient)
+    TObjectPtr<UROPAbilityTask_TrackInputWindow> InputWindowTask;
+
     /* 현재 동작 몽타주의 대기 태스크 */
     UPROPERTY(Transient)
     TObjectPtr<UAbilityTask_PlayMontageAndWait> ComboMontageTask;
+
+    /* 발동 직전(다른 어빌리티를 끊기 전)의 캐릭터 태그. 시작 동작을 고를 때 쓴다 (PreActivate) */
+    FGameplayTagContainer ActivationOwnerTags;
 
     /* 공격 판정 태스크 (서버에서만 만든다) */
     UPROPERTY(Transient)

@@ -19,6 +19,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Sprint, "Input.Ability.Sprint");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SwitchWeapon, "Input.Ability.SwitchWeapon");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Guard, "Input.Ability.Guard");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Dodge, "Input.Ability.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Attack_Light, "Input.Ability.Attack.Light");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Attack_Heavy, "Input.Ability.Attack.Heavy");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_QuickSlot_Use, "Input.Ability.QuickSlot.Use");
@@ -43,6 +44,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Guard, "Ability.Action.Guard");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack, "Ability.Action.Attack");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_Combo, "Ability.Action.Attack.Combo");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Dodge, "Ability.Action.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
@@ -80,6 +82,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Movement_Immobile, "State.Movement.Immobile");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility, "State.UseAbility");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Attack, "State.UseAbility.Attack");
+    UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Dodge, "State.UseAbility.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable, "State.Invulnerable");
+    UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable_Dodge, "State.Invulnerable.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Back, "State.Dodge.Back");
     UE_DEFINE_GAMEPLAY_TAG(State_TargetLock, "State.TargetLock");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
@@ -99,6 +105,17 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Attack_Heavy, "InputWindow.Apply.Attack.Heavy");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Attack_Charge, "InputWindow.Apply.Attack.Charge");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Link, "InputWindow.Apply.Link");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Dodge, "InputWindow.Apply.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_DoubleDodge, "InputWindow.Apply.DoubleDodge");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow_Move, "InputWindow.Allow.Move");
+#pragma endregion
+
+#pragma region [DefenseWindow]
+    UE_DEFINE_GAMEPLAY_TAG(DefenseWindow, "DefenseWindow");
+    UE_DEFINE_GAMEPLAY_TAG(DefenseWindow_Dodge, "DefenseWindow.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(DefenseWindow_Guard, "DefenseWindow.Guard");
+    UE_DEFINE_GAMEPLAY_TAG(DefenseWindow_Parry, "DefenseWindow.Parry");
 #pragma endregion
 
 #pragma region [Data]
@@ -136,6 +153,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo, "Event.Ability.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo_Advance, "Event.Ability.Combo.Advance");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Dodge_Chain, "Event.Ability.Dodge.Chain");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Depart, "Event.Ability.Stargazer.Depart");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
@@ -163,6 +181,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock, "Event.StaminaRegenBlock");
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Open, "Event.StaminaRegenBlock.Open");
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Close, "Event.StaminaRegenBlock.Close");
+
+    UE_DEFINE_GAMEPLAY_TAG(Event_DefenseWindow, "Event.DefenseWindow");
+    UE_DEFINE_GAMEPLAY_TAG(Event_DefenseWindow_Open, "Event.DefenseWindow.Open");
+    UE_DEFINE_GAMEPLAY_TAG(Event_DefenseWindow_Close, "Event.DefenseWindow.Close");
 #pragma endregion
 
 #pragma region [Item]

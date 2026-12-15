@@ -11,6 +11,7 @@ class UROPAttributeSetCommon;
 class UMotionWarpingComponent;
 class UROPEquipmentActorComponent;
 class UROPActionGroupComponent;
+class UROPDefenseWindowComponent;
 class UROPItemData;
 struct FGameplayTag;
 
@@ -46,6 +47,10 @@ public:
     /* 액션 그룹(애님 레이어, 몽타주) 관리 컴포넌트 반환 */
     UFUNCTION(BlueprintPure, Category = "Character|Component|ActionGroup")
     UROPActionGroupComponent* GetActionGroupComponent() const;
+
+    /* 방어 구간 기록 컴포넌트 반환 (회피 무적, 퍼펙트 가드 등. 서버 전용 데이터) */
+    UFUNCTION(BlueprintPure, Category = "Character|Component|DefenseWindow")
+    UROPDefenseWindowComponent* GetDefenseWindowComponent() const;
 
     /* 현재 체력 / 최대 체력. 공통 AttributeSet이 없으면 0 */
     UFUNCTION(BlueprintPure, Category = "AbilitySystem|Attributes")
@@ -103,6 +108,10 @@ private:
     /* 액션 그룹(애님 레이어, 몽타주) 관리 컴포넌트 */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPActionGroupComponent> ActionGroupComponent;
+
+    /* 방어 구간 기록 컴포넌트 (서버 전용 데이터, 피격 판정이 조회한다) */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPDefenseWindowComponent> DefenseWindowComponent;
 
 protected:
     /* 서버 판정 대상 여부 플래그

@@ -9,8 +9,8 @@
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include "ROPAbilityTask_AdvanceCombo.generated.h"
 
-class UAnimMontage;
 class UROPActionGroupComponent;
+class UROPAbilityTask_TrackInputWindow;
 struct FGameplayEventData;
 struct FROPComboLink;
 
@@ -28,7 +28,9 @@ DECLARE_DELEGATE_RetVal_OneParam(bool, FROPCanAdvanceCombo, const FROPComboLink&
  *
  * 이 태스크가 갖는 것
  *  - 현재 동작 이름과 넘김 횟수
- *  - 현재 동작의 몽타주에서 열려 있는 입력 구간 목록
+ *
+ * 입력 구간(지금 어떤 구간이 열려 있는지)은 어빌리티의 구간 추적 태스크(UROPAbilityTask_TrackInputWindow)가 기억한다.
+ * 이 태스크는 그것을 넘겨받아 조회하고, 구간이 열리는 것을 받아 본다.
  *
  * 어빌리티가 하는 것
  *  - 몽타주 재생 (OnAdvanced를 받아 다음 몽타주 재생)
@@ -48,8 +50,9 @@ class RISEOFP_API UROPAbilityTask_AdvanceCombo : public UAbilityTask
     GENERATED_BODY()
 
 public:
-    /* StartAction : 콤보의 첫 동작 이름 (어빌리티가 이미 재생을 시작한 동작) */
-    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction);
+    /* StartAction : 콤보의 첫 동작 이름 (어빌리티가 이미 재생을 시작한 동작)
+       InInputWindowTask : 어빌리티가 만든 구간 추적 태스크 (콤보 몽타주를 추적 중이어야 한다) */
+    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask);
 
 protected:
     virtual void Activate() override;
@@ -85,7 +88,7 @@ public:
     FROPCanAdvanceCombo CanAdvance;
 
 private:
-    /* 현재 동작과 넘김 횟수를 갱신하고, 열린 구간 목록을 비운 뒤 OnAdvanced 호출 */
+    /* 현재 동작과 넘김 횟수를 갱신하고 OnAdvanced 호출 */
     void AdvanceTo(FName NextAction, FName StartSection);
 
     /* 현재 동작에서 (입력, 적용 구간)이 맞는 연결. 없으면 nullptr */
@@ -110,34 +113,33 @@ private:
 
 #pragma region[Input Window]
     /*
-     * 입력 구간 상태는 이 태스크가 직접 갖는다. (ASC에 태그를 붙이지 않는다)
-     * 몽타주의 입력 구간 노티파이(UROPAnimNotifyState_InputWindow)가 보내는 열림 / 닫힘 GameplayEvent를 받아 관리한다.
+     * 입력 구간 상태는 어빌리티의 구간 추적 태스크(UROPAbilityTask_TrackInputWindow)가 갖는다.
+     * 이 태스크는 그 태스크를 조회하고, 구간이 열릴 때 서버의 보관 요청을 처리한 뒤 어빌리티에 알린다.
      *
-     *  - 현재 동작의 몽타주가 보낸 이벤트만 받는다. (이전 몽타주의 늦은 닫힘, 다른 어빌리티가 재생한 몽타주의 구간은 버린다)
-     *  - 다음 동작으로 넘어가면 목록을 비운다.
-     *  - 태스크가 끝나면(어빌리티 종료) 목록도 함께 사라진다.
-     *
-     * 서버와 클라이언트가 각자 자기 몽타주 기준으로 관리한다.
+     * 다음 동작으로 넘어갈 때 열린 구간 목록을 비우는 것은 어빌리티가 한다.
+     * (새 몽타주를 재생하기 전에 추적 몽타주를 바꾼다. UROPGA_ComboAttackBase::PlayComboMontage)
      */
 public:
     /* 현재 동작의 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
     bool IsInputWindowOpen(const FGameplayTag& WindowTag) const;
 
 public:
-    /* 현재 동작의 몽타주에서 입력 구간이 열림 (열린 구간 태그) */
+    /* 현재 동작의 몽타주에서 입력 구간이 열림 (열린 구간 태그).
+       서버에서 그 구간을 기다리던 넘김 요청이 있었으면 그 요청을 처리하고, 이 델리게이트는 부르지 않는다 */
     FROPOnComboInputWindowOpened OnInputWindowOpened;
 
 private:
-    /* 입력 구간 노티파이가 보낸 이벤트 (Event.InputWindow.Open / Close) */
-    void OnInputWindowEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
-
-    /* 현재 동작의 몽타주 */
-    const UAnimMontage* GetCurrentActionMontage() const;
+    /* 구간 추적 태스크가 알린 구간 열림 / 닫힘 */
+    void HandleInputWindowOpened(const FGameplayTag& WindowTag);
+    void HandleInputWindowClosed(const FGameplayTag& WindowTag);
 
 private:
-    /* 현재 동작의 몽타주에서 열려 있는 입력 구간들 */
-    FGameplayTagContainer OpenInputWindows;
-    FDelegateHandle InputWindowEventHandle;
+    /* 어빌리티의 구간 추적 태스크 */
+    UPROPERTY()
+    TObjectPtr<UROPAbilityTask_TrackInputWindow> InputWindowTask;
+
+    FDelegateHandle InputWindowOpenedHandle;
+    FDelegateHandle InputWindowClosedHandle;
 #pragma endregion
 
 #pragma region[Server Request]

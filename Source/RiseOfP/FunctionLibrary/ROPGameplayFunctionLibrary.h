@@ -10,6 +10,7 @@
 class UROPCharacterMovementComponent;
 class UROPEquipmentActorComponent;
 class UROPActionGroupComponent;
+class UROPDefenseWindowComponent;
 class UROPInventoryManagerComponent;
 class UMotionWarpingComponent;
 class UROPMoveMontageComponent;
@@ -18,6 +19,8 @@ class UROPInputComponent;
 class UROPInteractorComponent;
 class AROPGameStateBase;
 class AROPHUD;
+class USkeletalMeshComponent;
+struct FAnimNotifyEventReference;
 
 /**
  * 게임플레이 시스템에서 공통으로 사용하는 유틸리티 함수 라이브러리
@@ -43,6 +46,10 @@ public:
     /* Pawn, Controller, PlayerState등의 참조관계에서 ActionGroupComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPActionGroupComponent* GetActionGroupComponent(const AActor* Actor);
+
+    /* Pawn, Controller, PlayerState등의 참조관계에서 DefenseWindowComponent(방어 구간 기록, 서버 전용 데이터)를 찾아서 반환 */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPDefenseWindowComponent* GetDefenseWindowComponent(const AActor* Actor);
 
     /* Pawn, Controller, PlayerState등의 참조관계에서 InventoryComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
@@ -93,6 +100,19 @@ public:
     /* UObject Context로부터 GameState 반환. 월드나 GameState가 없거나 ROP GameState가 아니면 nullptr */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary|Game", meta = (WorldContext = "WorldContextObject"))
     static AROPGameStateBase* GetROPGameState(const UObject* WorldContextObject);
+
+    /**
+     * C++ 전용 : 구간 노티파이를 낸 몽타주 재생(인스턴스)이 아직 진행 중인지.
+     * 같은 슬롯 그룹의 다른 몽타주에 밀려나 블렌드 아웃 중이거나 이미 없어진 재생이면 false.
+     * 몽타주가 낸 노티파이가 아니면(시퀀스 등) true.
+     * 끝까지 재생돼 스스로 블렌드 아웃 중인 재생은 true (블렌드 아웃 구간 안에서 시작하는 구간도 알린다).
+     *
+     * 구간의 시작 / 끝을 GameplayEvent로 알리는 노티파이(입력 구간, 방어 구간, 회복 정지 구간)가 보내기 전에 확인한다.
+     * 같은 몽타주를 이전 재생이 블렌드 아웃 중일 때 다시 재생하면, 이전 재생의 구간 끝이 새 재생의 구간 시작보다
+     * 늦게 온다. 받는 쪽은 몽타주로만 구분하므로 이것을 걸러 두지 않으면 새 재생의 구간이 닫힌다.
+     * (끊긴 재생의 구간 끝은 알리지 않는다. 받는 쪽은 어빌리티가 끝나거나 다음 동작으로 넘어갈 때 구간 상태를 스스로 비운다)
+     */
+    static bool IsNotifyMontageInstanceActive(const USkeletalMeshComponent* MeshComp, const FAnimNotifyEventReference& EventReference);
 
     /* C++ 전용 : 원하는 GameState 타입으로 반환 (예: GetROPGameState<AROPGSInGame>(this)). 타입이 다르면 nullptr */
     template <typename T>

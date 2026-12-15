@@ -9,6 +9,7 @@
 #include <Engine/World.h>
 #include <TimerManager.h>
 #include <AbilitySystem/Abilities/ROPGameplayAbility.h>
+#include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Data/ActionGroup/ROPActionGroupData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -21,10 +22,11 @@ static TAutoConsoleVariable<int32> CVarROPComboNetDebug(
     TEXT("ROP.Debug.ComboNet"), 0,
     TEXT("1 = log combo montage / input window / advance request timing on server and client (temporary)"));
 
-UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction)
+UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask)
 {
     UROPAbilityTask_AdvanceCombo* Task = NewAbilityTask<UROPAbilityTask_AdvanceCombo>(OwningAbility);
     Task->CurrentAction = StartAction;
+    Task->InputWindowTask = InInputWindowTask;
 
     return Task;
 }
@@ -33,14 +35,11 @@ void UROPAbilityTask_AdvanceCombo::Activate()
 {
     Super::Activate();
 
-    /* 입력 구간 이벤트 수신. 태그 컨테이너 델리게이트는 하위 태그도 맞춰 주므로
-       상위 태그(Event.InputWindow) 하나로 Open / Close를 모두 받는다.
-       (GenericGameplayEventCallbacks는 보낸 태그와 정확히 같은 태그에 건 것만 호출한다) */
-    if (UAbilitySystemComponent* ASC = AbilitySystemComponent.Get())
+    /* 입력 구간은 어빌리티의 구간 추적 태스크가 기억한다. 구간이 열리고 닫히는 것만 받아 본다 */
+    if (InputWindowTask)
     {
-        InputWindowEventHandle = ASC->AddGameplayEventTagContainerDelegate(
-            FGameplayTagContainer(ROPGameplayTags::Event_InputWindow),
-            FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &ThisClass::OnInputWindowEvent));
+        InputWindowOpenedHandle = InputWindowTask->OnInputWindowOpened.AddUObject(this, &ThisClass::HandleInputWindowOpened);
+        InputWindowClosedHandle = InputWindowTask->OnInputWindowClosed.AddUObject(this, &ThisClass::HandleInputWindowClosed);
     }
 
     /* 서버의 원격 플레이어 어빌리티일 때만 클라이언트의 넘김 요청을 받는다 */
@@ -59,9 +58,10 @@ void UROPAbilityTask_AdvanceCombo::OnDestroy(bool bInOwnerFinished)
 {
     ClearPendingRequest();
 
-    if (UAbilitySystemComponent* ASC = AbilitySystemComponent.Get())
+    if (InputWindowTask)
     {
-        ASC->RemoveGameplayEventTagContainerDelegate(FGameplayTagContainer(ROPGameplayTags::Event_InputWindow), InputWindowEventHandle);
+        InputWindowTask->OnInputWindowOpened.Remove(InputWindowOpenedHandle);
+        InputWindowTask->OnInputWindowClosed.Remove(InputWindowClosedHandle);
     }
 
     if (UROPGameplayAbility* OwningAbility = Cast<UROPGameplayAbility>(Ability))
@@ -69,9 +69,10 @@ void UROPAbilityTask_AdvanceCombo::OnDestroy(bool bInOwnerFinished)
         OwningAbility->OnClientEventReceived.Remove(ClientEventHandle);
     }
 
-    InputWindowEventHandle.Reset();
+    InputWindowOpenedHandle.Reset();
+    InputWindowClosedHandle.Reset();
     ClientEventHandle.Reset();
-    OpenInputWindows.Reset();
+    InputWindowTask = nullptr;
 
     Super::OnDestroy(bInOwnerFinished);
 }
@@ -168,8 +169,8 @@ void UROPAbilityTask_AdvanceCombo::AdvanceTo(FName NextAction, FName StartSectio
     CurrentStartSection = StartSection;
     ++AdvanceCount;
 
-    /* 열린 구간은 이전 동작의 몽타주 것이다. 새 동작에서는 새 몽타주의 구간만 본다 */
-    OpenInputWindows.Reset();
+    /* 열린 구간은 이전 동작의 몽타주 것이다. 어빌리티가 새 몽타주를 재생하기 전에
+       구간 추적 태스크의 추적 몽타주를 바꾸면서 목록이 비워진다 (UROPGA_ComboAttackBase::PlayComboMontage) */
 
     if (ShouldBroadcastAbilityTaskDelegates())
     {
@@ -188,46 +189,12 @@ const UROPActionGroupComponent* UROPAbilityTask_AdvanceCombo::GetActionGroupComp
 
 bool UROPAbilityTask_AdvanceCombo::IsInputWindowOpen(const FGameplayTag& WindowTag) const
 {
-    return WindowTag.IsValid() && OpenInputWindows.HasTagExact(WindowTag);
+    return InputWindowTask && InputWindowTask->IsInputWindowOpen(WindowTag);
 }
 
-void UROPAbilityTask_AdvanceCombo::OnInputWindowEvent(FGameplayTag EventTag, const FGameplayEventData* Payload)
+void UROPAbilityTask_AdvanceCombo::HandleInputWindowOpened(const FGameplayTag& WindowTag)
 {
-    if (!Payload)
-    {
-        return;
-    }
-
-    /* 현재 동작의 몽타주가 보낸 이벤트만 받는다.
-       (다음 동작으로 넘어간 뒤 도착하는 이전 몽타주의 닫힘, 다른 어빌리티가 재생한 몽타주의 구간은 버린다) */
-    const UAnimMontage* CurrentMontage = GetCurrentActionMontage();
-    if (!CurrentMontage || Payload->OptionalObject.Get() != CurrentMontage)
-    {
-        return;
-    }
-
-    /* 어떤 구간인지는 InstigatorTags에 들어 있다 (UROPAnimNotifyState_InputWindow) */
-    const FGameplayTag WindowTag = Payload->InstigatorTags.First();
-    if (!WindowTag.IsValid())
-    {
-        return;
-    }
-
-    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Window %s %s (action=%s)"),
-        EventTag == ROPGameplayTags::Event_InputWindow_Close ? TEXT("CLOSE") : TEXT("OPEN"), *WindowTag.ToString(), *CurrentAction.ToString());
-
-    if (EventTag == ROPGameplayTags::Event_InputWindow_Close)
-    {
-        OpenInputWindows.RemoveTag(WindowTag);
-        return;
-    }
-
-    if (EventTag != ROPGameplayTags::Event_InputWindow_Open)
-    {
-        return;
-    }
-
-    OpenInputWindows.AddTag(WindowTag);
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Window OPEN %s (action=%s)"), *WindowTag.ToString(), *CurrentAction.ToString());
 
     /* 서버 : 이 구간이 열리기를 기다리던 넘김 요청이 있으면 지금 넘긴다 */
     if (PendingRequest.IsSet() && PendingRequest->ApplyWindowTag == WindowTag)
@@ -242,11 +209,9 @@ void UROPAbilityTask_AdvanceCombo::OnInputWindowEvent(FGameplayTag EventTag, con
     }
 }
 
-const UAnimMontage* UROPAbilityTask_AdvanceCombo::GetCurrentActionMontage() const
+void UROPAbilityTask_AdvanceCombo::HandleInputWindowClosed(const FGameplayTag& WindowTag)
 {
-    const UROPActionGroupComponent* ActionGroupComponent = GetActionGroupComponent();
-
-    return ActionGroupComponent ? ActionGroupComponent->GetMontage(CurrentAction) : nullptr;
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Window CLOSE %s (action=%s)"), *WindowTag.ToString(), *CurrentAction.ToString());
 }
 
 #pragma endregion

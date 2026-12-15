@@ -11,6 +11,9 @@ class UAbilitySystemComponent;
 
 DECLARE_MULTICAST_DELEGATE_TwoParams(FOnActiveMovementStateChanged, EROPMovementStateFlags /*OldMovementStateFlags*/, EROPMovementStateFlags /*NewMovementStateFlags*/);
 
+/* 서버 : 원격 플레이어의 클라이언트 이동 시각이 되돌려짐 (되돌려진 양, 초). 이 시각으로 무언가를 기록해 둔 쪽이 같은 양만큼 빼서 맞춘다 */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnServerClientMoveTimeStampReset, float /*ResetAmount*/);
+
 /**
  * @class UROPCharacterMovementComponent
  * @brief 캐릭터 이동 및 Locomotion 상태 관리
@@ -49,6 +52,9 @@ private:
     /** 서버에서 수신한 이동 입력 플래그를 적용한 뒤 해당 이동을 시뮬레이션한다. 클라이언트 재실행 시에는 PrepMoveFor()에서 복원한 입력을 사용한다. */
     virtual void MoveAutonomous(float ClientTimeStamp, float DeltaTime, uint8 CompressedFlags, const FVector& NewAccel) override;
 
+    /** 조작 중인 머신 : 이번 이동을 만들기 전에 이동 입력으로 끝낼 동작이 있는지 본다 (Move Cancel). */
+    virtual void ControlledCharacterMove(const FVector& InputVector, float DeltaSeconds) override;
+
     /**
      * 루트 모션 중 서버 보정 수신 (조작 중인 클라이언트).
      * 엔진은 클라이언트의 "지금 재생 중인 루트 모션 몽타주" 위치를 서버가 보낸 값으로 맞춘 뒤, 저장된 이동을 재실행하며
@@ -63,12 +69,20 @@ private:
      */
     virtual void ClientAdjustRootMotionPosition_Implementation(float TimeStamp, float ServerMontageTrackPosition, FVector ServerLoc, FVector_NetQuantizeNormal ServerRotation, float ServerVelZ, FMovementBaseInterfaceData* ServerMovementBaseInterfaceData, FName ServerBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode) override;
 
-    /* 공격 중 클라이언트 위치 허용 (AttackClientPositionTolerance 설명 참고). 한도 안이면 오류로 보지 않고, 이어서 클라이언트 위치를 채택한다 */
+    /* 공격 / 회피 중 클라이언트 위치 허용 (AttackClientPositionTolerance 설명 참고). 한도 안이면 오류로 보지 않고, 이어서 클라이언트 위치를 채택한다 */
     virtual bool ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
     virtual bool ServerShouldUseAuthoritativePosition(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode) override;
 
     /* 임시 측정용 (ROP.Debug.ComboNet) : 서버 보정을 받은 순간의 클라이언트 위치 / 방향과 서버 위치를 찍는다 */
     virtual void OnClientCorrectionReceived(class FNetworkPredictionData_Client_Character& ClientData, float TimeStamp, FVector NewLocation, FVector NewVelocity, FMovementBaseInterfaceData* NewMovementBaseInterfaceData, FName NewBaseBoneName, bool bHasBase, bool bBaseRelativePosition, uint8 ServerMovementMode, FVector ServerGravityDirection) override;
+
+    /**
+     * 서버 : 클라이언트가 이동 시각을 되돌렸다.
+     * 이동 시각은 float라 값이 커질수록 정밀도가 떨어지므로, 엔진은 MinTimeBetweenTimeStampResets(240초)를 넘으면 그만큼 빼서 작게 유지한다.
+     * 서버는 받은 시각이 크게 작아진 것으로 이를 알아채고 이 함수를 부른 뒤 자기 기준값에서도 같은 양을 뺀다.
+     * 저장해 둔 이동 시각(ServerClientMoveTimeStamp)을 같은 양만큼 빼고, 이 시각으로 기록해 둔 쪽에 알린다.
+     */
+    virtual void OnClientTimeStampResetDetected() override;
 
     /* 종료 시 ASC 태그 이벤트 연결 해제 */
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -134,8 +148,21 @@ public:
     /* 현재 실제 수행중인 이동 상태 반환(Authority 전용) */
     FORCEINLINE EROPMovementStateFlags GetActiveMovementStateFlags() const { return ActiveMovementStateFlags; }
 
+    /**
+     * 서버가 마지막으로 처리한(지금 처리 중인) 원격 플레이어 이동의 클라이언트 시각.
+     * 서버의 몽타주는 클라이언트 이동으로 진행되고 노티파이도 그 이동을 처리하는 동안 실행되므로,
+     * 노티파이 안에서 읽으면 "그 플레이어의 화면에서 노티파이가 울린 시각"이 된다. (방어 구간 기록이 쓴다)
+     * 서버가 원격 플레이어의 이동을 처리한 적이 없으면(몬스터, 리슨 서버의 호스트, 클라이언트) false.
+     * 엔진이 이 시각을 주기적으로 되돌린다(MinTimeBetweenTimeStampResets). 받은 시각을 보관해 두고 나중 시각과 비교하려면
+     * OnServerClientMoveTimeStampReset에 연결해 되돌려진 양만큼 보관한 시각에서 뺀다.
+     */
+    bool GetServerClientMoveTimeStamp(float& OutTimeStamp) const;
+
 public:
     FOnActiveMovementStateChanged OnActiveMovementStateChanged;
+
+    /* 서버 : 클라이언트 이동 시각이 되돌려짐 (GetServerClientMoveTimeStamp로 받은 시각을 기록해 둔 쪽이 연결한다) */
+    FOnServerClientMoveTimeStampReset OnServerClientMoveTimeStampReset;
 
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
@@ -151,6 +178,21 @@ private:
      */
     void OnMoveAutonomous_FacingUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
 
+    /**
+     * Move Cancel (이동 허용 구간에서 이동 입력으로 동작 끝내기).
+     *
+     * 동작(공격 / 회피) 몽타주의 뒷부분에는 이동 허용 구간(InputWindow.Allow.Move)이 있다. 그 구간에서 이동 입력이 들어오면
+     * 동작을 끝내고 평소 이동으로 돌아간다. "언제 걷기로 넘어가는가"가 서버와 클라이언트에서 같은 이동이어야 하므로
+     * 따로 통보하지 않고 이동 패킷에 MoveCancel 플래그를 실어 보낸다 (질주 / 가드와 같은 방식).
+     *
+     *  - 조작 중인 머신 (UpdateMoveCancelInput) : 이동을 만들기 직전에, 이동 입력이 있고 구간이 열린 어빌리티가 있으면
+     *    그 어빌리티를 끝내고 이번 이동에 플래그를 켠다. 이번 이동부터 루트 모션이 아니라 입력으로 움직인다.
+     *  - 서버 (OnMoveAutonomous_MoveCancel) : 플래그가 실린 이동을 처리하기 직전에 같은 방식으로 끝낸다.
+     *    서버에서도 그 구간이 열려 있어야 끝난다 (클라이언트가 임의로 동작을 끊을 수 없다).
+     */
+    void UpdateMoveCancelInput(const FVector& InputVector);
+    void OnMoveAutonomous_MoveCancel(const FVector& NewAccel);
+
     /* OnMovementUpdated 후 상태 플래그 업데이트 (Authority 전용) */
     void OnPostUpdateMoveStateFlags();
 
@@ -164,6 +206,14 @@ private:
 
     /* 이동 입력 플래그와 조건으로부터 이동 상태 플래그를 결정 */
     EROPMovementStateFlags ResolveMovementStateFlags() const;
+
+    /**
+     * 루트 모션 이동 배율 갱신 (이동을 계산하기 직전, 조작 중인 클라이언트와 서버).
+     * 지금 루트 모션을 내는 몽타주의 재생 위치가 "Root Motion Scale (ROP)" 구간 안이면 그 배율을, 아니면 1을
+     * 엔진의 ACharacter::SetAnimRootMotionTranslationScale에 넣는다. 엔진이 루트 모션을 뽑을 때 이 값을 이동량에 곱한다.
+     * 다른 클라이언트의 화면(SimulatedProxy)은 엔진이 이 값을 복제해 주므로 건드리지 않는다.
+     */
+    void UpdateAnimRootMotionTranslationScale();
 
     /* 질주 차단 태그(State.Sprint.Block 및 하위 태그) 보유 여부 */
     bool IsSprintBlocked() const;
@@ -238,9 +288,9 @@ private:
 
 private:
     /**
-     * 공격 중 클라이언트 위치 허용 (서버). State.UseAbility.Attack 동안 서버가 계산한 위치와 클라이언트가 보낸 위치의 차이가
+     * 공격 / 회피 중 클라이언트 위치 허용 (서버). State.UseAbility.Attack 또는 State.UseAbility.Dodge 동안 서버가 계산한 위치와 클라이언트가 보낸 위치의 차이가
      * 이 거리(cm) 이내면 보정하지 않고 클라이언트 위치를 받아들인다. 0이면 끔.
-     * 몬스터에 붙어 공격하면 루트 모션이 몬스터 캡슐에 막히는 위치가 서버와 클라이언트에서 달라서(몬스터 위치가 지연만큼 다름)
+     * 몬스터에 붙어 공격 / 회피하면 루트 모션이 몬스터 캡슐에 막히는 위치가 서버와 클라이언트에서 달라서(몬스터 위치가 지연만큼 다름)
      * 보정이 계속 이어진다. 계산을 맞춰서는 없앨 수 없는 차이라 한도 안에서 클라이언트를 따른다.
      * 한도를 넘는 차이(순간이동 등)는 평소처럼 서버가 보정한다. 콘솔 변수 ROP.Net.AttackClientPosition 0 으로 끌 수 있다.
      */
@@ -260,4 +310,9 @@ private:
 
     /* 이번 이동에서 받아들이기로 한 차이. ServerExceedsAllowablePositionError가 정하고 ServerShouldUseAuthoritativePosition이 쓴다 */
     float PendingAcceptedClientError = -1.f;
+
+private:
+    /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */
+    float ServerClientMoveTimeStamp = 0.f;
+    bool bHasServerClientMoveTimeStamp = false;
 };

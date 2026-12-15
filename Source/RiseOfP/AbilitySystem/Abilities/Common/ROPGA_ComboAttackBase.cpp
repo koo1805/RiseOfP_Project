@@ -7,13 +7,14 @@
 #include <Animation/AnimInstance.h>
 #include <Animation/AnimMontage.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_AdvanceCombo.h>
+#include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
+#include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Data/ActionGroup/ROPActionGroupData.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
-
 #include <AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
@@ -36,8 +37,63 @@ UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
 
+    /* 회피 중이라도 그 회피 몽타주의 공격 구간이 열려 있으면 발동한다 (회피 -> 공격 캔슬).
+       발동하면서 회피 어빌리티를 취소한다. 어느 입력이 어느 구간에서 되는지는 ShouldAbilityRespondToEvent가 확인한다 */
+    FGameplayTagContainer CancelWindows;
+    CancelWindows.AddTag(ROPGameplayTags::InputWindow_Apply_Attack_Light);
+    CancelWindows.AddTag(ROPGameplayTags::InputWindow_Apply_Attack_Heavy);
+    SetActivationCancelWindow(CancelWindows, FGameplayTagContainer(ROPGameplayTags::State_UseAbility_Dodge));
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Dodge);
+
+    /* 회피의 예약 구간에서 미리 누른 공격은 공격 구간이 열릴 때 발동한다 */
+    SetReserveInputWhenBlocked(true);
+
     /* 조작 중인 클라이언트에서 바로 몽타주를 재생하고 서버가 확정한다 */
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
+
+    /* 정상 종료는 서버가 자기 몽타주 끝에서 스스로 한다 (클라이언트와 같은 이동에서 끝난다) */
+    SetServerDrivenEnd(true);
+}
+
+void UROPGA_ComboAttackBase::PreActivate(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, FOnGameplayAbilityEnded::FDelegate* OnGameplayAbilityEndedDelegate, const FGameplayEventData* TriggerEventData)
+{
+    /* 엔진의 PreActivate가 CancelAbilitiesWithTag의 어빌리티(회피)를 취소하면 그 어빌리티가 붙인 태그가 사라진다.
+       시작 동작은 끊기 전의 상태(회피 중이었는지, 뒤로 회피 중이었는지)로 고르므로 먼저 기억해 둔다 */
+    ActivationOwnerTags.Reset();
+    if (const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr)
+    {
+        ASC->GetOwnedGameplayTags(ActivationOwnerTags);
+    }
+
+    Super::PreActivate(Handle, ActorInfo, ActivationInfo, OnGameplayAbilityEndedDelegate, TriggerEventData);
+}
+
+bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const
+{
+    if (!Super::ShouldAbilityRespondToEvent(ActorInfo, Payload))
+    {
+        return false;
+    }
+
+    const UROPAbilitySystemComponent* ASC = ActorInfo ? Cast<UROPAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()) : nullptr;
+    if (!ASC || !Payload || !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_UseAbility_Dodge))
+    {
+        return true;
+    }
+
+    /* 회피를 끊고 시작하는 공격 : 누른 입력의 적용 구간이 열려 있어야 한다.
+       (발동 조건의 태그 검사는 두 구간 중 하나만 열려 있어도 통과시킨다) */
+    if (Payload->EventTag == ROPGameplayTags::Input_Ability_Attack_Light)
+    {
+        return ASC->IsAbilityInputWindowOpen(ROPGameplayTags::InputWindow_Apply_Attack_Light);
+    }
+
+    if (Payload->EventTag == ROPGameplayTags::Input_Ability_Attack_Heavy)
+    {
+        return ASC->IsAbilityInputWindowOpen(ROPGameplayTags::InputWindow_Apply_Attack_Heavy);
+    }
+
+    return true;
 }
 
 void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -46,15 +102,9 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 
     /* 시작 동작 (플레이어 : 시작 입력과 캐릭터 태그, 클라이언트와 서버가 같은 결과를 얻는다 / 몬스터 : 이벤트로 받은 이름) */
     const FROPComboData* ComboData = GetComboData();
-    const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 
-    FGameplayTagContainer OwnerTags;
-    if (ASC)
-    {
-        ASC->GetOwnedGameplayTags(OwnerTags);
-    }
-
-    const FName StartAction = ComboData ? ResolveStartAction(TriggerEventData, *ComboData, OwnerTags) : NAME_None;
+    /* 캐릭터 태그는 발동 직전(회피를 끊기 전)에 기억해 둔 것을 쓴다 (PreActivate) */
+    const FName StartAction = ComboData ? ResolveStartAction(TriggerEventData, *ComboData, ActivationOwnerTags) : NAME_None;
     if (StartAction.IsNone())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -70,6 +120,17 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     /* 시작 동작의 타격 기록을 비운다 (InstancedPerActor라 이전 발동의 기록이 남아 있을 수 있다) */
     StaminaConsumedHitIndices.Reset();
 
+    /* 입력 구간 추적. 재생 직후 같은 프레임에 구간이 열릴 수 있으므로 몽타주보다 먼저 시작한다.
+       추적할 몽타주는 PlayComboMontage가 재생 직전에 지정한다 */
+    InputWindowTask = UROPAbilityTask_TrackInputWindow::CreateTrackInputWindowTask(this);
+    if (!InputWindowTask)
+    {
+        EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+        return;
+    }
+
+    InputWindowTask->ReadyForActivation();
+
     if (!PlayComboMontage(StartAction))
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -77,7 +138,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     }
 
     /* 넘김 태스크. 서버에서는 활성화 시 먼저 도착해 있던 넘김 요청을 바로 처리할 수 있으므로 몽타주 재생 뒤에 만든다 */
-    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction);
+    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction, InputWindowTask);
     if (!AdvanceComboTask)
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -111,6 +172,7 @@ void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
 
         /* 태스크는 어빌리티 종료와 함께 끝난다. InstancedPerActor라 다음 발동에 이전 태스크를 가리키지 않게 비운다 */
         AdvanceComboTask = nullptr;
+        InputWindowTask = nullptr;
         ComboMontageTask = nullptr;
         HitTraceTask = nullptr;
         StaminaConsumedHitIndices.Reset();
@@ -144,7 +206,7 @@ const FROPComboData* UROPGA_ComboAttackBase::GetComboData() const
 
 bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) const
 {
-    return AdvanceComboTask && AdvanceComboTask->IsInputWindowOpen(WindowTag);
+    return InputWindowTask && InputWindowTask->IsInputWindowOpen(WindowTag);
 }
 
 void UROPGA_ComboAttackBase::HandleInputWindowOpened(const FGameplayTag& WindowTag)
@@ -250,7 +312,14 @@ bool UROPGA_ComboAttackBase::HasStaminaForAction(const UAbilitySystemComponent* 
         return true;
     }
 
-    return ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) > 0.f;
+    if (ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) > 0.f)
+    {
+        return true;
+    }
+
+    /* 서버 : 스태미나가 막 0이 된 직후에는 그 사실을 아직 모르는 클라이언트의 요청을 받아 준다 */
+    const UROPAbilitySystemComponent* ROPASC = Cast<UROPAbilitySystemComponent>(ASC);
+    return ROPASC && ROPASC->IsInStaminaExhaustGrace();
 }
 
 float UROPGA_ComboAttackBase::ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const
@@ -347,14 +416,23 @@ bool UROPGA_ComboAttackBase::PlayComboMontage(const FName& ActionName, const FNa
         ComboMontageTask = nullptr;
     }
 
-    ComboMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, Montage, ComboMontagePlayRate, StartSection);
+    /* 이제부터 이 몽타주의 입력 구간만 본다. 이전 동작에서 열려 있던 구간 목록은 여기서 비워진다 */
+    if (InputWindowTask)
+    {
+        InputWindowTask->SetTrackedMontage(Montage);
+    }
+
+    /* 어빌리티는 블렌드 아웃이 시작될 때가 아니라 몽타주가 완전히 끝났을 때 끝난다 (OnCompleted).
+       블렌드 아웃 구간에도 입력 구간이 살아 있어, 끝자락 입력이 새 공격이 아니라 다음 동작으로 이어진다.
+       마지막 인자(bAllowInterruptAfterBlendOut) : 블렌드 아웃 도중 다른 몽타주에 끊겨도 OnInterrupted를 받는다.
+       꺼 두면 그 경우 아무 신호도 오지 않아 어빌리티가 끝나지 않고 남는다 */
+    ComboMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, Montage, ComboMontagePlayRate, StartSection, true, 1.f, 0.f, true);
     if (!ComboMontageTask)
     {
         return false;
     }
 
     ComboMontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnComboMontageFinished);
-    ComboMontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnComboMontageFinished);
     ComboMontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnComboMontageCancelled);
     ComboMontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnComboMontageCancelled);
     ComboMontageTask->ReadyForActivation();
@@ -394,8 +472,8 @@ void UROPGA_ComboAttackBase::HandleComboRejected()
 
 void UROPGA_ComboAttackBase::OnComboMontageFinished()
 {
-    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("MontageFinished (completed / blend out)"));
-    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("MontageFinished (completed)"));
+    EndAbilityNormally();
 }
 
 void UROPGA_ComboAttackBase::OnComboMontageCancelled()

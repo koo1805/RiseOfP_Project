@@ -15,6 +15,11 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Game/State/ROPGameStateBase.h>
 #include <Engine/Engine.h>
+#include <Components/SkeletalMeshComponent.h>
+#include <Animation/AnimInstance.h>
+#include <Animation/AnimMontage.h>
+#include <Animation/AnimNotifies/AnimNotify.h>
+#include <Animation/ActiveMontageInstanceScope.h>
 
 UROPCharacterMovementComponent* UROPGameplayFunctionLibrary::GetCharacterMovementComponent(const AActor* Actor)
 {
@@ -146,6 +151,80 @@ UROPActionGroupComponent* UROPGameplayFunctionLibrary::GetActionGroupComponent(c
         if (const AROPCharacterBase* BaseCharacter = PlayerState->GetPawn<AROPCharacterBase>())
         {
             return BaseCharacter->GetActionGroupComponent();
+        }
+    }
+
+    return nullptr;
+}
+
+bool UROPGameplayFunctionLibrary::IsNotifyMontageInstanceActive(const USkeletalMeshComponent* MeshComp, const FAnimNotifyEventReference& EventReference)
+{
+    /* 몽타주가 낸 노티파이에만 몽타주 인스턴스 ID가 실려 온다 */
+    const UE::Anim::FAnimNotifyMontageInstanceContext* MontageContext = EventReference.GetContextData<UE::Anim::FAnimNotifyMontageInstanceContext>();
+    if (!MontageContext)
+    {
+        return true;
+    }
+
+    UAnimInstance* AnimInstance = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
+    const FAnimMontageInstance* MontageInstance = AnimInstance ? AnimInstance->GetMontageInstanceForID(MontageContext->MontageInstanceID) : nullptr;
+
+    if (!MontageInstance || !MontageInstance->IsValid())
+    {
+        return false;
+    }
+
+    /* 블렌드 아웃 중이 아니면 진행 중 */
+    if (MontageInstance->IsActive())
+    {
+        return true;
+    }
+
+    /* 블렌드 아웃 중 : 같은 슬롯 그룹에서 새로 재생된 몽타주에 밀려난 재생만 거른다.
+       끝까지 재생돼 스스로 블렌드 아웃 중인 재생은 진행 중으로 본다. 블렌드 아웃 구간 안에서 시작하는 구간
+       (길이가 짧은 대시 몽타주의 공격 / 회피 구간 등)도 알려야 하기 때문이다.
+       (엔진은 재생이 끊긴 것인지를 밖에서 알 수 있게 해 주지 않아, 그 자리를 차지한 다른 재생이 있는지로 판단한다) */
+    const FName GroupName = MontageInstance->Montage->GetGroupName();
+    for (const FAnimMontageInstance* OtherInstance : AnimInstance->MontageInstances)
+    {
+        if (OtherInstance && OtherInstance != MontageInstance && OtherInstance->IsActive() &&
+            OtherInstance->Montage && OtherInstance->Montage->GetGroupName() == GroupName)
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+UROPDefenseWindowComponent* UROPGameplayFunctionLibrary::GetDefenseWindowComponent(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPCharacterBase* BaseCharacter = Cast<AROPCharacterBase>(Actor))
+    {
+        return BaseCharacter->GetDefenseWindowComponent();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        if (const AROPCharacterBase* BaseCharacter = Controller->GetPawn<AROPCharacterBase>())
+        {
+            return BaseCharacter->GetDefenseWindowComponent();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const AROPCharacterBase* BaseCharacter = PlayerState->GetPawn<AROPCharacterBase>())
+        {
+            return BaseCharacter->GetDefenseWindowComponent();
         }
     }
 

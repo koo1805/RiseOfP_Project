@@ -22,13 +22,13 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Sprint);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_SwitchWeapon);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Guard);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Dodge);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Attack_Light);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Attack_Heavy);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_QuickSlot_Use);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Interact);
-    /* 기절 중 셀프 소생 (기절 Ability가 몽타주가 끝난 뒤 바인딩하는 전용 입력) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_SelfRevive);
 #pragma endregion
 
@@ -47,6 +47,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Guard);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack_Combo);
+    /* 회피(대시) (UROPGA_Dodge) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Dodge);
     /* 상호작용 어빌리티 (실행 중 State.Action.Interact). 종류별 하위 태그 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact);
     /* 기절한 동료 소생 (살려 주는 쪽) */
@@ -92,6 +94,15 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement_Immobile);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Attack);
+    /* 회피 중 (UROPGA_Dodge 실행 중, ActivationOwnedTags). State.UseAbility 아래라 가드 / 질주 상태가 꺼진다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Dodge);
+    /* 무적 (서버가 GE로 부여, 모든 클라이언트에 복제). 피격 판정이 맞는 순간에 본다.
+       종류별 하위 태그 : Dodge = 회피 몽타주의 무적 구간 (타격 데이터의 bIgnoreDodge가 무시할 수 있는 무적).
+       임시 이름 : 판정 담당과 합의되면 바꾼다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Invulnerable_Dodge);
+    /* 뒤로 회피하는 중 (잠금 없는 뒤 대시, 뒤 구르기). 회피 -> 공격의 시작 동작을 고를 때 쓴다 (원작 E_BACK_DASH) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodge_Back);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_TargetLock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
@@ -116,6 +127,24 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_Attack_Heavy);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_Attack_Charge);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_Link);
+    /* 회피(대시) 입력 적용 구간 (원작 ApplyInput_Dash). 이 구간이 열려 있으면 실행 중인 동작을 끊고 회피할 수 있다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_Dodge);
+    /* 연속 회피(구르기) 입력 적용 구간 (원작 ApplyInput_DoubleDash). 대시 초반의 짧은 구간. 이때 회피를 누르면 구르기로 이어진다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_DoubleDodge);
+    /* 이동 허용 구간 (원작 AllowInput_Move). 이 구간이 열려 있을 때 이동 입력이 있으면 실행 중인 동작을 끝내고 평소 이동으로 돌아간다.
+       (넘어갈 다음 동작이 없다는 점이 Apply 구간과 다르다. UROPCharacterMovementComponent의 Move Cancel 참고) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Allow);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Allow_Move);
+#pragma endregion
+
+#pragma region [DefenseWindow]
+    /* 방어 구간의 종류. InputWindow와 같이 ASC에 붙지 않고 구간을 구분하는 이름으로만 쓴다.
+       몽타주의 방어 구간 노티파이(UROPAnimNotifyState_DefenseWindow)에 지정하고,
+       서버의 방어 구간 기록(UROPDefenseWindowComponent)이 이 태그로 구간을 남긴다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(DefenseWindow);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(DefenseWindow_Dodge);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(DefenseWindow_Guard);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(DefenseWindow_Parry);
 #pragma endregion
 
 #pragma region [Data]
@@ -157,6 +186,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo_Advance);
+    /* 회피 중 다시 회피 / 구르기 요청 (조작 중인 클라이언트 -> 서버의 같은 어빌리티. FROPDodgeChainPayload) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Dodge_Chain);
     /* 별바라기 사용을 끝냄 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Close);
     /* 별바라기에서 고른 지역으로 출발 준비를 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer. Payload = FROPTravelDestinationId) */
@@ -200,6 +231,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock_Open);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock_Close);
+
+    /* 방어 구간 (UROPAnimNotifyState_DefenseWindow) : 구간 종류는 InstigatorTags(DefenseWindow.*), 보낸 몽타주는 OptionalObject */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_DefenseWindow);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_DefenseWindow_Open);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_DefenseWindow_Close);
 #pragma endregion
 
 #pragma region [Item]

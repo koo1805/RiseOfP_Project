@@ -6,6 +6,8 @@
 #include <GameplayAbilitySpecHandle.h>
 #include <GameplayPrediction.h>
 #include <StructUtils/InstancedStruct.h>
+#include <Abilities/GameplayAbilityTargetTypes.h>
+#include <Abilities/GameplayAbilityTypes.h>
 #include "ROPAbilityStructs.generated.h"
 
 class UROPGameplayAbility;
@@ -89,6 +91,58 @@ struct FROPPendingAbilityClientEvent
 
     /* 서버가 받은 시각 (월드 시간, 초) */
     double ReceivedTime = 0.0;
+};
+
+/**
+ * 서버가 받았지만 아직 발동하지 못한 클라이언트의 어빌리티 발동 요청.
+ * 정상 종료를 서버가 정하는 어빌리티(bServerDrivenEnd)가 서버에서 아직 끝나기 전에 다음 발동 요청이 먼저 도착한 경우,
+ * 그 어빌리티가 끝날 때까지 잠시 보관한다.
+ */
+USTRUCT()
+struct FROPPendingAbilityActivation
+{
+    GENERATED_BODY()
+
+    /* 발동할 어빌리티 */
+    UPROPERTY()
+    FGameplayAbilitySpecHandle AbilityHandle;
+
+    /* 클라이언트의 발동 예측 키 */
+    UPROPERTY()
+    FPredictionKey PredictionKey;
+
+    /* 발동 요청과 함께 온 이벤트 데이터 (bHasEventData가 켜져 있을 때만 쓴다) */
+    UPROPERTY()
+    FGameplayEventData EventData;
+
+    bool bHasEventData = false;
+
+    bool bInputPressed = false;
+
+    /* 서버가 받은 시각 (월드 시간, 초) */
+    double ReceivedTime = 0.0;
+};
+
+/**
+ * 회피 중 다시 회피 / 구르기를 요청할 때 조작 중인 클라이언트가 서버로 보내는 내용.
+ * (방향 값의 뜻은 아래 EROPDodgeDirection. 서버는 범위와 구간을 스스로 확인한다)
+ */
+USTRUCT()
+struct FROPDodgeChainPayload
+{
+    GENERATED_BODY()
+
+    /* 이어 갈 회피 방향 (EROPDodgeDirection 값) */
+    UPROPERTY()
+    uint8 Direction = 0;
+
+    /* 입력 방향 (월드 Yaw, 도). 입력 방향으로 돌아서는 회피에서만 쓴다 */
+    UPROPERTY()
+    float Yaw = 0.f;
+
+    /* 클라이언트 기준 몇 번째 이어 가기인지 (0부터). 서버 값과 다르면 서로 다른 단계에 있다는 뜻이므로 거부한다 */
+    UPROPERTY()
+    int32 ChainCount = 0;
 };
 
 /**
@@ -250,4 +304,80 @@ struct FROPComboAdvancePayload
     /* 클라이언트 기준 몇 번째 넘김인지 (0부터). 서버 값과 다르면 서로 다른 단계에 있다는 뜻이므로 거부한다 */
     UPROPERTY()
     int32 AdvanceCount = 0;
+};
+
+/* 회피 방향. 발동하는 순간 조작 중인 클라이언트가 정해서 발동 요청에 실어 보낸다 (FROPGameplayAbilityTargetData_Dodge) */
+UENUM()
+enum class EROPDodgeDirection : uint8
+{
+    /* 타겟잠금 아님 : 입력 방향으로 돌아서 앞으로 */
+    FreeForward,
+    /* 타겟잠금 아님 : 입력 없음 → 지금 방향 그대로 뒤로 */
+    FreeBack,
+    /* 타겟잠금 중 : 대상을 본 채 앞 / 뒤 / 왼쪽 / 오른쪽 (입력 없음 = 뒤) */
+    LockForward,
+    LockBack,
+    LockLeft,
+    LockRight,
+    /* 연속 회피(구르기) : 대시의 구르기 구간에서 다시 눌렀을 때. 입력 방향으로 돌아서 앞으로 / 입력 없음 → 뒤로 */
+    RollForward,
+    RollBack,
+
+    /* 새 방향은 이 위에 추가한다 (값이 네트워크로 전달되므로 중간에 끼워 넣지 않는다) */
+    Count UMETA(Hidden)
+};
+
+/**
+ * 회피 발동 요청에 실어 보내는 내용 (UROPGA_Dodge).
+ * 입력으로 발동할 때 이벤트 데이터의 TargetData에 담겨 발동 요청과 같은 RPC로 서버에 전달된다
+ * (UROPGameplayAbility::FillActivationEventData → ActivateAbility의 TriggerEventData->TargetData).
+ *
+ * TargetData로 네트워크를 건너려면 아래 세 가지가 모두 있어야 한다. (엔진 FGameplayAbilityTargetDataHandle::NetSerialize)
+ *  - GetScriptStruct 재정의 : 없으면 부모 타입으로 인식되어 필드가 전달되지 않는다.
+ *  - NetSerialize          : 없으면 직렬화할 때 Fatal 로그로 종료된다.
+ *  - TStructOpsTypeTraits의 WithNetSerializer
+ * 구조체 타입 등록은 엔진이 시작할 때 FGameplayAbilityTargetData의 자식 구조체를 모두 찾아 자동으로 한다.
+ */
+USTRUCT()
+struct FROPGameplayAbilityTargetData_Dodge : public FGameplayAbilityTargetData
+{
+    GENERATED_BODY()
+
+    /* 회피 방향 */
+    UPROPERTY()
+    EROPDodgeDirection Direction = EROPDodgeDirection::FreeBack;
+
+    /* 입력 방향 (월드 Yaw, 도). FreeForward에서만 쓴다 */
+    UPROPERTY()
+    float Yaw = 0.f;
+
+public:
+    virtual UScriptStruct* GetScriptStruct() const override
+    {
+        return FROPGameplayAbilityTargetData_Dodge::StaticStruct();
+    }
+
+    bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess)
+    {
+        uint8 DirectionValue = static_cast<uint8>(Direction);
+        Ar << DirectionValue;
+        Ar << Yaw;
+
+        if (Ar.IsLoading())
+        {
+            Direction = static_cast<EROPDodgeDirection>(DirectionValue);
+        }
+
+        bOutSuccess = true;
+        return true;
+    }
+};
+
+template<>
+struct TStructOpsTypeTraits<FROPGameplayAbilityTargetData_Dodge> : public TStructOpsTypeTraitsBase2<FROPGameplayAbilityTargetData_Dodge>
+{
+    enum
+    {
+        WithNetSerializer = true
+    };
 };

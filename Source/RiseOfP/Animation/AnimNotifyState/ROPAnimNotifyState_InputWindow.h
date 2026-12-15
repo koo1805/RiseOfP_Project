@@ -20,7 +20,13 @@
  * 몽타주가 보낸 구간과 섞이지 않고, 받는 쪽이 끝나면 구간 상태도 함께 사라진다.
  *
  * 몽타주가 재생되는 모든 머신에서 각각 실행된다 (복제하지 않는다).
- * 몽타주가 중간에 끊겨도 구간 끝 처리는 불리므로 닫힘 이벤트가 나간다.
+ *
+ * 같은 몽타주가 겹쳐 재생될 때 (이전 재생이 블렌드 아웃 중인데 같은 몽타주를 다시 재생. 연속 대시 등)
+ *  - 재생마다 시작 / 끝을 따로 받도록 NoMergeOnConcurrentPlay를 켠다 (생성자).
+ *    엔진의 기본 동작은 같은 노티파이를 하나로 합쳐서, 새 재생의 구간 열림이 오지 않는다.
+ *  - 끊겼거나 블렌드 아웃 중인 재생의 구간은 알리지 않는다 (열림도 닫힘도).
+ *    받는 쪽은 몽타주로만 구분하므로, 이전 재생의 늦은 닫힘이 새 재생의 구간을 닫지 않게 하기 위함이다.
+ *    그래서 몽타주가 끊기면 닫힘 이벤트는 나가지 않는다. 받는 쪽이 어빌리티 종료 / 다음 동작으로 넘어갈 때 구간 상태를 비운다.
  */
 UCLASS(Blueprintable, meta = (DisplayName = "Input Window (ROP)"))
 class RISEOFP_API UROPAnimNotifyState_InputWindow : public UAnimNotifyState
@@ -28,13 +34,17 @@ class RISEOFP_API UROPAnimNotifyState_InputWindow : public UAnimNotifyState
     GENERATED_BODY()
 
 public:
+    UROPAnimNotifyState_InputWindow();
+
+public:
     virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
+    //virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
     virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
     virtual FString GetNotifyName_Implementation() const override;
 
 private:
-    /* 구간 열림 / 닫힘 이벤트 전송 */
-    void SendWindowEvent(const USkeletalMeshComponent* MeshComp, const UAnimSequenceBase* Animation, const FGameplayTag& EventTag) const;
+    /* 구간 열림 / 닫힘 이벤트 전송. 끊겼거나 블렌드 아웃 중인 재생의 구간은 알리지 않는다 */
+    void SendWindowEvent(const USkeletalMeshComponent* MeshComp, const UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference, const FGameplayTag& EventTag) const;
 
 private:
     /* 어떤 입력 구간인지 */

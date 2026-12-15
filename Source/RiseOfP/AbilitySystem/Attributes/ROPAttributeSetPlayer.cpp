@@ -6,6 +6,7 @@
 #include <GameplayEffectExtension.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <AbilitySystemBlueprintLibrary.h>
+#include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 
 UROPAttributeSetPlayer::UROPAttributeSetPlayer()
 {
@@ -66,7 +67,19 @@ void UROPAttributeSetPlayer::PostGameplayEffectExecute(const FGameplayEffectModC
 
     if (Data.EvaluatedData.Attribute == GetStaminaAttribute())
     {
+        /* 이번 적용 전의 값 (자르기 전 값에서 이번에 더해진 양을 뺀다) */
+        const float PreviousStamina = GetStamina() - Data.EvaluatedData.Magnitude;
+
         SetStamina(FMath::Clamp(GetStamina(), 0.f, GetMaxStamina()));
+
+        /* 양수에서 막 0이 된 순간을 ASC에 알린다. 이미 0인 상태에서 또 소모된 것은 알리지 않는다 (유예가 계속 이어지지 않게) */
+        if (PreviousStamina > 0.f && GetStamina() <= 0.f)
+        {
+            if (UROPAbilitySystemComponent* ROPASC = Cast<UROPAbilitySystemComponent>(GetOwningAbilitySystemComponent()))
+            {
+                ROPASC->NotifyStaminaExhausted();
+            }
+        }
          
         if (GetStamina() <= 0.f)
         {

@@ -5,6 +5,7 @@
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPDefenseWindowComponent.h>
 #include <Item/Data/ROPItemData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <AbilitySystemComponent.h>
@@ -26,6 +27,9 @@ AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer
 
     ActionGroupComponent = CreateDefaultSubobject<UROPActionGroupComponent>(TEXT("ActionGroupComponent"));
     checkf(ActionGroupComponent, TEXT("Invalid ActionGroupComponent"));
+
+    DefenseWindowComponent = CreateDefaultSubobject<UROPDefenseWindowComponent>(TEXT("DefenseWindowComponent"));
+    checkf(DefenseWindowComponent, TEXT("Invalid DefenseWindowComponent"));
 
 	PrimaryActorTick.bCanEverTick = false;
 }
@@ -151,6 +155,11 @@ const UROPAttributeSetCommon* AROPCharacterBase::GetCommonAttributeSet() const
 UROPActionGroupComponent* AROPCharacterBase::GetActionGroupComponent() const
 {
     return ActionGroupComponent;
+}
+
+UROPDefenseWindowComponent* AROPCharacterBase::GetDefenseWindowComponent() const
+{
+    return DefenseWindowComponent;
 }
 
 void AROPCharacterBase::OnHandleEquipmentActorChanged(const FGameplayTag& SlotTag, const FPrimaryAssetId& ItemId, const UROPItemData* ItemData)

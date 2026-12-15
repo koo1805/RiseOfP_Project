@@ -31,6 +31,10 @@ enum class EROPMovementInputFlags : uint8
 
     /* 이동 정지 (상호작용 등). 조작 중인 머신의 태그(State.Movement.Immobile)로 켜진다. Action과 같은 이유로 입력 플래그에 둔다. */
     Immobile = 1 << 6,
+
+    /* 이동 입력으로 실행 중인 동작을 끝냄 (이동 허용 구간 InputWindow.Allow.Move 안에서 이동 입력이 들어온 이동에만 켜진다).
+       서버는 이 플래그가 실린 이동을 처리하기 직전에 같은 동작을 끝낸다 = 클라이언트와 같은 이동에서 걷기로 넘어간다. */
+    MoveCancel = 1 << 7,
 };
 ENUM_CLASS_FLAGS(EROPMovementInputFlags);
 

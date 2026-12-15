@@ -9,6 +9,12 @@
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
 
+UROPAnimNotifyState_AnimPlayRate::UROPAnimNotifyState_AnimPlayRate()
+{
+    /* 같은 몽타주가 겹쳐 재생될 때 재생마다 시작 / 끝을 따로 받는다 (헤더 설명 참고) */
+    NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+}
+
 void UROPAnimNotifyState_AnimPlayRate::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
     Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);

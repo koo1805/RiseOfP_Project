@@ -40,6 +40,9 @@ public:
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
     virtual void OnNotifyAbilityInput(const FInputActionValue& InputActionValue, const FGameplayTag& InputTag, ETriggerEvent InputTrigger) override;
 
+    /* 기억해 둔 다음 타 입력을 버린다 (공격 중에 다른 입력이 예약됐을 때 ASC가 부른다) */
+    virtual void ClearReservedInput() override;
+
 protected:
     virtual FGameplayTag GetStartInputTag(const FGameplayEventData* TriggerEventData) const override;
     virtual void OnComboAdvanced(const FName& NewAction) override;
