@@ -83,10 +83,16 @@ private:
 
 #pragma region[Server Functions]
 public:
-    /* 아이템 추가. 기존 항목에 중첩 가능한 만큼 채우고 남으면 새 항목을 만든다. 실제로 추가된 수량 반환 */
+    /* 아이템 추가. 실제로 추가된 수량 반환. 보유 방식(StackType)에 따라
+     *  - Stackable : 가방 항목은 ItemId당 하나(없으면 생성). MaxStackCount까지 채우고 남는 수량은 그 항목의 StorageQuantity로
+     *  - Unique    : 항목이 없을 때만 수량 1로 생성. 이미 있으면 추가하지 않고 0 반환
+     *  - Instance  : 수량만큼 수량 1인 새 항목
+     */
     int32 AddItem(const FPrimaryAssetId& ItemId, int32 Quantity = 1);
 
-    /* 항목 수량 감소. 0이 되면 항목 제거(장착 중이면 해제 후). 실제로 줄어든 수량 반환 */
+    /* 항목 수량 감소. 실제로 줄어든 수량 반환
+     * 0이 되면 창고 수량이 남아 있거나 기본 아이템이면 수량 0으로 유지(장착도 유지),
+     * 그 외에는 항목 제거(장착 중이면 해제 후) */
     int32 RemoveItem(const FGuid& EntryId, int32 Quantity = 1);
 
     /* 장비 슬롯에 장착. 그 슬롯에 있던 아이템은 해제된다 */
@@ -174,6 +180,11 @@ public:
     
     /* 퀵슬롯 전환 응답을 기다리는 중인지 확인*/
     bool IsQuickSlotSwitchPending() const {return bQuickSlotSwitchPending; }
+    
+    /* 해당 아이템의 첫 항목 (Stackable / Unique는 ItemId당 항목이 하나뿐). 없으면 nullptr. 반환된 포인터는 보관하지 않는다 
+     * -> 맴버 함수 FindEntryByItemIdMutable와 같은 동작
+     */
+    const FROPInventoryEntry* FindEntryByItemId(const FPrimaryAssetId& ItemId) const;
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -217,6 +228,13 @@ private:
     
     /* 아이템 속성에 사용 후 수량 제거 속성인지 검사 */
     bool IsItemConsumedOnUse(const UROPItemData* ItemData) const;
+    
+    /* 이미 해당 아이템이 항목에 있는지 찾기 위한 함수 
+     * AddItem 시 Entry를 새로 만들 수 없는 경우 이 아이템이 인벤토리 내에 있는지 검사해야함 */
+    FROPInventoryEntry* FindEntryByItemIdMutable(const FPrimaryAssetId& ItemId);
+    
+    /* 가방 수량이 0이 된 항목을 남길지 (창고 수량이 남아 있거나, 기본 아이템이면 유지) */
+    bool ShouldKeepEmptyEntry(const FROPInventoryEntry& Entry) const;
 
 private:
     UFUNCTION()

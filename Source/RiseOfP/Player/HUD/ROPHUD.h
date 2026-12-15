@@ -11,6 +11,8 @@
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
+class UROPInventoryUILayoutData;
+class UROPViewModelInventory;
 class UROPWidgetGameHUD;
 class UROPViewModelListMenu;
 class UROPViewModelTravel;
@@ -63,6 +65,7 @@ public:
     UROPViewModelReviveGauge* GetReviveGaugeViewModel() const { return ReviveGaugeViewModel; }
     UROPViewModelHUDCountdown* GetCountdownViewModel() const { return CountdownViewModel; }
     UROPViewModelTravel* GetTravelViewModel() const { return TravelViewModel; }
+    UROPViewModelInventory* GetInventoryViewModel() const { return InventoryViewModel; }
 
 private:
     /* 컨트롤러가 조종하는 폰이 바뀜 (클라이언트는 Pawn 복제 시점)  */
@@ -369,6 +372,10 @@ private:
 
     UPROPERTY()
     TObjectPtr<UROPViewModelGameMenu> GameMenuViewModel;
+    
+    /* 인벤토리 내용 (HUD와 같은 수명. 창이 닫혀 있어도 항목 이벤트를 받아 캐시를 최신으로 유지한다) */
+    UPROPERTY()
+    TObjectPtr<UROPViewModelInventory> InventoryViewModel;
 
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
@@ -484,6 +491,14 @@ protected:
     /* 위젯이 전역 컬렉션에서 ESC 메뉴 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGameMenu::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName GameMenuViewModelName = TEXT("GameMenu");
+    
+    /* 위젯이 전역 컬렉션에서 인벤토리 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetInventory::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName InventoryViewModelName = TEXT("Inventory");
+
+    /* 인벤토리 탭·섹션 구성 (탭 배열 순서 = 화면 순서) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Inventory")
+    TObjectPtr<UROPInventoryUILayoutData> InventoryLayoutData;
 
     /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")

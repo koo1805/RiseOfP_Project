@@ -172,8 +172,12 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Weapon, "Item.Categories.Equipment.Weapon");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_LegionArm, "Item.Categories.Equipment.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable, "Item.Categories.Consumable");
-    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_PulseCell, "Item.Categories.Consumable.PulseCell");
-    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Grinder, "Item.Categories.Consumable.Grinder");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic, "Item.Categories.Consumable.Basic");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic_PulseCell, "Item.Categories.Consumable.Basic.PulseCell");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic_Grinder, "Item.Categories.Consumable.Basic.Grinder");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Throwable, "Item.Categories.Consumable.Throwable");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General, "Item.Categories.Consumable.General");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo, "Item.Categories.Consumable.Ergo");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots, "Item.EquipmentSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons, "Item.EquipmentSlots.Weapons");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons_1, "Item.EquipmentSlots.Weapons.1");

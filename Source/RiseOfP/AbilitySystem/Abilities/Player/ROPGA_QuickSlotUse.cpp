@@ -43,17 +43,25 @@ bool UROPGA_QuickSlotUse::CanActivateAbility(const FGameplayAbilitySpecHandle Ha
     {
         return false;
     }
-    
-    UE_LOG(LogROPCharacter, Log, TEXT("퀵슬롯 사용 어빌리티 발동됨"));
 
     /* 서버와 소유 클라이언트의 선택 묶음은 같은 값이다.
        묶음 전환 RPC와 발동 RPC는 같은 액터(PlayerState)의 Reliable RPC라 보낸 순서대로 처리된다.
        묶음 안 슬롯 전환 응답 대기 중에는 막는다 (활성 슬롯은 서버가 바꾸므로 지금 쓰면 클라이언트와 서버의 항목이 달라진다).
        선택 묶음이 아직 없으면(첫 복제 전) 빈 태그 → GetActiveEntry가 nullptr */
-    const UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get());
-    return InventoryManagerComponent
-        && !InventoryManagerComponent->IsQuickSlotSwitchPending()
-        && InventoryManagerComponent->GetActiveEntry(InventoryManagerComponent->GetSelectedQuickSlotGroup());
+    /* 아이템 수량이 없다면 어빌리티를 발동하지 않음 */
+    const UROPInventoryManagerComponent* InventoryManagerComponent =
+        UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get());
+    if (!InventoryManagerComponent || InventoryManagerComponent->IsQuickSlotSwitchPending())
+    {
+        return false;
+    }
+    
+    UE_LOG(LogROPCharacter, Log, TEXT("퀵슬롯 사용 어빌리티 발동됨"));
+    
+    /* 수량 0으로 남은 항목(창고에만 있음 / 기본 아이템)은 벨트에 장착되어 있어도 사용할 수 없다 */
+    const FROPInventoryEntry* ActiveEntry = 
+        InventoryManagerComponent->GetActiveEntry(InventoryManagerComponent->GetSelectedQuickSlotGroup());
+    return ActiveEntry && ActiveEntry->Quantity > 0;
 }
 
 void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handle,

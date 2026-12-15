@@ -38,6 +38,7 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Input/ROPInputComponent.h>
 #include <Data/Coop/ROPCoopRules.h>
+#include <UI/ViewModel/ROPViewModelInventory.h>
 
 AROPHUD::AROPHUD()
 {
@@ -129,6 +130,10 @@ void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
     CloseTravelScreen();
     CloseListMenu();
     UnbindAbilitySystem();
+    if (InventoryViewModel)
+    {
+        InventoryViewModel->UnbindInventory();
+    }
     ReleaseViewModels();
 
     /* 위젯은 뷰포트에 남으므로 직접 뗀다 (Seamless Travel로 HUD가 바뀌면 이전 위젯이 겹쳐 남는다) */
@@ -365,6 +370,15 @@ void AROPHUD::CreateViewModels()
     GameMenuViewModel->OnCloseRequested.AddUObject(this, &ThisClass::CloseGameMenu);
     GameMenuViewModel->OnWindowRequested.AddUObject(this, &ThisClass::OnGameMenuWindowRequested);
     Register(UROPViewModelGameMenu::StaticClass(), GameMenuViewModelName, GameMenuViewModel);
+    
+    /* 인벤토리 (탭·섹션 구성은 레이아웃 에셋에서 한 번 만든다. 항목 연결은 PlayerState가 정해질 때) */
+    InventoryViewModel = NewObject<UROPViewModelInventory>(this);
+    if (nullptr == InventoryLayoutData)
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Inventory layout data is not set (BP_HUD InventoryLayoutData)"));
+    }
+    InventoryViewModel->SetLayout(InventoryLayoutData);
+    Register(UROPViewModelInventory::StaticClass(), InventoryViewModelName, InventoryViewModel);
 
     /* 파티원 칸 (자기를 뺀 플레이어) */
     PartyMemberViewModels.Reset();
@@ -395,7 +409,8 @@ void AROPHUD::ReleaseViewModels()
                                                         ListMenuViewModel, 
                                                         TravelViewModel, 
                                                         ConfirmPopupViewModel, 
-                                                        GameMenuViewModel };
+                                                        GameMenuViewModel,
+                                                        InventoryViewModel,};
 
         for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
         {
@@ -420,6 +435,7 @@ void AROPHUD::ReleaseViewModels()
     TravelViewModel = nullptr;
     ConfirmPopupViewModel = nullptr;
     GameMenuViewModel = nullptr;
+    InventoryViewModel = nullptr;
     OpenUIScreens.Reset();
     PartyMemberViewModels.Reset();
 }
@@ -759,6 +775,21 @@ void AROPHUD::RefreshUIInputMode()
 #pragma region [PlayerState Binding]
 void AROPHUD::OnPlayerStateChanged(APlayerState* PrevState, APlayerState* CurrentState)
 {
+    /* 인벤토리 : PlayerState의 인벤토리 컴포넌트에 연결 (없으면 해제. 이전 PlayerState가 이미 파괴됐어도 캐시가 비워지도록 Unbind를 직접 부른다) */
+    if (InventoryViewModel)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(CurrentState);
+        UROPInventoryManagerComponent* Inventory = ROPPlayerState ? ROPPlayerState->GetInventoryManagerComponent() : nullptr;
+        if (Inventory)
+        {
+            InventoryViewModel->BindInventory(Inventory);
+        }
+        else
+        {
+            InventoryViewModel->UnbindInventory();
+        }
+    }
+    
     const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(CurrentState);
     UAbilitySystemComponent* ASC = ASI ? ASI->GetAbilitySystemComponent() : nullptr;
 

@@ -6,9 +6,11 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
-#include <MotionWarpingComponent.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
+
+#include <MotionWarpingComponent.h>
+#include <Engine/World.h>
 
 UROPGA_MonsterComboAttack::UROPGA_MonsterComboAttack()
 {
@@ -34,9 +36,12 @@ FGameplayEventData UROPGA_MonsterComboAttack::MakeSkillEventData(const UROPMonst
 
 void UROPGA_MonsterComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
+
     SkillTarget = TriggerEventData ? const_cast<AActor*>(TriggerEventData->Target.Get()) : nullptr;
     CurrentSkill = TriggerEventData ? Cast<UROPMonsterSkillData>(TriggerEventData->OptionalObject.Get()) : nullptr;
     SetSkillWarpTarget();
+
+    WindowChanceStates.Reset();
 
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
@@ -47,6 +52,17 @@ void UROPGA_MonsterComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle
         if (UROPMonsterSkillComponent* SkillComp = Avatar ? Avatar->FindComponentByClass<UROPMonsterSkillComponent>() : nullptr)
         {
             SkillComp->StartCooldown(CurrentSkill.Get());
+        }
+        /* 구간이 열려 있을 때까지 반복. */
+        if (UWorld* World = GetWorld())
+        {
+            World->GetTimerManager().SetTimer(
+                LinkCheckTimer,
+                this,
+                &ThisClass::CheckLinks,
+                0.05f,
+                true
+            );
         }
     }
 }
@@ -59,6 +75,14 @@ void UROPGA_MonsterComboAttack::EndAbility(const FGameplayAbilitySpecHandle Hand
         ClearSkillWarpTarget();
         SkillTarget.Reset();
         CurrentSkill.Reset();
+
+        WindowChanceStates.Reset();
+
+        /* 타이머 초기화 */
+        if (UWorld* World = GetWorld())
+        {
+            World->GetTimerManager().ClearTimer(LinkCheckTimer);
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -78,6 +102,27 @@ FName UROPGA_MonsterComboAttack::ResolveStartAction(const FGameplayEventData* Tr
 
 void UROPGA_MonsterComboAttack::OnInputWindowOpened(const FGameplayTag& WindowTag)
 {
+    WindowChanceStates.FindOrAdd(WindowTag) = FLinkChanceState{};
+
+    CheckLinks();
+}
+
+void UROPGA_MonsterComboAttack::CheckLinks()
+{
+    if (!IsActive())
+    {
+        return;
+    }
+
+    // 닫힌 Window의 확률 기록만 제거
+    for (auto It = WindowChanceStates.CreateIterator(); It; ++It)
+    {
+        if (!IsInputWindowOpen(It.Key()))
+        {
+            It.RemoveCurrent();
+        }
+    }
+
     const TArray<FROPComboLink>* Links = GetCurrentLinks();
     if (!Links)
     {
@@ -87,22 +132,24 @@ void UROPGA_MonsterComboAttack::OnInputWindowOpened(const FGameplayTag& WindowTa
     /* 이 구간의 연결 중 입력이 없는(몬스터) 연결을 위에서부터 보고, 조건이 맞는 첫 연결로 넘긴다 */
     for (const FROPComboLink& Link : *Links)
     {
-        if (Link.ApplyWindowTag != WindowTag || Link.InputTag.IsValid())
+        if (!IsInputWindowOpen(Link.ApplyWindowTag) || Link.InputTag.IsValid())
         {
             continue;
         }
-
+        /* 거리 실패 시에는 다시 검사 가능, 확률 실패 시에는 재검사 하지 않는다. */
         if (!CheckLinkCondition(Link))
         {
             continue;
         }
 
-        TryAdvance(Link);
-        return;
+        if (TryAdvance(Link))
+        {
+            return;
+        }
     }
 }
 
-bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) const
+bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link)
 {
     const FROPComboLinkCondition& Condition = Link.Condition;
     if (!Condition.bEnabled)
@@ -117,12 +164,24 @@ bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) co
         return false;
     }
 
+    /* 거리, 각도 실패: 다음 타이머 검사에서 재확인한다. */
     if (!Condition.IsTargetInRange(Avatar->GetActorLocation(), Avatar->GetActorRotation(), Target->GetActorLocation()))
     {
         return false;
     }
 
-    return Condition.RollChance();
+    /* 범위 검사에 성공했다면 확률을 계산한다. */
+    /* 현재 태그가 확률 계산을 하지 않았다면 true로 변경한다. */
+    FLinkChanceState& State = WindowChanceStates.FindOrAdd(Link.ApplyWindowTag);
+    if (!State.bChanceChecked)
+    {
+        State.bChanceChecked = true;
+        State.bChancePassed = Condition.RollChance();
+    }
+
+    /* 이미 추첨했다면 결과 반환. */
+    return State.bChancePassed;
+
 }
 
 void UROPGA_MonsterComboAttack::SetSkillWarpTarget()

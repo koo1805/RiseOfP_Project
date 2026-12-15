@@ -7,6 +7,7 @@
 #include <GameplayAbilitySpecHandle.h>
 #include <ActiveGameplayEffectHandle.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
+#include <Item/Defines/ROPItemEnums.h>
 #include "ROPItemStructs.generated.h"
 
 /* GameplayAbility 목록 */
@@ -72,10 +73,19 @@ struct FROPItemBasicInfo
     /* 아이템 종류 */
     UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (Categories = "Item.Categories"))
     FGameplayTag ItemCategory;
+    
+    /* 보유 방식(스택형/고유형/개별형) -> (Stackable, Unique, Instance) */
+    UPROPERTY(EditDefaultsOnly, Category = "Item")
+    EROPItemStackType StackType = EROPItemStackType::Instance;
 
     /* 아이템 최대 중첩 수량 */
-    UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (ClampMin = "1", UIMin = "1"))
+    UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (ClampMin = "1", UIMin = "1", 
+        EditCondition = "StackType==EROPItemStackType::Stackable", EditConditionHides))
     int32 MaxStackCount = 1;
+    
+    /* 인벤토리 섹션 내에서 정렬 순서를 위한 값 */
+    UPROPERTY(EditDefaultsOnly, Category="Item", meta = (ClampMin = "0", UIMin = "0"))
+    int32 SortOrder = 0;
 };
 
 /* 초기 보유 아이템 정보 */

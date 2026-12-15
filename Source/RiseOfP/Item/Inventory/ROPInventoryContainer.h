@@ -45,6 +45,10 @@ public:
     /* 보유 수량 */
     UPROPERTY()
     int32 Quantity = 1;
+    
+    /* 보유 수량을 넘긴 경우 창고에 보관하고 있다고 처리하고 표시할 수량 */
+    UPROPERTY()
+    int32 StorageQuantity = 0;
 
     /* 장착된 슬롯. 장착하지 않았으면 빈 태그 */
     UPROPERTY()

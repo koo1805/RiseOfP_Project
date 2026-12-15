@@ -40,7 +40,6 @@ public:
 
     virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
-
     /* 스킬 대상 (발동 이벤트의 Target). 없을 수 있다 */
     FORCEINLINE AActor* GetSkillTarget() const { return SkillTarget.Get(); }
 
@@ -60,7 +59,10 @@ private:
     void ClearSkillWarpTarget();
 
     /* 연결 조건 검사 (거리·각도 후 확률). 대상이 없으면 조건이 켜진 연결은 통과하지 못한다 */
-    bool CheckLinkCondition(const FROPComboLink& Link) const;
+    bool CheckLinkCondition(const FROPComboLink& Link);
+
+    /* OnInputWindowOpened를 묶는 void 함수(타이머 때문) */
+    void CheckLinks();
 
 private:
     /* 스킬 대상 */
@@ -72,4 +74,17 @@ private:
     /* 공격 중 회전용 모션 워핑 대상 이름 (몽타주의 워핑 노티파이와 같은 이름) */
     UPROPERTY(EditDefaultsOnly, Category = "Combo")
     FName SkillWarpTargetName = TEXT("SkillTarget");
+
+private:
+    /* 확률 검사를 수행했는가? */    
+    struct FLinkChanceState
+    {
+        bool bChanceChecked = false;
+        bool bChancePassed = false;
+    };
+
+    TMap<FGameplayTag, FLinkChanceState> WindowChanceStates;
+
+    FTimerHandle LinkCheckTimer;
+
 };
