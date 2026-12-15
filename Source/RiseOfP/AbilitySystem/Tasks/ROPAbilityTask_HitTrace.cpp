@@ -7,6 +7,7 @@
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
 #include <Data/SkillHit/ROPSkillHitSettings.h>
+#include <GlobalDefines/ROPCollisionDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
@@ -178,6 +179,23 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
                 if (ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit))
                 {
+                    // 벽 차단 : 막히면 후보에서 뺌 (기록하지 않음 -> 벽에서 벗어나면 같은 구간에서 다시 맞을 수 있음)
+                    FHitResult BlockHit;
+                    if (bCheckOcclusion && IsBlockedByWall(Attacker, Target, QueryHit.ImpactPoint, BlockHit))
+                    {
+                        if (DebugLevel >= 1)
+                        {
+                            DrawDebugLine(World, Attacker->GetActorLocation(), BlockHit.ImpactPoint, FColor::Orange, false, 1.0f);
+                            DrawDebugPoint(World, BlockHit.ImpactPoint, 12.0f, FColor::Orange, false, 1.0f);
+
+                            UE_LOG(LogROPAbility, Log, TEXT("HitTrace Blocked : %s -> %s (Bone : %s, Blocker : %s)"),
+                                *GetNameSafe(Attacker), *GetNameSafe(Target), *QueryHit.BoneName.ToString(),
+                                *GetNameSafe(BlockHit.GetActor()));
+                        }
+
+                        continue;
+                    }
+
                     FPendingHit& Pending = PendingHits.AddDefaulted_GetRef();
                     Pending.WindowIndex = WindowIndex;
                     Pending.Target = Target;
@@ -451,6 +469,51 @@ UROPHurtboxComponent* UROPAbilityTask_HitTrace::GetHittableHurtbox(AActor* Targe
     }
 
     return Hurtbox;
+}
+
+bool UROPAbilityTask_HitTrace::IsBlockedByWall(const AActor* Attacker, const AActor* Target, const FVector& HitPoint, FHitResult& OutBlockHit) const
+{
+    UWorld* World = GetWorld();
+    if (nullptr == World || nullptr == Attacker)
+    {
+        return false;
+    }
+
+    // 시작점 : 공격자 캡슐 중심
+    const FVector Start = Attacker->GetActorLocation();
+
+    // 공격자, 공격자에 붙은 액터, 목표는 처음부터 제외
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(ROPHitTraceOcclusion), false, Attacker);
+    TArray<AActor*> AttachedActors;
+    Attacker->GetAttachedActors(AttachedActors, true, true);
+    Params.AddIgnoredActors(AttachedActors);
+    Params.AddIgnoredActor(Target);
+
+    // 게임에서 보이지 않는 콜리전(Blocking Volume, 숨긴 프록시 등)은 막지 않음
+    constexpr int32 MaxRetrace = 4;
+
+    for (int32 Attempt = 0; Attempt <= MaxRetrace; ++Attempt)
+    {
+        if (false == World->LineTraceSingleByChannel(OutBlockHit, Start, HitPoint, ROPCollision::TargetOcclusion, Params))
+        {
+            return false;
+        }
+
+        UPrimitiveComponent* HitComponent = OutBlockHit.GetComponent();
+        const AActor* HitActor = OutBlockHit.GetActor();
+        const bool bHiddenBlocker =
+            (nullptr != HitComponent && (false == HitComponent->IsVisible() || HitComponent->bHiddenInGame)) ||
+            (nullptr != HitActor && HitActor->IsHidden());
+
+        if (false == bHiddenBlocker || nullptr == HitComponent)
+        {
+            return true;
+        }
+
+        Params.AddIgnoredComponent(HitComponent);
+    }
+
+    return false;
 }
 #pragma endregion
 

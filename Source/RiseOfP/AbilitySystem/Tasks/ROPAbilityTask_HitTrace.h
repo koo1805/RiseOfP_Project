@@ -38,8 +38,9 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnHitWindowOpened, int32 /* HitIndex */
     - 다단 히트 : 구간의 TickInterval이 0보다 크면 그 간격마다 다시 때림 (MaxCount 0 = 제한 없음)
 
     대상 필터 : 자기 자신, 같은 팀(IGenericTeamAgentInterface), ASC 없음(NPC), 사망, 기절(bIgnoreDownedTargets), Hurtbox가 없거나 꺼짐
+    벽 차단   : 공격자 캡슐 중심 -> 맞은 점 사이가 지형/벽/소품에 막히면 그 히트는 버림 (bCheckOcclusion, TargetOcclusion 채널)
 
-    ##아직 없는 것 : 벽 차단, 서브스텝, 서버 리와인드
+    ##아직 없는 것 : 서브스텝, 서버 리와인드
  */
 UCLASS()
 class RISEOFP_API UROPAbilityTask_HitTrace : public UAbilityTask
@@ -67,6 +68,9 @@ public:
 
     // 기절한 대상을 때릴건지 여부 플래그
     uint8 bIgnoreDownedTargets : 1 = true;
+
+    // 벽 너머 대상은 맞지 않게 할지 여부 플래그
+    uint8 bCheckOcclusion : 1 = true;
 
     // 후보 대상 거리 여유 (cm) -> 공격 도형 크기 + this 값 (이 범위 안에 있어야 Hurtbox 검사)
     float CandidateDistance = 300.0f;
@@ -119,6 +123,9 @@ private:
 
     // 때릴 수 있는 대상인지 확인하는 함수 -> Hurtbox반환 없으면 nullptr
     UROPHurtboxComponent* GetHittableHurtbox(AActor* Target) const;
+
+    // 공격자와 맞은 점 사이가 지형/벽/소품에 막혔는지 확인하는 함수
+    bool IsBlockedByWall(const AActor* Attacker, const AActor* Target, const FVector& HitPoint, FHitResult& OutBlockHit) const;
 
     // 이 구간에서 대상을 (다시) 때릴 수 있는지 (중복 / 다단 히트)
     bool CanHitAgain(const FActiveWindow& Window, const AActor* Target, double Now) const;
