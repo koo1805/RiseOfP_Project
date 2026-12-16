@@ -23,7 +23,14 @@ void UROPWidgetWindow::NativeConstruct()
 {
     Super::NativeConstruct();
 
-    BuildTabs();
+    /* 기본 탭 = BP Tabs. 실행 중 탭을 쓰는 하위 창은 Super 뒤에 SetRuntimeTabs로 바꾼다 */
+    BindTabInputs();
+    ActiveTabs = Tabs;
+    RebuildTabItems();
+    if (ActiveTabs.Num() > 0)
+    {
+        ApplyTabSelection(0);
+    }
 
     if (Ani_Open)
     {
@@ -67,9 +74,9 @@ FReply UROPWidgetWindow::NativeOnKeyDown(const FGeometry& InGeometry, const FKey
     {
         RequestClose();
     }
-    else if (!InKeyEvent.IsRepeat() && Tabs.Num() > 0 && (Key == EKeys::Q || Key == EKeys::E))
+    else if (!InKeyEvent.IsRepeat() && (Key == EKeys::Q || Key == EKeys::E))
     {
-        SelectTab(SelectedTabIndex + (Key == EKeys::Q ? -1 : 1));
+        RequestTabStep(Key == EKeys::Q ? -1 : 1);
     }
 
     /* 창이 떠 있는 동안 키 입력은 게임으로 넘기지 않는다 */
@@ -155,29 +162,12 @@ void UROPWidgetWindow::FocusWindow()
     SetKeyboardFocus();
 }
 
-void UROPWidgetWindow::BuildTabs()
+#pragma region [Tabs]
+void UROPWidgetWindow::BindTabInputs()
 {
-    TabItems.Reset();
-    SelectedTabIndex = INDEX_NONE;
-
-    /* 탭을 정하지 않은 창은 탭 목록·키를 건드리지 않는다 (원작 배치 그대로) */
-    if (Tabs.Num() == 0)
-    {
-        return;
-    }
-
-    for (int32 TabIndex = 0; TabIndex < Tabs.Num(); ++TabIndex)
-    {
-        UROPUITabItem* Item = NewObject<UROPUITabItem>(this);
-        Item->Label = Tabs[TabIndex].Label;
-        Item->TabIndex = TabIndex;
-        TabItems.Add(Item);
-    }
-
     if (List_Tab)
     {
         List_Tab->SetSelectionMode(ESelectionMode::Single);
-        List_Tab->SetListItems(TabItems);
         List_Tab->OnItemClicked().Remove(TabClickedHandle);
         TabClickedHandle = List_Tab->OnItemClicked().AddUObject(this, &ThisClass::HandleTabClicked);
     }
@@ -192,37 +182,102 @@ void UROPWidgetWindow::BuildTabs()
         Btn_Tab_RightKey->OnClicked.RemoveAll(this);
         Btn_Tab_RightKey->OnClicked.AddUObject(this, &ThisClass::HandleNextTabClicked);
     }
+}
 
-    SelectTab(0);
+void UROPWidgetWindow::RebuildTabItems()
+{
+    TabItems.Reset();
+    SelectedTabIndex = INDEX_NONE;
+
+    for (int32 TabIndex = 0; TabIndex < ActiveTabs.Num(); ++TabIndex)
+    {
+        UROPUITabItem* Item = NewObject<UROPUITabItem>(this);
+        Item->Label = ActiveTabs[TabIndex].Label;
+        Item->Icon = ActiveTabs[TabIndex].Icon;
+        Item->TabIndex = TabIndex;
+        TabItems.Add(Item);
+    }
+
+    if (List_Tab)
+    {
+        if (TabItems.Num() == 0)
+        {
+            List_Tab->ClearListItems();
+        }
+        else
+        {
+            List_Tab->SetListItems(TabItems);
+        }
+    }
+}
+
+void UROPWidgetWindow::SetRuntimeTabs(const TArray<FROPWindowTab>& InTabs)
+{
+    ActiveTabs = InTabs;
+    RebuildTabItems();
 }
 
 void UROPWidgetWindow::SelectTab(int32 Index)
 {
-    const int32 TabCount = Tabs.Num();
+    const int32 TabCount = ActiveTabs.Num();
     if (TabCount == 0)
     {
         return;
     }
 
     /* 끝에서 반대쪽 끝으로 돈다 */
-    SelectedTabIndex = ((Index % TabCount) + TabCount) % TabCount;
+    NativeOnTabRequested(((Index % TabCount) + TabCount) % TabCount);
+}
 
-    /* 고른 탭의 패널만 보인다 */
-    for (int32 TabIndex = 0; TabIndex < TabCount; ++TabIndex)
+void UROPWidgetWindow::RequestTabStep(int32 Delta)
+{
+    if (ActiveTabs.Num() == 0)
     {
-        if (UWidget* Panel = GetWidgetFromName(Tabs[TabIndex].PanelName))
+        return;
+    }
+
+    SelectTab(SelectedTabIndex == INDEX_NONE ? 0 : SelectedTabIndex + Delta);
+}
+
+void UROPWidgetWindow::NativeOnTabRequested(int32 TabIndex)
+{
+    ApplyTabSelection(TabIndex);
+}
+
+void UROPWidgetWindow::ApplyTabSelection(int32 TabIndex)
+{
+    SelectedTabIndex = ActiveTabs.IsValidIndex(TabIndex) ? TabIndex : INDEX_NONE;
+
+    /* 고른 탭의 패널만 보인다 (패널 이름이 빈 탭은 패널 전환을 하지 않는다) */
+    for (int32 Index = 0; Index < ActiveTabs.Num(); ++Index)
+    {
+        const FName PanelName = ActiveTabs[Index].PanelName;
+        if (PanelName.IsNone())
         {
-            Panel->SetVisibility(TabIndex == SelectedTabIndex ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+            continue;
+        }
+
+        if (UWidget* Panel = GetWidgetFromName(PanelName))
+        {
+            Panel->SetVisibility(Index == SelectedTabIndex ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
         }
         else
         {
-            UE_LOG(LogROPGame, Warning, TEXT("Window[%s] tab panel [%s] not found"), *GetName(), *Tabs[TabIndex].PanelName.ToString());
+            UE_LOG(LogROPGame, Warning, TEXT("Window[%s] tab panel [%s] not found"), *GetName(), *PanelName.ToString());
         }
     }
 
-    if (List_Tab && TabItems.IsValidIndex(SelectedTabIndex))
+    /* 목록 강조 (SetSelectedItem은 OnItemClicked를 부르지 않으므로 요청이 되돌아오지 않는다) */
+    if (List_Tab)
     {
-        List_Tab->SetSelectedItem(TabItems[SelectedTabIndex]);
+        if (TabItems.IsValidIndex(SelectedTabIndex))
+        {
+            List_Tab->SetSelectedItem(TabItems[SelectedTabIndex]);
+        }
+        else
+        {
+            List_Tab->ClearSelection();
+        }
     }
 }
 
@@ -236,10 +291,11 @@ void UROPWidgetWindow::HandleTabClicked(UObject* Item)
 
 void UROPWidgetWindow::HandlePrevTabClicked()
 {
-    SelectTab(SelectedTabIndex - 1);
+    RequestTabStep(-1);
 }
 
 void UROPWidgetWindow::HandleNextTabClicked()
 {
-    SelectTab(SelectedTabIndex + 1);
+    RequestTabStep(1);
 }
+#pragma endregion

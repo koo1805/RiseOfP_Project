@@ -84,7 +84,8 @@ private:
 #pragma region[Server Functions]
 public:
     /* 아이템 추가. 실제로 추가된 수량 반환. 보유 방식(StackType)에 따라
-     *  - Stackable : 가방 항목은 ItemId당 하나(없으면 생성). MaxStackCount까지 채우고 남는 수량은 그 항목의 StorageQuantity로
+     * - Stackable : 가방 항목은 ItemId당 하나(없으면 생성). MaxStackCount까지 채우고 남는 수량은 그 항목의 StorageQuantity로.
+     *                단, 기본 아이템(Consumable.Basic)은 창고에 보관하지 않고 남는 수량을 버린다
      *  - Unique    : 항목이 없을 때만 수량 1로 생성. 이미 있으면 추가하지 않고 0 반환
      *  - Instance  : 수량만큼 수량 1인 새 항목
      */

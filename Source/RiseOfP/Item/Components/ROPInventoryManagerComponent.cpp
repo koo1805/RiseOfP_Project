@@ -14,6 +14,16 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
+namespace ROPInventory
+{
+    /* 기본 아이템인지 (Item.Categories.Consumable.Basic 하위).
+     * 기본 아이템은 수량 0이어도 항목을 유지하고, 창고에 보관하지 않는다 */
+    static bool IsBasicItem(const FROPItemBasicInfo& BasicInfo)
+    {
+        return BasicInfo.ItemCategory.MatchesTag(ROPGameplayTags::Item_Categories_Consumable_Basic);
+    }
+}
+
 /* 콘솔 명령 : 명령을 입력한 월드의 모든 PlayerState 인벤토리를 로그로 출력 (클라이언트는 자기 것만 내용이 있다) */
 static FAutoConsoleCommandWithWorld GROPDumpInventoryCommand(
     TEXT("ROP.DumpInventory"),
@@ -129,27 +139,44 @@ int32 UROPInventoryManagerComponent::AddItem(const FPrimaryAssetId& ItemId, int3
             return 1;
         }
     
-        case EROPItemStackType::Stackable:
-        default:
+    case EROPItemStackType::Stackable:
+    default:
         {
-            /* 겹침 : 가방 항목은 ItemId당 하나. 최대치까지 가방에, 남는 수량은 같은 항목의 창고 수량으로 */
+            /* 겹침 : 가방 항목은 ItemId당 하나. 최대치까지 가방에, 남는 수량은 같은 항목의 창고 수량으로.
+               기본 아이템은 창고에 보관하지 않는다 : 가방에 들어가지 않는 수량은 버린다 (정상 획득으로는 생기지 않는 방어) */
             const int32 MaxStackCount = FMath::Max(1, BasicInfo.MaxStackCount);
-    
+            const bool bCanStore = !ROPInventory::IsBasicItem(BasicInfo);
+
             FROPInventoryEntry* Entry = FindEntryByItemIdMutable(ItemId);
+
+            /* 가방에 남은 자리 (항목이 없으면 최대치 전부, 최대치가 줄어 이미 넘친 경우는 0) */
+            const int32 CurrentBag = Entry ? Entry->Quantity : 0;
+            const int32 BagCount = FMath::Clamp(MaxStackCount - CurrentBag, 0, Quantity);
+            const int32 StorageCount = bCanStore ? Quantity - BagCount : 0;
+            const int32 AddedCount = BagCount + StorageCount;
+
+            if (AddedCount < Quantity)
+            {
+                UE_LOG(LogROPItem, Warning, TEXT("[%s] %s : 창고에 보관할 수 없는 아이템이 최대 수량(%d)을 넘어 %d개를 버렸습니다"),
+                    ANSI_TO_TCHAR(__FUNCTION__), *ItemId.ToString(), MaxStackCount, Quantity - AddedCount);
+            }
+
+            if (AddedCount <= 0)
+            {
+                return 0;
+            }
+
             if (!Entry)
             {
-                const int32 BagCount = FMath::Min(Quantity, MaxStackCount);
-                AddNewEntry(BagCount, Quantity - BagCount);
-                return Quantity;
+                AddNewEntry(BagCount, StorageCount);
+                return AddedCount;
             }
-    
-            /* 가방에 남은 자리 (최대치가 줄어 이미 넘친 경우는 0) */
-            const int32 BagCount = FMath::Clamp(MaxStackCount - Entry->Quantity, 0, Quantity);
+
             Entry->Quantity += BagCount;
-            Entry->StorageQuantity += Quantity - BagCount;
-    
+            Entry->StorageQuantity += StorageCount;
+
             MarkEntryChanged(*Entry);
-            return Quantity;
+            return AddedCount;
         }
     }
 }
@@ -927,7 +954,7 @@ bool UROPInventoryManagerComponent::ShouldKeepEmptyEntry(const FROPInventoryEntr
 
     /* 기본 아이템은 다 써도 유지 */
     const UROPItemData* ItemData = LoadItemData(Entry.ItemId);
-    return ItemData && ItemData->GetBasicInfo().ItemCategory.MatchesTag(ROPGameplayTags::Item_Categories_Consumable_Basic);
+    return ItemData && ROPInventory::IsBasicItem(ItemData->GetBasicInfo());
 }
 
 void UROPInventoryManagerComponent::OnRep_ActiveSlots(const TArray<FROPActiveEquipmentSlot>& PreviousActiveSlots)

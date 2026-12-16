@@ -5,7 +5,7 @@
 #include <CoreMinimal.h>
 #include <Engine/DataAsset.h>
 #include <GameplayTagContainer.h>
-#include "Item/Defines/ROPItemEnums.h"
+#include "UI/Defines/ROPUIEnums.h"
 #include "ROPInventoryUILayoutData.generated.h"
 
 class UTexture2D;

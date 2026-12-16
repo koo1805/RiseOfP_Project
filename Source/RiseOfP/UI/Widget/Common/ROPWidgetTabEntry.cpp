@@ -3,15 +3,24 @@
 
 #include "ROPWidgetTabEntry.h"
 #include <Components/TextBlock.h>
+#include <Components/Image.h>
 
 void UROPWidgetTabEntry::NativeOnListItemObjectSet(UObject* ListItemObject)
 {
     IUserObjectListEntry::NativeOnListItemObjectSet(ListItemObject);
 
-    const UROPUITabItem* Item = Cast<UROPUITabItem>(ListItemObject);
-    if (Label && Item)
+    if (const UROPUITabItem* Item = Cast<UROPUITabItem>(ListItemObject))
     {
-        Label->SetText(Item->Label);
+        if (Label)
+        {
+            Label->SetText(Item->Label);
+        }
+
+        /* 아이콘이 빈 탭은 BP에 배치된 그림을 그대로 둔다 */
+        if (Icon && !Item->Icon.IsNull())
+        {
+            Icon->SetBrushFromSoftTexture(Item->Icon, false);
+        }
     }
 
     RefreshSelectionVisual(IsListItemSelected());
@@ -44,11 +53,18 @@ void UROPWidgetTabEntry::RefreshSelectionVisual(bool bIsSelected)
     if (Label)
     {
         Label->SetColorAndOpacity(FSlateColor(bIsSelected ? SelectedLabelColor : NormalLabelColor));
+
+        /* BP 기본 표시 상태에 기대지 않는다 (아이콘 탭 BP는 Label이 Collapsed로 놓여 있다) */
+        const bool bShowLabel = !bShowLabelOnlyWhenSelected || bIsSelected;
+        Label->SetVisibility(bShowLabel ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     }
 
-    if (UWidget* SelectedGroup = (SelectedBG && !SelectedGroupName.IsNone()) ? SelectedBG->GetWidgetFromName(SelectedGroupName) : nullptr)
+    for (const FName& PartName : SelectedWidgetNames)
     {
-        SelectedGroup->SetVisibility(bIsSelected ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+        if (UWidget* Part = FindPart(PartName))
+        {
+            Part->SetVisibility(bIsSelected ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+        }
     }
 
     OnSelectionVisualChanged(bIsSelected);
@@ -56,16 +72,26 @@ void UROPWidgetTabEntry::RefreshSelectionVisual(bool bIsSelected)
 
 void UROPWidgetTabEntry::SetHoverVisible(bool bVisible)
 {
-    if (!SelectedBG)
+    for (const FName& PartName : HoverWidgetNames)
     {
-        return;
-    }
-
-    for (const FName& HoverName : HoverWidgetNames)
-    {
-        if (UWidget* HoverWidget = SelectedBG->GetWidgetFromName(HoverName))
+        if (UWidget* Part = FindPart(PartName))
         {
-            HoverWidget->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+            Part->SetVisibility(bVisible ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
         }
     }
+}
+
+UWidget* UROPWidgetTabEntry::FindPart(FName PartName) const
+{
+    if (PartName.IsNone())
+    {
+        return nullptr;
+    }
+
+    if (UWidget* Part = GetWidgetFromName(PartName))
+    {
+        return Part;
+    }
+
+    return SelectedBG ? SelectedBG->GetWidgetFromName(PartName) : nullptr;
 }

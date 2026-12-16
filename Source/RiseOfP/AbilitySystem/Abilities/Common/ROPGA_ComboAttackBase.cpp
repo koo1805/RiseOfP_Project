@@ -10,6 +10,8 @@
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPPendingHitComponent.h>
+#include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/ActionGroup/ROPActionGroupData.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -20,7 +22,6 @@
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 #include <AbilitySystemGlobals.h>
 #include <GameplayEffect.h>
-#include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 
@@ -216,23 +217,37 @@ void UROPGA_ComboAttackBase::HandleInputWindowOpened(const FGameplayTag& WindowT
 
 void UROPGA_ComboAttackBase::HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
+    // 대상에게 방어 유예 컴포넌트가 있으면(플레이어) 보류했다가 확정, 없으면(몬스터) 바로 적용
+    AActor* Target = HitResult.Target.Get();
+    if (UROPPendingHitComponent* PendingHit = Target ? Target->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
+    {
+        PendingHit->AddPendingHit(MakeHitDamageSpec(HitResult, SkillHitRow), HitResult, SkillHitRow);
+        return;
+    }
+
     ApplyHitDamage(HitResult, SkillHitRow);
 }
 
 void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
+    const FGameplayEffectSpecHandle SpecHandle = MakeHitDamageSpec(HitResult, SkillHitRow);
+    ApplyHitDamageSpec(SpecHandle, HitResult.Target.Get());
+}
+
+FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const
+{
     if (!HitDamageEffectClass)
     {
         UE_LOG(LogROPAbility, Warning, TEXT("[%s] HitDamageEffectClass is not set"), *GetName());
-        return;
+        return FGameplayEffectSpecHandle();
     }
 
     AActor* Target = HitResult.Target.Get();
     UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
     UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
-    if (!SourceASC || !TargetASC)
+    if (nullptr == SourceASC || nullptr == TargetASC)
     {
-        return;
+        return FGameplayEffectSpecHandle();
     }
 
     /* 임시 데미지 = 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 (방어력,저항,속성은 5단계 Execution에서) */
@@ -259,14 +274,14 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
     // 예외 처리
     if (Damage <= 0.f)
     {
-        return;
+        return FGameplayEffectSpecHandle();
     }
 
     /* 어빌리티가 만드는 스펙 : Context에 가해자(Owner) | 피해를 낸 것(Avatar) | 이 어빌리티가 들어간다 */
-    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(HitDamageEffectClass, GetAbilityLevel());
-    if (!SpecHandle.IsValid())
+    FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(HitDamageEffectClass, GetAbilityLevel());
+    if (false == SpecHandle.IsValid())
     {
-        return;
+        return FGameplayEffectSpecHandle();
     }
 
     SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Damage);
@@ -285,7 +300,23 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
         }
     }
 
-    SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
+    return SpecHandle;
+}
+
+void UROPGA_ComboAttackBase::ApplyHitDamageSpec(const FGameplayEffectSpecHandle& SpecHandle, AActor* Target)
+{
+    if (false == SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC)
+    {
+        return;
+    }
+
+    TargetASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 }
 
 bool UROPGA_ComboAttackBase::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, OUT FGameplayTagContainer* OptionalRelevantTags) const

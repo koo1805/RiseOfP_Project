@@ -16,6 +16,7 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPHurtboxComponent.h>
+#include <Character/Components/ROPPendingHitComponent.h>
 
 static TAutoConsoleVariable<int32> CVarROPInteractionDebug(
     TEXT("ROP.Debug.Interaction"),
@@ -64,6 +65,11 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     /* Hurtbox (맞는 판정) -> 서버 판정 대상이라 서버에서 본을 매 프레임 갱신한다 */
     HurtboxComponent = CreateDefaultSubobject<UROPHurtboxComponent>(TEXT("HurtboxComponent"));
     check(nullptr != HurtboxComponent);
+
+    /* 방어 유예(피해 보류) -> 몬스터 공격의 데미지를 피격자 화면 기준으로 확정 (서버) */
+    PendingHitComponent = CreateDefaultSubobject<UROPPendingHitComponent>(TEXT("PendingHitComponent"));
+    check(nullptr != PendingHitComponent);
+
     bServerBoneRefresh = true;
 
     /* 충돌체 초기 설정 */

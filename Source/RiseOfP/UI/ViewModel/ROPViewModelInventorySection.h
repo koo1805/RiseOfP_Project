@@ -6,7 +6,7 @@
 #include <GameplayTagContainer.h>
 #include <MVVMViewModelBase.h>
 
-#include "Item/Defines/ROPItemEnums.h"
+#include "UI/Defines/ROPUIEnums.h"
 #include "ROPViewModelInventorySection.generated.h"
 
 class UROPViewModelInventoryItem;

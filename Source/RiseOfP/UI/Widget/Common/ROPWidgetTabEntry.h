@@ -8,9 +8,11 @@
 #include "ROPWidgetTabEntry.generated.h"
 
 class UTextBlock;
+class UImage;
+class UTexture2D;
 
 /**
- * 글자 탭 목록의 항목 데이터 (탭 문구 + 순번). 창 위젯(UROPWidgetWindow)이 탭 목록에 넣는다.
+ * 탭 목록의 항목 데이터 (문구 + 아이콘 + 순번). 창 위젯(UROPWidgetWindow)이 탭 목록에 넣는다.
  */
 UCLASS()
 class RISEOFP_API UROPUITabItem : public UObject
@@ -22,18 +24,24 @@ public:
     FText Label;
 
     UPROPERTY(BlueprintReadOnly, Category = "Tab")
+    TSoftObjectPtr<UTexture2D> Icon;
+
+    UPROPERTY(BlueprintReadOnly, Category = "Tab")
     int32 TabIndex = INDEX_NONE;
 };
 
 /**
- * 글자 탭 위젯 베이스 (원작 Common/UIW_ListItem_Tab : 장비 창 위쪽의 "장비 / 사용 아이템 / 코스튬")
+ * 탭 위젯 베이스 (글자 탭 : 원작 Common/UIW_ListItem_Tab, 아이콘 탭 : 원작 Common/UIW_ListItem_ImageTab)
  *
  * 탭 목록(ListView)의 항목. 항목 데이터 = UROPUITabItem. 선택은 목록의 선택 상태를 그대로 따른다.
  *
  * 위젯 BP 구성 (이름이 같아야 연결된다, 없어도 동작)
- *  - Label      : TextBlock, 탭 문구 (선택 중 SelectedLabelColor, 평소 NormalLabelColor)
- *  - SelectedBG : 문구 뒤 표시 위젯(원작 UIW_Fx_Btn_Bg). 그 안의 SelectedGroupName(Selected_Group)을 선택 중에만,
- *                 HoverWidgetNames(Hover_1, Hover_2)를 마우스를 올린 동안에만 보인다
+*   *  - Label      : TextBlock, 탭 문구 (선택 중 SelectedLabelColor, 평소 NormalLabelColor). 표시 여부는 코드가 정한다 :
+ *                 bShowLabelOnlyWhenSelected면 선택 중에만, 아니면 항상 보임 (BP 기본 표시 상태는 쓰지 않는다)
+ *  - Icon       : Image, 탭 아이콘 (항목의 Icon이 비면 BP 그림 그대로)
+ *  - SelectedBG : 문구 뒤 표시 위젯(원작 UIW_Fx_Btn_Bg). 부품을 자기 위젯에서 못 찾으면 이 안에서 찾는다
+ *  - SelectedWidgetNames : 선택 중에만 보일 부품 (글자 탭 : Selected_Group / 아이콘 탭 : Img_Select_1, Img_Select_2)
+ *  - HoverWidgetNames    : 마우스를 올린 동안에만 보일 부품 (글자 탭 : Hover_1, Hover_2 / 아이콘 탭 : Img_Hover)
  */
 UCLASS(Abstract)
 class RISEOFP_API UROPWidgetTabEntry : public UROPUserWidget,
@@ -56,18 +64,28 @@ private:
     void RefreshSelectionVisual(bool bIsSelected);
     void SetHoverVisible(bool bVisible);
 
+    /* 부품 찾기 : 자기 위젯 → SelectedBG 안 순서 */
+    UWidget* FindPart(FName PartName) const;
+
 protected:
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UTextBlock> Label;
 
     UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UImage> Icon;
+
+    UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UUserWidget> SelectedBG;
 
     UPROPERTY(EditDefaultsOnly, Category = "Tab")
-    FName SelectedGroupName = TEXT("Selected_Group");
+    TArray<FName> SelectedWidgetNames = { TEXT("Selected_Group") };
 
     UPROPERTY(EditDefaultsOnly, Category = "Tab")
     TArray<FName> HoverWidgetNames = { TEXT("Hover_1"), TEXT("Hover_2") };
+
+    /* 선택 중에만 Label을 보인다 (아이콘 탭) */
+    UPROPERTY(EditDefaultsOnly, Category = "Tab")
+    bool bShowLabelOnlyWhenSelected = false;
 
     /* 선택 중 / 평소 문구 색 (원작 : 선택 밑줄의 붉은색 / 위젯의 기본 회색) */
     UPROPERTY(EditDefaultsOnly, Category = "Tab")

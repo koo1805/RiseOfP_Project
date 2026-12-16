@@ -44,10 +44,17 @@ void UROPViewModelInventoryItem::SetItemData(const UROPItemData* ItemData)
     const FROPItemBasicInfo& Info = ItemData->GetBasicInfo();
     SetItemName(Info.ItemName);
     SetItemDescription(Info.Description);
+    SetItemLoreText(Info.LoreText);
     SetIcon(Info.Icon);
     SetCategoryTag(Info.ItemCategory);
     SetSortOrder(Info.SortOrder);
     SetStackType(Info.StackType);
+    SetMaxStackCount(FMath::Max(1, Info.MaxStackCount));
+    
+    /* 효과 줄 : BuffInfo 속성이 있는 아이템만 */
+    const FROPItemProperty_BuffInfo* BuffInfo = ItemData->GetItemProperty<FROPItemProperty_BuffInfo>();
+    SetBuffDescription(BuffInfo ? BuffInfo->Description : FText::GetEmpty());
+    SetBuffIcon(BuffInfo ? BuffInfo->Icon : TSoftObjectPtr<UTexture2D>());
 
     /* 값을 모두 채운 뒤에 알린다 (받는 쪽이 이 시점에 SortOrder 등을 읽는다) */
     SetbIsDataLoaded(true);
@@ -72,6 +79,7 @@ void UROPViewModelInventoryItem::SetQuantity(int32 NewValue)
     {
         // 변한 값을 이용해서 계산하는 다른 부분에 값이 변했음을 전달
         UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(IsDepleted);
+        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(IsBagFull);
     }
 }
 
@@ -98,6 +106,21 @@ void UROPViewModelInventoryItem::SetItemDescription(const FText& NewValue)
     UE_MVVM_SET_PROPERTY_VALUE(ItemDescription, NewValue);
 }
 
+void UROPViewModelInventoryItem::SetItemLoreText(const FText& NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(ItemLoreText, NewValue);
+}
+
+void UROPViewModelInventoryItem::SetBuffDescription(const FText& NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(BuffDescription, NewValue);
+}
+
+void UROPViewModelInventoryItem::SetBuffIcon(const TSoftObjectPtr<UTexture2D>& NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(BuffIcon, NewValue);
+}
+
 void UROPViewModelInventoryItem::SetIcon(const TSoftObjectPtr<UTexture2D>& NewValue)
 {
     UE_MVVM_SET_PROPERTY_VALUE(Icon, NewValue);
@@ -121,6 +144,15 @@ void UROPViewModelInventoryItem::SetStackType(EROPItemStackType NewValue)
     if (UE_MVVM_SET_PROPERTY_VALUE(StackType, NewValue))
     {
         UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(ShouldShowQuantity);
+        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(IsBagFull);
+    }
+}
+
+void UROPViewModelInventoryItem::SetMaxStackCount(int32 NewValue)
+{
+    if (UE_MVVM_SET_PROPERTY_VALUE(MaxStackCount, NewValue))
+    {
+        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(IsBagFull);
     }
 }
 

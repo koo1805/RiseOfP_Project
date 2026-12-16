@@ -10,7 +10,7 @@
 #include "ROPItemProperty.generated.h"
 
 class UROPActionGroupData;
-
+class UTexture2D;
 /* 아이템 고유 속성 기반 구조체 */
 USTRUCT(BlueprintType)
 struct FROPItemProperty
@@ -123,4 +123,20 @@ public:
     /* 아이템 관련 이벤트 발생 시 제거할 GameplayEffect의 Asset Tags */
     UPROPERTY(EditDefaultsOnly, Category = "Item|GAS")
     TMap<EROPItemPropertyTrigger, FGameplayTagContainer> RemoveEffectTags;
+};
+
+/* 정보 창의 효과 줄 (원작 UIW_ItemInfo Group_Skill : 아이콘 + 효과 문구). 효과가 있는 아이템에만 넣는다 */
+USTRUCT(BlueprintType, DisplayName = "BuffInfo")
+struct FROPItemProperty_BuffInfo : public FROPItemProperty
+{
+    GENERATED_BODY()
+
+public:
+    /* 효과 아이콘(버프 아이콘). 비우면 문구만 보인다 */
+    UPROPERTY(EditDefaultsOnly, Category = "BuffInfo")
+    TSoftObjectPtr<UTexture2D> Icon;
+
+    /* 효과 문구. 비우면 효과 줄 전체를 숨긴다 */
+    UPROPERTY(EditDefaultsOnly, Category = "BuffInfo", meta = (MultiLine = true))
+    FText Description;
 };

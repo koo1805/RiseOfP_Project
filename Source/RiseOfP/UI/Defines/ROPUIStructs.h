@@ -6,6 +6,7 @@
 #include <GameplayTagContainer.h>
 #include "ROPUIStructs.generated.h"
 
+class UTexture2D;
 /**
  * 목록형 메뉴의 항목 하나 (예 : 별바라기 메뉴의 "다른 지역으로 이동한다").
  * 별바라기·NPC 등 메뉴를 가진 쪽이 항목 배열로 갖고, 메뉴 위젯이 목록으로 보여 준다.
@@ -40,4 +41,7 @@ struct FROPWindowTab
     /* 탭에 보이는 문구 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Window")
     FText Label;
+    
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Window")
+    TSoftObjectPtr<UTexture2D> Icon;
 };

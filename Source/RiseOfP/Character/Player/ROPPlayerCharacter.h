@@ -17,6 +17,7 @@ class UROPTargetLockComponent;
 class UROPInteractorComponent;
 class UROPInteractableComponent;
 class UROPHurtboxComponent;
+class UROPPendingHitComponent;
 
 /**
  * 캐릭터 - 플레이어 베이스 클래스
@@ -82,6 +83,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
     UROPHurtboxComponent* GetHurtboxComponent() const { return HurtboxComponent; }
 
+    // 방어 유예(피해 보류) 반환 (서버)
+    UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
+    UROPPendingHitComponent* GetPendingHitComponent() const { return PendingHitComponent; }
+
 private:
     /* State.Downed / State.Dead 태그 변화 : 대상 트리거 켜고 끄기 + 내 상호작용 대상 다시 고르기 */
     void BindInteractionStateTags(UAbilitySystemComponent* ASC);
@@ -128,4 +133,8 @@ private:
     // Hurtbox
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPHurtboxComponent> HurtboxComponent;
+
+    // 방어 유예(피해 보류)
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPPendingHitComponent> PendingHitComponent;
 };

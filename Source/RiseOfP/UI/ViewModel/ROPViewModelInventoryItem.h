@@ -41,19 +41,23 @@ public:
 public:
     /* 장착 중인지 */
     UFUNCTION(BlueprintPure, FieldNotify)
-        bool IsEquipped() const { return EquippedSlotTag.IsValid(); }
+    bool IsEquipped() const { return EquippedSlotTag.IsValid(); }
 
     /* 가방 수량이 0인지 (칸을 흐리게 표시) */
     UFUNCTION(BlueprintPure, FieldNotify)
-        bool IsDepleted() const { return Quantity <= 0; }
+    bool IsDepleted() const { return Quantity <= 0; }
+    
+    /* 가방이 최대 수량만큼 찼는지 (칸의 Img_Max) */
+    UFUNCTION(BlueprintPure, FieldNotify)
+    bool IsBagFull() const { return StackType == EROPItemStackType::Stackable && Quantity >= MaxStackCount; }
 
     /* 수량 숫자를 표시할지 (겹치는 아이템만) */
     UFUNCTION(BlueprintPure, FieldNotify)
-        bool ShouldShowQuantity() const { return StackType == EROPItemStackType::Stackable; }
+    bool ShouldShowQuantity() const { return StackType == EROPItemStackType::Stackable; }
 
     /* 기본 아이템인지 (Item.Categories.Consumable.Basic 하위) */
     UFUNCTION(BlueprintPure, FieldNotify)
-        bool IsBasicItem() const;
+    bool IsBasicItem() const;
 #pragma endregion
     
 #pragma region Getters
@@ -65,10 +69,14 @@ public:
     FGameplayTag GetEquippedSlotTag() const { return EquippedSlotTag; }
     FText GetItemName() const { return ItemName; }
     FText GetItemDescription() const { return ItemDescription; }
+    FText GetItemLoreText() const { return ItemLoreText; }
+    FText GetBuffDescription() const { return BuffDescription; }
+    TSoftObjectPtr<UTexture2D> GetBuffIcon() const { return BuffIcon; }
     TSoftObjectPtr<UTexture2D> GetIcon() const { return Icon; }
     FGameplayTag GetCategoryTag() const { return CategoryTag; }
     int32 GetSortOrder() const { return SortOrder; }
     EROPItemStackType GetStackType() const { return StackType; }
+    int32 GetMaxStackCount() const { return MaxStackCount; }
     bool GetbIsDataLoaded() const { return bIsDataLoaded; }
     bool GetIsNew() const { return bIsNew; }
 #pragma endregion
@@ -80,10 +88,14 @@ private:
     void SetEquippedSlotTag(FGameplayTag NewValue);
     void SetItemName(const FText& NewValue);
     void SetItemDescription(const FText& NewValue);
+    void SetItemLoreText(const FText& NewValue);
+    void SetBuffDescription(const FText& NewValue);
+    void SetBuffIcon(const TSoftObjectPtr<UTexture2D>& NewValue);
     void SetIcon(const TSoftObjectPtr<UTexture2D>& NewValue);
     void SetCategoryTag(FGameplayTag NewValue);
     void SetSortOrder(int32 NewValue);
     void SetStackType(EROPItemStackType NewValue);
+    void SetMaxStackCount(int32 NewValue);
     void SetbIsDataLoaded(bool bNewValue);
 #pragma endregion
 private:
@@ -113,6 +125,16 @@ private:
     FText ItemDescription;
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
+    FText ItemLoreText;
+
+    /* 효과 줄 (BuffInfo 속성). 없으면 비어 있다 */
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
+    FText BuffDescription;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
+    TSoftObjectPtr<UTexture2D> BuffIcon;
+    
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
     TSoftObjectPtr<UTexture2D> Icon;
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
@@ -123,6 +145,10 @@ private:
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
     EROPItemStackType StackType = EROPItemStackType::Instance;
+    
+    /* 가방 최대 수량 (Stackable만 의미 있음. 카운터 "n / m") */
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
+    int32 MaxStackCount = 1;
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
     bool bIsDataLoaded = false;

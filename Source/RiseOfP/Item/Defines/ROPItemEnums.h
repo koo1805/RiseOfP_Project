@@ -37,15 +37,3 @@ enum class EROPItemStackType : uint8
     /* 개체별 : 얻을 때마다 수량 1인 새 항목. 항목마다 상태가 다를 수 있다 (무기) */
     Instance
 };
-
-/*
- * 인벤토리 섹션의 칸 모양 (원작 UIW_ItemEntry_Small / Large / Weapon).
- * 레이아웃 에셋(UROPInventoryUILayoutData)의 섹션마다 정하고, 섹션 위젯이 이 값으로 칸 위젯을 고른다.
- */
-UENUM(BlueprintType)
-enum class EROPInventoryEntryType : uint8
-{
-    Small  UMETA(DisplayName = "Small"),   // 소모품
-    Large  UMETA(DisplayName = "Large"),   // 리전 암, 의상
-    Weapon UMETA(DisplayName = "Weapon"),  // 무기 (강화 수치 등 추가 표시)
-};

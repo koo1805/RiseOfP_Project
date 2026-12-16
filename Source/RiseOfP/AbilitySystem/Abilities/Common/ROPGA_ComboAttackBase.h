@@ -99,9 +99,14 @@ protected:
     const FROPComboData* GetComboData() const;
 
     /* 공격이 대상에 맞았을 때 데미지 적용 (서버, 히트 태스크의 OnHit에서 호출)
-       데미지 타입 태그(히트 데이터의 물리 / 속성 타입)를 GE의 동적 에셋 태그로 붙인다 (사망 이벤트의 InstigatorTags로 전달됨) */
-    // 임시 계산 : 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 -> SetByCaller Data.Damage
+        = MakeHitDamageSpec(판정) + ApplyHitDamageSpec(확정). 방어 유예(9-3)에서는 둘을 나눠 부름 */
     virtual void ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    /* 판정 : 맞은 순간 데미지 스펙을 만든다 (서버) -> 계산 값과 데미지 타입 태그가 이때 고정됨
+       데미지 GE 미지정/대상 ASC 없음/데미지 0 이하면 무효 핸들
+       임시 계산 : 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 -> SetByCaller Data.Damage
+       데미지 타입 태그(히트 데이터의 물리 / 속성 타입)를 GE의 동적 에셋 태그로 붙임 (사망 이벤트의 InstigatorTags로 전달됨) */
+    virtual FGameplayEffectSpecHandle MakeHitDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const;
 
     /*
      * 스태미나 (StaminaCostEffectClass를 지정한 콤보만. 몬스터처럼 비워 두면 확인도 소모도 하지 않는다)
@@ -118,6 +123,11 @@ protected:
     /* 이 타격의 스태미나 소모량 (양수). 지금은 임시 고정값(TempStaminaCost).
        이후 : SkillHitRow의 고정값 + 무기 기준 소모량 x SkillHitRow의 배율 */
     virtual float ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const;
+
+public:
+    /* 확정 : 만든 데미지 스펙을 대상에 적용 (서버)
+       보류 후 확정 때 공격자 어빌리티가 끝났을 수 있어 대상 ASC에 직접 적용 (가해자 정보는 스펙의 Context에 있음) */
+    static void ApplyHitDamageSpec(const FGameplayEffectSpecHandle& SpecHandle, AActor* Target);
 
 private:
     /* 동작 몽타주 재생 (StartSection부터, NAME_None이면 처음부터). 이전 몽타주의 대기를 끝내고 새 몽타주로 넘어간다. 몽타주가 없으면 false */

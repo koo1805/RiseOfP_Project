@@ -62,9 +62,13 @@ struct FROPItemBasicInfo
     UPROPERTY(EditDefaultsOnly, Category = "Item")
     FText ItemName;
 
-    /* 아이템 설명 */
-    UPROPERTY(EditDefaultsOnly, Category = "Item")
+    /* 아이템 설명 (정보 창 첫 번째 설명 : 효과, 원작 Tooltip1) */
+    UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (MultiLine = true))
     FText Description;
+
+    /* 두 번째 설명 (배경 이야기 등, 원작 Tooltip2). 비우면 정보 창에서 숨긴다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (MultiLine = true))
+    FText LoreText;
 
     /* 아이템 아이콘 */
     UPROPERTY(EditDefaultsOnly, Category = "Item")
