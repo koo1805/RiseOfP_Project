@@ -6,6 +6,7 @@
 #include <Character/ROPCharacterBase.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Data/SkillHit/ROPSkillHitSettings.h>
 #include <GlobalDefines/ROPCollisionDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -314,6 +315,21 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
                 if (bQueryHit)
                 {
+                    // 무적 : 회피 무적 / 일반 무적이면 후보에서 뺌 (기록하지 않음 -> 무적이 끝나면 같은 구간에서 다시 맞을 수 있음)
+                    const TCHAR* InvulnerableReason = nullptr;
+                    if (IsTargetInvulnerable(Target, Window.SkillHitRow, InvulnerableReason))
+                    {
+                        if (DebugLevel >= 1)
+                        {
+                            DrawDebugPoint(World, QueryHit.ImpactPoint, 12.0f, FColor::Purple, false, 1.0f);
+
+                            UE_LOG(LogROPAbility, Log, TEXT("HitTrace Dodged : %s -> %s (Bone : %s, Reason : %s)"),
+                                *GetNameSafe(Attacker), *GetNameSafe(Target), *QueryHit.BoneName.ToString(), InvulnerableReason);
+                        }
+
+                        continue;
+                    }
+
                     // 벽 차단 : 막히면 후보에서 뺌 (기록하지 않음 -> 벽에서 벗어나면 같은 구간에서 다시 맞을 수 있음)
                     FHitResult BlockHit;
                     if (bCheckOcclusion && IsBlockedByWall(Attacker, Target, QueryHit.ImpactPoint, BlockHit))
@@ -655,6 +671,43 @@ bool UROPAbilityTask_HitTrace::IsBlockedByWall(const AActor* Attacker, const AAc
         }
 
         Params.AddIgnoredComponent(HitComponent);
+    }
+
+    return false;
+}
+
+bool UROPAbilityTask_HitTrace::IsTargetInvulnerable(const AActor* Target, const FROPSkillHitRow* SkillHitRow, const TCHAR*& OutReason) const
+{
+    OutReason = nullptr;
+
+    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC || false == TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Invulnerable))
+    {
+        return false;
+    }
+
+    // 히트 데이터가 없으면 무시 플래그 없음으로 봄
+    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreDodge;
+    const bool bIgnoreInvincible = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreInvincible;
+
+    // 회피 무적 (회피 몽타주의 Defense Window 구간)
+    if (false == bIgnoreDodge && TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Invulnerable_Dodge))
+    {
+        OutReason = TEXT("Dodge");
+        return true;
+    }
+
+    // 그 외의 무적
+    if (false == bIgnoreInvincible)
+    {
+        for (const FGameplayTag& OwnedTag : TargetASC->GetOwnedGameplayTags())
+        {
+            if (OwnedTag.MatchesTag(ROPGameplayTags::State_Invulnerable) && false == OwnedTag.MatchesTag(ROPGameplayTags::State_Invulnerable_Dodge))
+            {
+                OutReason = TEXT("Invincible");
+                return true;
+            }
+        }
     }
 
     return false;

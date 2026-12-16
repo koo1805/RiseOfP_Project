@@ -44,6 +44,10 @@ public:
     virtual float GetTickInterval() const { return 0.0f; }
     virtual int32 GetTickIntervalMaxCount() const { return 0; }
 
+    // 이 구간에서 벽 튕김 검사를 할지
+    // 실제 튕김은 히트 데이터의 repulse 값이 있고 _ignore_repulse_env가 false일 때만
+    virtual bool IsRepulseEnabled() const { return true; }
+
 private:
     // 서버에서만 Mesh소유 액터의 ASC에 GameplayEvent 전송
     void SendHitCheckEvent(USkeletalMeshComponent* MeshComp, const FGameplayTag& EventTag) const;

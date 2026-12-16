@@ -36,6 +36,9 @@ public:
     virtual float GetTickInterval() const override { return TickInterval; }
     virtual int32 GetTickIntervalMaxCount() const override { return TickIntervalMaxCount; }
 
+    // 벽 튕김 검사 여부
+    virtual bool IsRepulseEnabled() const override { return bEnableRepulse; }
+
     // 타임라인 표시 이름
     virtual FString GetNotifyName_Implementation() const override;
 
@@ -67,4 +70,8 @@ public:
     // 다단히트 최대 횟수 -> 0이면 제한 없음
     UPROPERTY(EditAnywhere, Category = "Check", meta = (ClampMin = "0", EditCondition = "TickInterval > 0"))
     int32 TickIntervalMaxCount = 0;
+
+    // 벽에 닿으면 튕길지
+    UPROPERTY(EditAnywhere, Category = "Repulse")
+    uint8 bEnableRepulse : 1 = true;
 };
