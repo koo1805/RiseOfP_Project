@@ -37,10 +37,12 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnHitWindowOpened, int32 /* HitIndex */
     - 같은 틱에 같은 (그룹, 대상)에 여러 도형이 닿으면 priority 작은 숫자, 같으면 먼저 닿은 것
     - 다단 히트 : 구간의 TickInterval이 0보다 크면 그 간격마다 다시 때림 (MaxCount 0 = 제한 없음)
 
-    대상 필터 : 자기 자신, 같은 팀(IGenericTeamAgentInterface), ASC 없음(NPC), 사망, 기절(bIgnoreDownedTargets), Hurtbox가 없거나 꺼짐
-    벽 차단   : 공격자 캡슐 중심 -> 맞은 점 사이가 지형/벽/소품에 막히면 그 히트는 버림 (bCheckOcclusion, TargetOcclusion 채널)
+    대상 필터   : 자기 자신, 같은 팀(IGenericTeamAgentInterface), ASC 없음(NPC), 사망, 기절(bIgnoreDownedTargets), Hurtbox가 없거나 꺼짐
+    벽 차단    : 공격자 캡슐 중심 -> 맞은 점 사이가 지형/벽/소품에 막히면 그 히트는 버림 (bCheckOcclusion, TargetOcclusion 채널)
+    서브스텝    : 지난 틱 -> 이번 틱 이동이 도형 두께보다 크면 사이를 칸으로 나눠 앞 칸 -> 다음 칸 Sweep (구·캡슐, 틈 없음 / Box는 칸마다 겹침)
+                 칸 수는 호를 직선으로 나누는 수 (최대 MaxSubstepCount칸, UseSweepTest 구간은 제외)
 
-    ##아직 없는 것 : 서브스텝, 서버 리와인드
+    ##아직 없는 것 : 서버 리와인드
  */
 UCLASS()
 class RISEOFP_API UROPAbilityTask_HitTrace : public UAbilityTask
@@ -74,6 +76,12 @@ public:
 
     // 후보 대상 거리 여유 (cm) -> 공격 도형 크기 + this 값 (이 범위 안에 있어야 Hurtbox 검사)
     float CandidateDistance = 300.0f;
+
+    // 서브스텝 최대 칸 수 (이번 틱 도형 포함, 1 = 서브스텝 없음) -> 칸 사이는 Sweep이라 틈과는 무관, 호에 얼마나 가깝게 따라갈지만 정함
+    int32 MaxSubstepCount = 4;
+
+    // 서브스텝 한 칸에 허용하는 이동 거리 = 도형 두께(구/캡슐 : 반지름 | Box : 가장 짧은 축의 반 크기) X SubstepLengthScale
+    float SubstepLengthScale = 1.0f;
 
 private:
     // 열려 있는 판정 구간 하나 (노티파이 하나)

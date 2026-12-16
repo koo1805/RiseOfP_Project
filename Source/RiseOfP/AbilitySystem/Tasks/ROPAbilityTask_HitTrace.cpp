@@ -21,10 +21,17 @@
 #include <GenericTeamAgentInterface.h>
 #include <DrawDebugHelpers.h>
 
+//#include <Animation/AnimInstance.h>
+
 // 판정 디버그 : 1 = 공격 도형·맞은 지점·로그, 2 = 후보 대상의 Hurtbox도 그림
 static TAutoConsoleVariable<int32> CVarROPHitTraceDebug(
     TEXT("ROP.Debug.HitTrace"), 0,
     TEXT("1 = draw attack shapes and hits and log hits, 2 = also draw candidate hurtboxes"));
+
+// 서브스텝 : 1 = 켬(기본), 0 = 끔 (서버 틱을 낮춰 비교 테스트할 때)
+static TAutoConsoleVariable<int32> CVarROPHitTraceSubstep(
+    TEXT("ROP.Debug.HitTraceSubstep"), 1,
+    TEXT("1 = also test intermediate attack shapes when a shape moves farther than its thickness in one tick, 0 = off"));
 
 namespace
 {
@@ -43,6 +50,50 @@ namespace
         default:
             return Shape.BoxHalfExtent.Size();
         }
+    }
+
+    // 지난 틱 -> 이번 틱 도형이 가장 많이 움직인 거리 (서브스텝 수 계산용)
+    float GetShapeMoveDistance(const FROPHitCheckWorldShape& From, const FROPHitCheckWorldShape& To)
+    {
+        switch (To.ShapeType)
+        {
+        case EROPHitCheckShapeType::Sphere:
+            return FVector::Dist(From.Center, To.Center);
+
+        case EROPHitCheckShapeType::Capsule:
+            return FMath::Max(FVector::Dist(From.PointA, To.PointA), FVector::Dist(From.PointB, To.PointB));
+
+        case EROPHitCheckShapeType::Box:
+        default:
+            // 중심 이동 + 회전으로 꼭짓점이 움직인 거리 (호 길이 근사)
+            return FVector::Dist(From.Center, To.Center) + From.Rotation.AngularDistance(To.Rotation) * To.BoxHalfExtent.Size();
+        }
+    }
+
+    // 서브스텝 한 칸에 허용하는 이동 거리의 기준 = 도형 두께 (이보다 많이 움직이면 사이에 틈이 생길 수 있음)
+    float GetShapeThickness(const FROPHitCheckWorldShape& Shape)
+    {
+        switch (Shape.ShapeType)
+        {
+        case EROPHitCheckShapeType::Sphere:
+        case EROPHitCheckShapeType::Capsule:
+            return Shape.Radius;
+
+        case EROPHitCheckShapeType::Box:
+        default:
+            return Shape.BoxHalfExtent.GetMin();
+        }
+    }
+
+    // 두 도형 사이 보간 (위치 직선 보간, 회전 Slerp, 크기는 이번 틱 기준)
+    FROPHitCheckWorldShape LerpShape(const FROPHitCheckWorldShape& From, const FROPHitCheckWorldShape& To, float Alpha)
+    {
+        FROPHitCheckWorldShape Result = To;
+        Result.Center = FMath::Lerp(From.Center, To.Center, Alpha);
+        Result.Rotation = FQuat::Slerp(From.Rotation, To.Rotation, Alpha);
+        Result.PointA = FMath::Lerp(From.PointA, To.PointA, Alpha);
+        Result.PointB = FMath::Lerp(From.PointB, To.PointB, Alpha);
+        return Result;
     }
 }
 
@@ -98,6 +149,9 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
     // 디버그 단계 (콘솔 ROP.Debug.HitTrace) : 0 = 끔, 1 = 공격 도형·맞은 지점·로그, 2 = 후보 Hurtbox까지
     const int32 DebugLevel = CVarROPHitTraceDebug.GetValueOnGameThread();
 
+    // 서브스텝 켜짐 여부 (콘솔 ROP.Debug.HitTraceSubstep)
+    const bool bSubstepEnabled = CVarROPHitTraceSubstep.GetValueOnGameThread() != 0 && MaxSubstepCount > 1;
+
     // 1. 후보 대상 : 때릴 수 있는 캐릭터와 그 Hurtbox (틱마다 한 번)
     TArray<TPair<AActor*, UROPHurtboxComponent*>> Candidates;
 
@@ -124,6 +178,9 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
     // 이번 틱 공격 도형 (구간마다 다시 채움, 무기 판정은 캡슐 여러 개)
     TArray<FROPHitCheckWorldShape> AttackShapes;
 
+    // 도형 하나의 서브스텝 칸들
+    TArray<FROPHitCheckWorldShape> StepShapes;
+
     for (int32 WindowIndex = 0; WindowIndex < ActiveWindows.Num(); ++WindowIndex)
     {
         FActiveWindow& Window = ActiveWindows[WindowIndex];
@@ -136,17 +193,59 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
             continue;
         }
 
-        // 스윕은 UseSweepTest가 켜져 있고 이전 틱 도형이 같은 개수로 있을 때만 (무기가 바뀌면 개수가 달라질 수 있음)
-        const bool bSweep = Notify->UseSweepTest() && Window.PrevShapes.Num() == AttackShapes.Num();
+        // 이전 틱 도형이 같은 개수로 있을 때만 Sweep / 서브스텝 (무기가 바뀌면 개수가 달라질 수 있음)
+        const bool bHasPrevShapes = Window.PrevShapes.Num() == AttackShapes.Num();
+        const bool bSweep = Notify->UseSweepTest() && bHasPrevShapes;
+        const bool bSubstep = bSubstepEnabled && bHasPrevShapes && false == bSweep;
+
+        /* 디버그용 : 이번 틱 몽타주 재생 속도 (AnimPlayRate 노티파이로 판정 순간 빨라지는지 확인)
+        float MontagePlayRate = 1.0f;
+
+        if (DebugLevel >= 1)
+        {
+            if (const UAnimInstance* AnimInstance = Mesh->GetAnimInstance())
+            {
+                if (const FAnimMontageInstance* MontageInstance = AnimInstance->GetActiveMontageInstance())
+                {
+                    MontagePlayRate = MontageInstance->GetPlayRate();
+                }
+            }
+        }       //*/
 
         for (int32 ShapeIndex = 0; ShapeIndex < AttackShapes.Num(); ++ShapeIndex)
         {
             const FROPHitCheckWorldShape& Shape = AttackShapes[ShapeIndex];
+            const FROPHitCheckWorldShape* LastShape = bHasPrevShapes ? &Window.PrevShapes[ShapeIndex] : nullptr;
             const FROPHitCheckWorldShape* PrevShape = bSweep ? &Window.PrevShapes[ShapeIndex] : nullptr;
 
             // 후보 거리 : 도형 크기 + 이번 틱 이동 거리 + 여유
-            const float MoveDistance = PrevShape ? FVector::Dist(PrevShape->Center, Shape.Center) : 0.0f;
+            const float MoveDistance = LastShape ? GetShapeMoveDistance(*LastShape, Shape) : 0.0f;
             const float CandidateRange = GetShapeBoundRadius(Shape) + MoveDistance + CandidateDistance;
+
+            // 서브스텝 칸 : 이동거리가 도형 두께보다 크면 나눈 중간 도형 + 마지막 칸 = 이번 틱 도형
+            // 칸 사이는 Sweep으로 이음 -> 칸 수는 휘두르는 호를 직선 몇 개로 나눌지 (틈 막기는 Sweep이 담당, Box 제외)
+            StepShapes.Reset();
+
+            if (bSubstep && LastShape->ShapeType == Shape.ShapeType)
+            {
+                const float StepLength = FMath::Max(GetShapeThickness(Shape) * SubstepLengthScale, 1.0f);
+                const int32 NeededCount = FMath::CeilToInt32(MoveDistance / StepLength);
+                const int32 StepCount = FMath::Clamp(NeededCount, 1, MaxSubstepCount);
+
+                /* 칸 수가 모자람 -> 칸 사이에 틈이 남을 수 있음 (MaxSubstepCount를 올릴지 판단용) | Box는 Sweep이 없어 칸 사이에 틈이 남을 수 있음
+                if (DebugLevel >= 1 && NeededCount > MaxSubstepCount && EROPHitCheckShapeType::Box == Shape.ShapeType)
+                {
+                    UE_LOG(LogROPAbility, Warning, TEXT("HitTrace Substep Capped : %s (Move : %.1f cm, Needed : %d, Max : %d, DeltaTime : %.3f, PlayRate : %.2f)"),
+                        *GetNameSafe(Attacker), MoveDistance, NeededCount, MaxSubstepCount, DeltaTime, MontagePlayRate);
+                }       //*/
+
+                for (int32 Step = 1; Step < StepCount; ++Step)
+                {
+                    StepShapes.Add(LerpShape(*LastShape, Shape, static_cast<float>(Step) / StepCount));
+                }
+            }
+
+            StepShapes.Add(Shape);
 
             for (const TPair<AActor*, UROPHurtboxComponent*>& Candidate : Candidates)
             {
@@ -176,8 +275,44 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                 }
 
                 FROPHurtboxQueryHit QueryHit;
+                bool bQueryHit = false;
 
-                if (ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit))
+                if (nullptr != PrevShape)
+                {
+                    bQueryHit = ROPHitCheck::QueryHurtbox(Shape, PrevShape, *Shapes, QueryHit);
+                }
+                else
+                {
+                    // 앞 칸부터 판정 -> 처음 닿은 칸에서 멈춤
+                    // 서브스텝이면 각 칸을 앞 칸(첫 칸은 지난 틱 도형)에서 Sweep -> 칸 사이 틈 없음 (Box는 Sweep이 없어 겹침)
+                    for (int32 Step = 0; Step < StepShapes.Num(); ++Step)
+                    {
+                        const FROPHitCheckWorldShape* StepFrom = bSubstep ? (0 == Step ? LastShape : &StepShapes[Step - 1]) : nullptr;
+
+                        if (ROPHitCheck::QueryHurtbox(StepShapes[Step], StepFrom, *Shapes, QueryHit))
+                        {
+                            QueryHit.SweepTime = (static_cast<float>(Step) + QueryHit.SweepTime) / StepShapes.Num();
+                            bQueryHit = true;
+
+                            if (DebugLevel >= 1 && Step + 1 < StepShapes.Num())
+                            {
+                                //*
+                                UE_LOG(LogROPAbility, Log, TEXT("HitTrace Substep : %s -> %s (Bone : %s, Step : %d / %d, Move : %.1f cm)"),
+                                    *GetNameSafe(Attacker), *GetNameSafe(Target), *QueryHit.BoneName.ToString(),
+                                    Step + 1, StepShapes.Num(), MoveDistance);      //*/
+
+                                /*
+                                UE_LOG(LogROPAbility, Log, TEXT("HitTrace Substep : %s -> %s (Bone : %s, Step : %d / %d, Move : %.1f cm, DeltaTime : %.3f, PlayRate : %.2f)"),
+                                    *GetNameSafe(Attacker), *GetNameSafe(Target), *QueryHit.BoneName.ToString(),
+                                    Step + 1, StepShapes.Num(), MoveDistance, DeltaTime, MontagePlayRate);  //*/
+                            }
+
+                            break;
+                        }
+                    }
+                }
+
+                if (bQueryHit)
                 {
                     // 벽 차단 : 막히면 후보에서 뺌 (기록하지 않음 -> 벽에서 벗어나면 같은 구간에서 다시 맞을 수 있음)
                     FHitResult BlockHit;
@@ -207,6 +342,15 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
             if (DebugLevel >= 1)
             {
                 ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
+            }
+
+            // 서브스텝 중간 도형 (분홍)
+            if (DebugLevel >= 2)
+            {
+                for (int32 Step = 0; Step + 1 < StepShapes.Num(); ++Step)
+                {
+                    ROPHitCheck::DrawShape(World, StepShapes[Step], FColor(255, 150, 150), 0.0f);
+                }
             }
         }
 
