@@ -515,14 +515,20 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
         return;
     }
 
-    // 같은 구간이 이미 열려 있으면 무시
+    // 같은 구간이 이미 열려 있으면 닫고 새로 연다
     const bool bAlreadyOpen = ActiveWindows.ContainsByPredicate([Notify, Mesh](const FActiveWindow& Window)
         {
             return Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
         });
+
     if (bAlreadyOpen)
     {
-        return;
+        if (CVarROPHitTraceDebug.GetValueOnGameThread() >= 1)   // 파일에서 쓰는 HitTrace CVar 변수 이름으로
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("HitTrace Reopen : %s (Row : %s, Montage : %s)"),
+                *GetNameSafe(GetAvatarActor()), *Notify->SkillHitRowName.ToString(), *GetNameSafe(NotifyMontage));
+        }
+        CloseWindow(Notify, Mesh);
     }
 
     FActiveWindow& Window = ActiveWindows.AddDefaulted_GetRef();

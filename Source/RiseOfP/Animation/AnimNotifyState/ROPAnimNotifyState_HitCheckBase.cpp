@@ -3,6 +3,7 @@
 
 #include "Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h"
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 #include <Engine/World.h>
 #include <AbilitySystemComponent.h>
@@ -11,6 +12,10 @@
 
 UROPAnimNotifyState_HitCheckBase::UROPAnimNotifyState_HitCheckBase()
 {
+    // 같은 몽타주가 겹쳐 재생될 때(이전 재생이 블렌드 아웃 중인데 다시 재생) 재생마다 시작 / 끝을 따로 받음
+    // 기본 동작은 같은 노티파이를 하나로 합쳐 새 재생의 구간 시작이 오지 않음
+    NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+
 #if WITH_EDITORONLY_DATA
     NotifyColor = FColor(255, 80, 80, 255);
 #endif
@@ -20,7 +25,11 @@ void UROPAnimNotifyState_HitCheckBase::NotifyBegin(USkeletalMeshComponent* MeshC
 {
     Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 
-    SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Open);
+    // 끊겼거나 다른 몽타주에 밀려 블렌드 아웃 중인 재생의 구간은 알리지 않음
+    if (UROPGameplayFunctionLibrary::IsNotifyMontageInstanceActive(MeshComp, EventReference))
+    {
+        SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Open);
+    }
 }
 
 void UROPAnimNotifyState_HitCheckBase::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
@@ -55,7 +64,11 @@ void UROPAnimNotifyState_HitCheckBase::NotifyEnd(USkeletalMeshComponent* MeshCom
 {
     Super::NotifyEnd(MeshComp, Animation, EventReference);
 
-    SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Close);
+    // 이전 재생의 늦은 닫힘이 같은 몽타주 새 재생의 구간을 닫지 않게 함
+    if (UROPGameplayFunctionLibrary::IsNotifyMontageInstanceActive(MeshComp, EventReference))
+    {
+        SendHitCheckEvent(MeshComp, ROPGameplayTags::Event_HitCheck_Close);
+    }
 }
 
 void UROPAnimNotifyState_HitCheckBase::SendHitCheckEvent(USkeletalMeshComponent* MeshComp, const FGameplayTag& EventTag) const
