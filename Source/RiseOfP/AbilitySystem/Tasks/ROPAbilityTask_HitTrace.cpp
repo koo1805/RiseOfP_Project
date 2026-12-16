@@ -344,12 +344,12 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                 ROPHitCheck::DrawShape(World, Shape, FColor::Red, 0.0f);
             }
 
-            // 서브스텝 중간 도형 (분홍)
+            // 서브스텝 중간 도형 (파랑)
             if (DebugLevel >= 2)
             {
                 for (int32 Step = 0; Step + 1 < StepShapes.Num(); ++Step)
                 {
-                    ROPHitCheck::DrawShape(World, StepShapes[Step], FColor(255, 150, 150), 0.0f);
+                    ROPHitCheck::DrawShape(World, StepShapes[Step], FColor(40, 120, 255), 0.0f);
                 }
             }
         }
