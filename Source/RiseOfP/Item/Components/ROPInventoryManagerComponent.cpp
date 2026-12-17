@@ -616,6 +616,18 @@ FGameplayTag UROPInventoryManagerComponent::GetSlotGroupTag(const FGameplayTag& 
     return SlotTag.IsValid() ? SlotTag.RequestDirectParent() : FGameplayTag();
 }
 
+void UROPInventoryManagerComponent::GetGroupSlots(const FGameplayTag& GroupTag, TArray<FGameplayTag>& OutSlots) const
+{
+    OutSlots.Reset();
+    for (const FGameplayTag& SlotTag : EquipmentSlots)
+    {
+        if (GetSlotGroupTag(SlotTag).MatchesTagExact(GroupTag))
+        {
+            OutSlots.Add(SlotTag);
+        }
+    }
+}
+
 FGameplayTag UROPInventoryManagerComponent::GetActiveSlot(const FGameplayTag& GroupTag) const
 {
     const FROPActiveEquipmentSlot* ActiveSlot = ActiveSlots.FindByPredicate([&GroupTag](const FROPActiveEquipmentSlot& Item)

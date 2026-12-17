@@ -67,6 +67,7 @@ void UROPViewModelInventory::BindInventory(UROPInventoryManagerComponent* InInve
     EntryAddedHandle = InInventory->OnInventoryEntryAdded.AddUObject(this, &ThisClass::HandleEntryAdded);
     EntryRemovedHandle = InInventory->OnInventoryEntryRemoved.AddUObject(this, &ThisClass::HandleEntryRemoved);
     EntryChangedHandle = InInventory->OnInventoryEntryChanged.AddUObject(this, &ThisClass::HandleEntryChanged);
+    ActiveSlotChangedHandle = InInventory->OnActiveSlotChanged.AddUObject(this, &ThisClass::HandleActiveSlotChanged);
 
     /* 이미 가진 항목은 새 아이템 표시 없이 만든다 */
     for (const FROPInventoryEntry& Entry : InInventory->GetEntries())
@@ -79,6 +80,9 @@ void UROPViewModelInventory::BindInventory(UROPInventoryManagerComponent* InInve
         RebuildSections();
         SelectVisibleItemAt(0);
     }
+    
+    OnEquipmentStateChanged.Broadcast();
+
 }
 
 void UROPViewModelInventory::UnbindInventory()
@@ -88,11 +92,13 @@ void UROPViewModelInventory::UnbindInventory()
         Inventory->OnInventoryEntryAdded.Remove(EntryAddedHandle);
         Inventory->OnInventoryEntryRemoved.Remove(EntryRemovedHandle);
         Inventory->OnInventoryEntryChanged.Remove(EntryChangedHandle);
+        Inventory->OnActiveSlotChanged.Remove(ActiveSlotChangedHandle);
     }
     BoundInventory.Reset();
     EntryAddedHandle.Reset();
     EntryRemovedHandle.Reset();
     EntryChangedHandle.Reset();
+    ActiveSlotChangedHandle.Reset();
 
     /* 섹션이 옛 아이템을 붙잡고 있지 않게 비운다 */
     for (FROPInventoryTabSections& SectionSet : TabSections)
@@ -106,6 +112,8 @@ void UROPViewModelInventory::UnbindInventory()
     SetSelectedItem(nullptr);
     SetSections({});
     ItemCache.Reset();
+    OnEquipmentStateChanged.Broadcast();
+
 }
 #pragma endregion
 
@@ -211,6 +219,7 @@ void UROPViewModelInventory::HandleEntryAdded(const FROPInventoryEntry& Entry)
 {
     /* 데이터가 이미 로드돼 있으면 CreateItem 안의 콜백에서 다시 구성된다 */
     CreateItem(Entry, true);
+    OnEquipmentStateChanged.Broadcast();
 }
 
 void UROPViewModelInventory::HandleEntryRemoved(const FROPInventoryEntry& Entry)
@@ -238,6 +247,8 @@ void UROPViewModelInventory::HandleEntryRemoved(const FROPInventoryEntry& Entry)
             SetSelectedItem(nullptr);
         }
     }
+    
+    OnEquipmentStateChanged.Broadcast();
 }
 
 void UROPViewModelInventory::HandleEntryChanged(const FROPInventoryEntry& Entry)
@@ -247,6 +258,8 @@ void UROPViewModelInventory::HandleEntryChanged(const FROPInventoryEntry& Entry)
     {
         Item->SetFromEntry(Entry);
     }
+    
+    OnEquipmentStateChanged.Broadcast();
 }
 
 void UROPViewModelInventory::HandleItemDataLoaded(const FPrimaryAssetId& ItemId, const UROPItemData* ItemData, FGuid EntryId)
@@ -266,6 +279,13 @@ void UROPViewModelInventory::HandleItemDataLoaded(const FPrimaryAssetId& ItemId,
     {
         SelectVisibleItemAt(0);
     }
+}
+
+void UROPViewModelInventory::HandleActiveSlotChanged(const FGameplayTag& GroupTag, const FGameplayTag& PreviousSlotTag,
+    const FGameplayTag& NewSlotTag)
+{
+    /* 무기 묶음 변경도 들어오지만 벨트 재계산 비용이 작아서 거르지 않는다 */
+    OnEquipmentStateChanged.Broadcast();
 }
 #pragma endregion
 

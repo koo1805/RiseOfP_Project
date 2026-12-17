@@ -151,6 +151,9 @@ public:
 
     /* 슬롯이 속한 묶음 태그 (슬롯 태그의 바로 위 태그) */
     static FGameplayTag GetSlotGroupTag(const FGameplayTag& SlotTag);
+    
+    /* 묶음에 속한 슬롯 (EquipmentSlots에 적힌 순서 = 전환 순서). 클라이언트에서도 쓸 수 있다 */
+    void GetGroupSlots(const FGameplayTag& GroupTag, TArray<FGameplayTag>& OutSlots) const;
 
     /* 묶음의 현재 활성 슬롯. 없으면 빈 태그 */
     FGameplayTag GetActiveSlot(const FGameplayTag& GroupTag) const;

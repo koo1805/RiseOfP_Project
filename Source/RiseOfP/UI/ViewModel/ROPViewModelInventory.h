@@ -57,6 +57,11 @@ UCLASS(BlueprintType)
 class RISEOFP_API UROPViewModelInventory : public UMVVMViewModelBase
 {
     GENERATED_BODY()
+    
+public:
+    /* 장착 상태를 다시 볼 때 (추가·삭제·변경을 캐시에 반영한 뒤, 활성 슬롯·선택 묶음 변경, 연결·해제).
+     * 퀵슬롯 ViewModel이 받는다 (캐시가 최신인 상태에서 읽게 하기 위함) */
+    FSimpleMulticastDelegate OnEquipmentStateChanged;
 
 #pragma region [Owner]
 public:
@@ -117,6 +122,8 @@ public:
 
     /* 퀵슬롯 ViewModel(8단계)이 같은 아이템 ViewModel을 쓰기 위한 조회. 없으면 nullptr */
     UROPViewModelInventoryItem* FindItem(const FGuid& EntryId) const;
+    
+    UROPInventoryManagerComponent* GetBoundInventory() const { return BoundInventory.Get(); }
 #pragma endregion
 
 private:
@@ -125,7 +132,8 @@ private:
     void HandleEntryRemoved(const FROPInventoryEntry& Entry);
     void HandleEntryChanged(const FROPInventoryEntry& Entry);
     void HandleItemDataLoaded(const FPrimaryAssetId& ItemId, const UROPItemData* ItemData, FGuid EntryId);
-
+    void HandleActiveSlotChanged(const FGameplayTag& GroupTag, const FGameplayTag& PreviousSlotTag, const FGameplayTag& NewSlotTag);
+    
     /* 아이템 ViewModel을 만들어 캐시에 넣고 ItemData를 요청한다 (이미 로드돼 있으면 이 안에서 콜백) */
     UROPViewModelInventoryItem* CreateItem(const FROPInventoryEntry& Entry, bool bMarkNew);
 
@@ -177,6 +185,7 @@ private:
     FDelegateHandle EntryAddedHandle;
     FDelegateHandle EntryRemovedHandle;
     FDelegateHandle EntryChangedHandle;
-
+    FDelegateHandle ActiveSlotChangedHandle;
+    
     int32 ViewCount = 0;
 };
