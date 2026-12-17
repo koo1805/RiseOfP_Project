@@ -70,3 +70,44 @@ enum class EROPMovementStateFlags : uint8
     Immobile = 1 << 6,
 };
 ENUM_CLASS_FLAGS(EROPMovementStateFlags);
+
+/**
+ * 머리 위 체력바(UROPHeadTagComponent) 상태 플래그. 각 머신이 스스로 정한다(복제 안 함).
+ * 보일 이유가 하나라도 있고 숨길 이유가 하나도 없으면 보인다.
+ * (8개를 넘어 uint16 — 리플렉션이 필요 없어 UENUM이 아니다)
+ */
+enum class EROPHeadTagFlags : uint16
+{
+    None = 0,
+
+    /* [보일 이유] 체력이 줄어든 뒤 표시 시간 안 */
+    Damaged = 1 << 0,
+
+    /* [보일 이유] 이 머신의 로컬 플레이어가 잠근 대상 */
+    LockedOn = 1 << 1,
+
+    /* [보일 이유] 시험용 콘솔 ROP.Debug.HeadTagAlwaysShow */
+    DebugAlwaysShow = 1 << 2,
+
+    /* [숨길 이유] 주인 사망 (State.Dead) */
+    OwnerDead = 1 << 3,
+
+    /* [숨길 이유] 로컬 HUD가 숨겨짐 (기절·사망, 화면을 덮는 UI) */
+    HUDHidden = 1 << 4,
+
+    /* [숨길 이유] 아직 주인 ASC를 못 찾음 */
+    Unbound = 1 << 5,
+
+    /* [상태] 지금 위젯을 보이게 했음 */
+    Shown = 1 << 6,
+
+    /* [보일 이유] 항상 표시 (플레이어 이름표, 원작 조력자 E_ALWAYS) */
+    AlwaysShow = 1 << 7,
+
+    /* [숨길 이유] 이 머신이 조종하는 캐릭터 (내 머리 위에는 안 띄움) */
+    LocallyControlled = 1 << 8,
+
+    /* [숨길 이유] 로컬 카메라에서 MaxShowDistance보다 멂 */
+    TooFar = 1 << 9,
+};
+ENUM_CLASS_FLAGS(EROPHeadTagFlags);

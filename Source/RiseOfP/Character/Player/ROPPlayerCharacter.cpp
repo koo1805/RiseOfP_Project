@@ -17,6 +17,7 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
+#include <Character/Components/ROPHeadTagComponent.h>
 
 static TAutoConsoleVariable<int32> CVarROPInteractionDebug(
     TEXT("ROP.Debug.Interaction"),
@@ -69,6 +70,12 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     /* 방어 유예(피해 보류) -> 몬스터 공격의 데미지를 피격자 화면 기준으로 확정 (서버) */
     PendingHitComponent = CreateDefaultSubobject<UROPPendingHitComponent>(TEXT("PendingHitComponent"));
     check(nullptr != PendingHitComponent);
+
+    /* 머리 위 이름표 (원작에는 없음, 원작 조력자 E_ALWAYS처럼 항상 표시). 내 캐릭터에는 안 띄우고 40 m 밖이면 숨긴다 */
+    NameplateComponent = CreateDefaultSubobject<UROPHeadTagComponent>(TEXT("Nameplate"));
+    check(nullptr != NameplateComponent);
+    NameplateComponent->SetupAttachment(GetCapsuleComponent());
+    NameplateComponent->SetDisplayRules(true, true, 4000.f);
 
     bServerBoneRefresh = true;
 

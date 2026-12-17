@@ -499,6 +499,40 @@ UROPInteractorComponent* UROPGameplayFunctionLibrary::GetInteractorComponent(con
     return nullptr;
 }
 
+UROPHeadTagComponent* UROPGameplayFunctionLibrary::GetHeadTagComponent(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPMonsterBase* MonsterBase = Cast<AROPMonsterBase>(Actor))
+    {
+        return MonsterBase->GetHeadTagComponent();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        if (const AROPMonsterBase* MonsterBase = Controller->GetPawn<AROPMonsterBase>())
+        {
+            return MonsterBase->GetHeadTagComponent();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const AROPMonsterBase* MonsterBase = PlayerState->GetPawn<AROPMonsterBase>())
+        {
+            return MonsterBase->GetHeadTagComponent();
+        }
+    }
+
+    return nullptr;
+}
+
 FGameplayTag UROPGameplayFunctionLibrary::ResolveFallDirection(const AActor* Target, const AActor* Instigator)
 {
     if (!Target || !Instigator)

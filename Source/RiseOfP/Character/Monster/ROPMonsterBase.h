@@ -20,6 +20,7 @@ class UROPMoveMontageComponent;
 class UROPMonsterSkillComponent;
 class UROPMonsterSkillSetData;
 class UROPHurtboxComponent;
+class UROPHeadTagComponent;
 
 /**
  * 캐릭터 - 몬스터 베이스 클래스
@@ -91,6 +92,14 @@ public:
     UFUNCTION(BlueprintPure, Category = "AI")
     UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
     EROPMonsterInitialBehavior GetInitialBehavior() const { return InitialBehavior; }
+
+    float GetReturnDistance() const { return ReturnDistance; }
+
+private:
+    /* 복귀 거리 */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Return", meta = (AllowPrivateAccess))
+    float ReturnDistance = 4000.0f;
+
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -102,6 +111,10 @@ public:
     /* 스킬 쿨타임 컴포넌트 반환 */
     UFUNCTION(BlueprintPure, Category = "Character|Component|MonsterSkill")
     UROPMonsterSkillComponent* GetMonsterSkillComponent() const { return MonsterSkillComponent; }
+
+    /* HeadTag(머리 위 HUD바) 컴포넌트 반환 */
+    UFUNCTION(BlueprintPure, Category = "Character|Component|MonsterSkill")
+    UROPHeadTagComponent* GetHeadTagComponent() const { return HeadTagComponent; }
 
     // Hurtbox 반환
     UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
@@ -171,6 +184,10 @@ private:
      */
     UPROPERTY(VisibleAnywhere, Category = "TargetLock")
     TObjectPtr<class UWidgetComponent> TargetLockMarkerComponent;
+
+    /* 머리 위 체력바 (원작 HeadTagComponent). 위젯·소켓·높이·사용 여부는 몬스터 BP에서 정한다 */
+    UPROPERTY(VisibleAnywhere, Category = "HeadTag")
+    TObjectPtr<class UROPHeadTagComponent> HeadTagComponent;
 
 private:
     /* 이동 몽타주 재생·복제 (BT 이동 태스크가 사용) */

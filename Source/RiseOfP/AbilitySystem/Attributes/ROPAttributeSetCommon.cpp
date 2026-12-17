@@ -6,6 +6,7 @@
 #include <GameplayEffectExtension.h>
 #include <AbilitySystemBlueprintLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 
 UROPAttributeSetCommon::UROPAttributeSetCommon()
 {
@@ -67,6 +68,7 @@ void UROPAttributeSetCommon::PostGameplayEffectExecute(const FGameplayEffectModC
         if (Damage > 0.f && !IsDownedOrDead())
         {
             SetHealth(FMath::Clamp(GetHealth() - Damage, 0.f, GetMaxHealth()));
+            BroadcastDamageApplied(Data, Damage);
 
             if (GetHealth() <= 0.f)
             {
@@ -138,5 +140,28 @@ void UROPAttributeSetCommon::OnRep_AttackPower(const FGameplayAttributeData& Old
 void UROPAttributeSetCommon::OnRep_Defense(const FGameplayAttributeData& OldValue)
 {
     GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetCommon, Defense, OldValue);
+}
+#pragma endregion
+
+#pragma region[Damage Event]
+void UROPAttributeSetCommon::BroadcastDamageApplied(const FGameplayEffectModCallbackData& Data, float Damage) const
+{
+    UWorld* World = GetWorld();
+    UROPDamageEventSubsystem* DamageEventSubsystem = World ? World->GetSubsystem<UROPDamageEventSubsystem>() : nullptr;
+    if (nullptr == DamageEventSubsystem)
+    {
+        return;
+    }
+
+    const FGameplayEffectContextHandle& Context = Data.EffectSpec.GetContext();
+
+    FROPDamageEvent DamageEvent;
+    DamageEvent.Target = Data.Target.GetAvatarActor();
+    DamageEvent.Instigator = Context.GetOriginalInstigator();
+    DamageEvent.Causer = Context.GetEffectCauser();
+    DamageEvent.Damage = Damage;
+    DamageEvent.EffectContext = Context;
+
+    DamageEventSubsystem->BroadcastDamageApplied(DamageEvent);
 }
 #pragma endregion

@@ -120,4 +120,12 @@ void AROPAIController::WriteInitialBehavior()
     const AROPMonsterBase* Monster = Cast<AROPMonsterBase>(GetPawn());
     const EROPMonsterInitialBehavior Behavior = Monster ? Monster->GetInitialBehavior() : EROPMonsterInitialBehavior::None;
     BlackboardComp->SetValueAsEnum(InitialBehaviorKeyName, static_cast<uint8>(Behavior));
+
+    /* 스폰 위치 저장 */
+    if (BlackboardComp->GetKeyID(BBKey::HomeLocationKey) == FBlackboard::InvalidKey)
+    {
+        return;
+    }
+
+    BlackboardComp->SetValueAsVector(BBKey::HomeLocationKey, Monster->GetActorLocation());
 }

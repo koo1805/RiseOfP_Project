@@ -11,6 +11,8 @@
 UROPBTDecorator_IsGlobalCooltime::UROPBTDecorator_IsGlobalCooltime()
 {
     NodeName = TEXT("글쿨중");
+    bNotifyTick = true;
+    bTickIntervals = true;
 }
 
 bool UROPBTDecorator_IsGlobalCooltime::CalculateRawConditionValue(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) const
@@ -31,4 +33,16 @@ bool UROPBTDecorator_IsGlobalCooltime::CalculateRawConditionValue(UBehaviorTreeC
     }
 
     return true;
+}
+
+void UROPBTDecorator_IsGlobalCooltime::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
+{
+    Super::TickNode(OwnerComp, NodeMemory, DeltaSeconds);
+
+    SetNextTickTime(NodeMemory, 0.1f);
+
+    ConditionalFlowAbort(
+        OwnerComp,
+        EBTDecoratorAbortRequest::ConditionResultChanged
+    );
 }

@@ -17,6 +17,7 @@ class UROPMoveMontageComponent;
 class UROPTargetLockComponent;
 class UROPInputComponent;
 class UROPInteractorComponent;
+class UROPHeadTagComponent;
 class AROPGameStateBase;
 class AROPHUD;
 class USkeletalMeshComponent;
@@ -77,6 +78,10 @@ public:
 
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPInteractorComponent* GetInteractorComponent(const AActor* Actor);
+
+    /* HeadTag(머리 위 HUD바) 컴포넌트 반환 */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPHeadTagComponent* GetHeadTagComponent(const AActor* Actor);
 
     /**
      * PlayerController, Pawn, PlayerState의 참조관계에서 게임 플레이 HUD(AROPHUD)를 찾아서 반환.

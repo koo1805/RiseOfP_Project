@@ -250,6 +250,10 @@ private:
 
     /* HUD 구역 숨김 판정 : 기절·사망이거나 목록 메뉴가 떠 있으면 숨기고 아니면 보인다 */
     void RefreshHUDHidden();
+
+public:
+    /* HUD 구역을 숨긴 상태인지 (기절·사망, 화면을 덮는 UI). 머리 위 체력바도 이 동안 숨는다 */
+    bool IsHUDHidden() const { return bHUDHidden; }
 #pragma endregion
 
 #pragma region [Interaction]
@@ -389,6 +393,9 @@ private:
 private:
     /* 지금 UI 전용 입력 모드를 걸어 둔 상태인지 (이 HUD가 건 것만 되돌린다) */
     bool bUIInputModeApplied = false;
+
+    /* RefreshHUDHidden이 마지막으로 정한 HUD 숨김 상태 */
+    bool bHUDHidden = false;
 
     /* 지금 카운트다운이 끝나는 서버 시각 (0 = 카운트다운 없음) */
     double CountdownDeadlineServerTime = 0.0;

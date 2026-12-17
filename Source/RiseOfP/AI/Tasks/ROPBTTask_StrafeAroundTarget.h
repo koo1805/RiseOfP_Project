@@ -4,12 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTTaskNode.h"
-#include <AI/Tasks/ROPBTTask_MoveToWithMontage.h>
 #include <TimerManager.h>
 #include "ROPBTTask_StrafeAroundTarget.generated.h"
-/**
- * 
- */
+
+class ACharacter;
+class UAnimMontage;
+
 UCLASS()
 class RISEOFP_API UROPBTTask_StrafeAroundTarget : public UBTTaskNode
 {
@@ -21,8 +21,8 @@ private:
     virtual EBTNodeResult::Type ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
     virtual void OnTaskFinished(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, EBTNodeResult::Type TaskResult) override;
 private:
-    /* 재생할 몽타주 (MoveMontage가 우선, 없으면 ActionName으로 액션 그룹에서 찾음) */
-    UAnimMontage* ResolveMontage(const ACharacter* Character) const;
+    /* 방향별 ActionName을 먼저 조회하고, 찾지 못하면 직접 지정한 몽타주를 사용한다. */
+    UAnimMontage* ResolveMontage(const ACharacter* Character, FName ActionName, UAnimMontage* FallbackMontage) const;
 
     // 몽타주 정지
     void StopMoveMontage(UBehaviorTreeComponent& OwnerComp) const;
@@ -39,6 +39,16 @@ private:
     // 후방이동 몽타주
     UPROPERTY(EditAnywhere, Category = "Montage")
     TObjectPtr<UAnimMontage> BackMovingMontage;
+
+    /* 액션 그룹 동작 이름 (원작 공용 동작 이름) */
+    UPROPERTY(EditAnywhere, Category = "Montage")
+    FName BackActionName;
+
+    UPROPERTY(EditAnywhere, Category = "Montage")
+    FName LeftActionName;
+
+    UPROPERTY(EditAnywhere, Category = "Montage")
+    FName RightActionName;
 
     // 선택한 몽타주
     UPROPERTY(Transient)

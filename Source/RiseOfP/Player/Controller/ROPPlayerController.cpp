@@ -20,6 +20,8 @@
 
 #include <Item/Components/ROPInventoryManagerComponent.h>
 #include <Player/HUD/ROPHUD.h>
+#include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
+#include <Character/Components/ROPHeadTagComponent.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -154,6 +156,61 @@ void AROPPlayerController::NotifyPlayerStateChanged()
     ROP_LOG(LogROPPlayer, Log, TEXT("PlayerState changed : [%s] -> [%s]"), *GetNameSafe(PrevPlayerState), *GetNameSafe(CurrentPlayerState));
 
     OnSetPlayerStateDelegate.Broadcast(PrevPlayerState, CurrentPlayerState);
+}
+#pragma endregion
+
+#pragma region [Damage Event]
+void AROPPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+
+    /* 피해는 서버에서 확정되므로 서버(리슨 호스트 포함)에서만 듣는다 */
+    if (HasAuthority())
+    {
+        if (UROPDamageEventSubsystem* DamageEventSubsystem = GetWorld()->GetSubsystem<UROPDamageEventSubsystem>())
+        {
+            DamageAppliedHandle = DamageEventSubsystem->OnDamageApplied.AddUObject(this, &ThisClass::HandleDamageApplied);
+        }
+    }
+}
+
+void AROPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    if (DamageAppliedHandle.IsValid())
+    {
+        if (UROPDamageEventSubsystem* DamageEventSubsystem = GetWorld() ? GetWorld()->GetSubsystem<UROPDamageEventSubsystem>() : nullptr)
+        {
+            DamageEventSubsystem->OnDamageApplied.Remove(DamageAppliedHandle);
+        }
+        DamageAppliedHandle.Reset();
+    }
+
+    Super::EndPlay(EndPlayReason);
+}
+
+void AROPPlayerController::HandleDamageApplied(const FROPDamageEvent& DamageEvent)
+{
+    /* 가해자 = 피해 GE를 만든 ASC의 주인. 플레이어 ASC는 PlayerState에 있다 */
+    if (nullptr == PlayerState || DamageEvent.Instigator != PlayerState || nullptr == DamageEvent.Target)
+    {
+        return;
+    }
+
+    ClientNotifyDamageDealt(DamageEvent.Target, DamageEvent.Damage);
+}
+
+void AROPPlayerController::ClientNotifyDamageDealt_Implementation(AActor* Target, float Damage)
+{
+    /* 클라이언트에 대상이 아직 없거나 이미 사라졌으면 null로 온다 */
+    if (nullptr == Target)
+    {
+        return;
+    }
+
+    if (UROPHeadTagComponent* HeadTag = UROPGameplayFunctionLibrary::GetHeadTagComponent(Target))
+    {
+        HeadTag->AddDealtDamage(Damage);
+    }
 }
 #pragma endregion
 

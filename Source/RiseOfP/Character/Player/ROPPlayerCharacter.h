@@ -18,6 +18,7 @@ class UROPInteractorComponent;
 class UROPInteractableComponent;
 class UROPHurtboxComponent;
 class UROPPendingHitComponent;
+class UROPHeadTagComponent;
 
 /**
  * 캐릭터 - 플레이어 베이스 클래스
@@ -137,4 +138,8 @@ private:
     // 방어 유예(피해 보류)
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPPendingHitComponent> PendingHitComponent;
+
+    /* 머리 위 이름표 (이름 + 체력바). 다른 플레이어 화면에만 보인다. 위젯은 캐릭터 BP에서 지정 */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPHeadTagComponent> NameplateComponent;
 };

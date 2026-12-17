@@ -67,6 +67,12 @@ private:
     void SendHealthDepletedEvent(const FGameplayEffectModCallbackData& Data, float Damage) const;
 #pragma endregion
 
+#pragma region[Damage Event]
+private:
+    /* 피해가 확정되면 월드 피해 이벤트(UROPDamageEventSubsystem)로 알린다 (서버). 가해자 쪽 처리(피해 숫자 등)가 받는다 */
+    void BroadcastDamageApplied(const FGameplayEffectModCallbackData& Data, float Damage) const;
+#pragma endregion
+
 #pragma region[Replication Notify]
 private:
     UFUNCTION()

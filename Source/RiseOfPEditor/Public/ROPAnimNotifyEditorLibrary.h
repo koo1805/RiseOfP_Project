@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
@@ -64,6 +64,22 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "ROP|Anim Notify")
 	static FString ImportTrailAndLoopSoundNotifiesFromFModel(UAnimSequenceBase* Anim, const FString& JsonPath, bool bApply);
+
+    /**
+     * Hit check notifies from the original FModel JSON (2026-12-17):
+     * LAnimNotify_HitCheck -> UROPAnimNotifyState_HitCheck (ShapeInfo: socket, shape, size, offsets, sweep, multi-hit),
+     * LAnimNotifyState_WeaponHitCheck -> UROPANS_WeaponHitCheck (attach point, repulse, multi-hit). Original track, time, duration.
+     * Hit data (SkillHitRowName, HitGroup, HitPriority): the notify's HitIndexInfoOverride, otherwise skill code
+     * (Info.SkillCodeNameOverride, otherwise SkillInfo._anim_name == animation name) + HitIndex -> HitIndexInfo.json
+     * (read once from UROPEditorSettings::FModelContentRoot). Not found -> the notify is not added (reported as NO ROW):
+     * the original gave no damage there, but our runtime would apply ratio 1.0 to an empty row.
+     * Disabled originals are skipped. Body-weapon-destroyed alternative shapes are not imported (count reported).
+     * bApply: removes every existing ROP hit check notify first, so re-running gives the same result.
+     * The original notify tracks must appear in our tracks in the same order (extra tracks before / after are allowed,
+     * original track i -> our track offset + i); otherwise skipped (run SyncNotifiesWithFModel first). Marks dirty (save afterwards).
+     */
+    UFUNCTION(BlueprintCallable, Category = "ROP|Anim Notify")
+    static FString ImportHitCheckNotifiesFromFModel(UAnimSequenceBase* Anim, const FString& JsonPath, bool bApply);
 
 	/**
 	 * One-shot FX & FModel inspector for an AnimMontage/AnimSequenceBase:

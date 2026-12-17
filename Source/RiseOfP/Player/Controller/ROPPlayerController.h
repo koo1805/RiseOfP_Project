@@ -72,6 +72,23 @@ private:
     TWeakObjectPtr<APlayerState> NotifiedPlayerState;
 #pragma endregion
 
+#pragma region [Damage Event]
+protected:
+    /* 서버 : 월드 피해 이벤트 구독 / 해제 */
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+    /* 서버 : 월드 피해 이벤트 중 이 플레이어가 가해자인 것만 클라이언트로 보낸다 */
+    void HandleDamageApplied(const struct FROPDamageEvent& DamageEvent);
+
+    /* 이 플레이어가 준 피해 (때린 플레이어에게만 감). 대상 머리 위 체력바에 피해 숫자를 더한다 */
+    UFUNCTION(Client, Reliable)
+    void ClientNotifyDamageDealt(AActor* Target, float Damage);
+
+    FDelegateHandle DamageAppliedHandle;
+#pragma endregion
+
 #pragma region [Input]
 public:
     UROPInputComponent* GetInputComponent() const;

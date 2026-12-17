@@ -11,4 +11,7 @@ namespace BBKey
     inline const FName StrafeTargetPositionKey(TEXT("StrafeTargetPosition"));
     inline const FName TargetDistanceKey(TEXT("TargetDistance"));
     inline const FName TargetAngleKey(TEXT("TargetAngle"));
+    inline const FName HomeLocationKey(TEXT("HomeLocation"));
+    inline const FName IsReturningKey(TEXT("IsReturning"));
+    inline const FName CanCounterKey(TEXT("CanCounter"));
 }

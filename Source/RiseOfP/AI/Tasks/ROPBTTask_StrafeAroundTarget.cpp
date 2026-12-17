@@ -8,18 +8,16 @@
 #include <Character/Components/ROPMoveMontageComponent.h>
 #include <AI/Defines/ROPAIConsts.h>
 #include <AIController.h>
-#include <Animation/AnimInstance.h>
-#include <Components/SkeletalMeshComponent.h>
+#include <Animation/AnimMontage.h>
+#include <BehaviorTree/BehaviorTreeComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
 #include <GameFramework/Character.h>
-#include <Math/SHMath.h>
 #include <Engine/World.h>
 
 UROPBTTask_StrafeAroundTarget::UROPBTTask_StrafeAroundTarget(const FObjectInitializer& ObjectInitializer)
 {
     NodeName = TEXT("Strafe Around Target(ROP)");
 
-    // 어차피 한 마리밖에 없으니..
     bCreateNodeInstance = true;
     bNotifyTaskFinished = true;
 }
@@ -38,69 +36,60 @@ EBTNodeResult::Type UROPBTTask_StrafeAroundTarget::ExecuteTask(UBehaviorTreeComp
     {
         return EBTNodeResult::Failed;
     }
-    FVector TargetActorPosition =TargetActor->GetActorLocation();
 
-    // 본인 위치 
-    AAIController* AIController = OwnerComp.GetAIOwner();
-    APawn* SelfPawn = AIController ? AIController->GetPawn() : nullptr;
-    if (!SelfPawn)
+    const AAIController* AIController = OwnerComp.GetAIOwner();
+    ACharacter* Character = AIController ? Cast<ACharacter>(AIController->GetPawn()) : nullptr;
+    if (!Character)
     {
         return EBTNodeResult::Failed;
     }
-    FVector SelfPosition = SelfPawn->GetActorLocation();
-    FVector SelfRightVector = SelfPawn->GetActorRightVector();
 
-    // 플레이어와 너무 가까이 있으면 후방 이동. 
-    if (FVector::Dist(TargetActorPosition, SelfPosition) < 100.0f)
-    {
-        if (!BackMovingMontage)
-        {
-            return EBTNodeResult::Failed;
-        }
-
-        SelectMontage = BackMovingMontage;
-    }
-    else
-    {
-        SelectMontage = FMath::RandBool() ? LeftMovingMontage : RightMovingMontage;
-    }
-
-    ACharacter* Character = AIController ? Cast<ACharacter>(AIController->GetPawn()) : nullptr;
     UROPMoveMontageComponent* MontageComp = UROPGameplayFunctionLibrary::GetMoveMontageComponent(Character);
     if (!MontageComp)
     {
         UE_LOG(LogROPCharacter, Warning, TEXT("[%s] No ROPMoveMontageComponent"), *GetNameSafe(Character));
         return EBTNodeResult::Failed;
     }
-    // 몽타주 가져오기
-    UAnimMontage* Montage = ResolveMontage(Character);
+
+    // 가까우면 후방, 그 외에는 좌우 중 한 방향을 선택한다.
+    UAnimMontage* Montage = nullptr;
+    if (FVector::Dist(TargetActor->GetActorLocation(), Character->GetActorLocation()) < 100.0f)
+    {
+        Montage = ResolveMontage(Character, BackActionName, BackMovingMontage);
+    }
+    else if (FMath::RandBool())
+    {
+        Montage = ResolveMontage(Character, LeftActionName, LeftMovingMontage);
+    }
+    else
+    {
+        Montage = ResolveMontage(Character, RightActionName, RightMovingMontage);
+    }
+
     if (!Montage)
     {
         return EBTNodeResult::Failed;
     }
-
-    const EBTNodeResult::Type Result = Super::ExecuteTask(OwnerComp, NodeMemory);
 
     // 몽타주 종료 시 호출할 델리게이트
     TWeakObjectPtr<UBehaviorTreeComponent> WeakOwnerComp(&OwnerComp);
     FSimpleDelegate OnInterrupted = FSimpleDelegate::CreateWeakLambda(this, [this, WeakOwnerComp]()
         {
             UBehaviorTreeComponent* Comp = WeakOwnerComp.Get();
-            if (Comp && Comp->GetActiveNode() == this)
+            if (Comp && Comp->GetTaskStatus(this) == EBTTaskStatus::Active)
             {
                 FinishLatentTask(*Comp, EBTNodeResult::Failed);
             }
         });
 
-    /* 경로만 바뀌어 다시 실행되는 경우 이미 재생 중이면 처음부터 다시 틀지 않는다 (끊김 콜백도 그대로 걸려 있음) */
-    // And 몽타주 실행. 
-    if (!MontageComp->IsMoveMontagePlaying(Montage) &&
-        !MontageComp->PlayMoveMontage(Montage, PlayRate, StopBlendOutTime, OnInterrupted))
+    // 같은 몽타주는 컴포넌트가 재시작 없이 재생 속도와 끊김 콜백을 갱신한다.
+    if (!MontageComp->PlayMoveMontage(Montage, PlayRate, StopBlendOutTime, OnInterrupted))
     {
         UE_LOG(LogROPCharacter, Warning, TEXT("[%s] Failed to play MoveMontage %s"), *GetNameSafe(Character), *GetNameSafe(Montage));
         return EBTNodeResult::Failed;
     }
 
+    SelectMontage = Montage;
     OwnerComp.GetWorld()->GetTimerManager().SetTimer(
         TimeHandle,
         FTimerDelegate::CreateWeakLambda(
@@ -131,13 +120,20 @@ void UROPBTTask_StrafeAroundTarget::OnTaskFinished(UBehaviorTreeComponent& Owner
     SelectMontage = nullptr;
 }
 
-UAnimMontage* UROPBTTask_StrafeAroundTarget::ResolveMontage(const ACharacter* Character) const
+UAnimMontage* UROPBTTask_StrafeAroundTarget::ResolveMontage(
+    const ACharacter* Character, FName ActionName, UAnimMontage* FallbackMontage) const
 {
-    if (SelectMontage)
+    if (!ActionName.IsNone())
     {
-        return SelectMontage;
+        if (const UROPActionGroupComponent* ActionGroupComp = UROPGameplayFunctionLibrary::GetActionGroupComponent(Character))
+        {
+            if (UAnimMontage* Montage = ActionGroupComp->GetMontage(ActionName))
+            {
+                return Montage;
+            }
+        }
     }
-    return nullptr;
+    return FallbackMontage;
 }
 
 void UROPBTTask_StrafeAroundTarget::StopMoveMontage(UBehaviorTreeComponent& OwnerComp) const
@@ -145,8 +141,7 @@ void UROPBTTask_StrafeAroundTarget::StopMoveMontage(UBehaviorTreeComponent& Owne
     const AAIController* AIController = OwnerComp.GetAIOwner();
     ACharacter* Character = AIController ? Cast<ACharacter>(AIController->GetPawn()) : nullptr;
     
-    UAnimMontage* Montage = Character ? ResolveMontage(Character) : nullptr;
-    if (!Montage)
+    if (!Character || !SelectMontage)
     {
         return;
     }
@@ -154,6 +149,6 @@ void UROPBTTask_StrafeAroundTarget::StopMoveMontage(UBehaviorTreeComponent& Owne
     /* 이 태스크가 튼 몽타주가 지금 이동 몽타주일 때만 멈춘다 (멈춤도 복제됨) */
     if (UROPMoveMontageComponent* MontageComp = UROPGameplayFunctionLibrary::GetMoveMontageComponent(Character))
     {
-        MontageComp->StopMoveMontage(Montage);
+        MontageComp->StopMoveMontage(SelectMontage);
     }
 }

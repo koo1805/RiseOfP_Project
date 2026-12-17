@@ -19,6 +19,7 @@
 #include <Components/SkeletalMeshComponent.h>
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
+#include <Character/Components/ROPHeadTagComponent.h>
 
 AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     :Super(ObjectInitializer)
@@ -49,6 +50,10 @@ AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     TargetLockMarkerComponent->SetGenerateOverlapEvents(false);
     TargetLockMarkerComponent->SetCanEverAffectNavigation(false);
     TargetLockMarkerComponent->SetHiddenInGame(true);
+
+    /* 머리 위 체력바 (원작 HeadTagComponent). 위치는 컴포넌트가 매 틱 소켓 기준으로 옮긴다 */
+    HeadTagComponent = CreateDefaultSubobject<UROPHeadTagComponent>(TEXT("HeadTag"));
+    HeadTagComponent->SetupAttachment(GetCapsuleComponent());
 
     /* Hurtbox (맞는 판정) -> 서버 판정 대상이라 서버에서 본을 매 프레임 갱신한다 */
     HurtboxComponent = CreateDefaultSubobject<UROPHurtboxComponent>(TEXT("HurtboxComponent"));
@@ -119,6 +124,12 @@ void AROPMonsterBase::SetTargetLockMarkerVisible(bool bVisible)
     }
 
     TargetLockMarkerComponent->SetHiddenInGame(!bVisible);
+
+    /* 잠근 동안 머리 위 체력바도 계속 보인다 (원작 UIW_HeadTag StartLockOn / FinishLockOn) */
+    if (HeadTagComponent)
+    {
+        HeadTagComponent->SetLockedOn(bVisible);
+    }
 
     if (bVisible)
     {

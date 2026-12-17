@@ -925,6 +925,7 @@ void AROPHUD::RefreshHUDHidden()
     {
         const bool bDownedOrDead = ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
         const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen();
+        bHUDHidden = bShouldHide;
         MainHUDWidget->SetHUDHidden(bShouldHide);
     }
 }
