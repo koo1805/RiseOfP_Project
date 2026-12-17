@@ -11,6 +11,7 @@
 #include <GlobalDefines/ROPCollisionDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <FunctionLibrary/ROPCommonFunctionLibrary.h>
 
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
@@ -442,9 +443,13 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
         {
             DrawDebugPoint(World, Pending.QueryHit.ImpactPoint, 12.0f, FColor::Yellow, false, 1.0f);
 
-            UE_LOG(LogROPAbility, Log, TEXT("HitTrace : %s -> %s (Bone : %s, Row : %s, Group : %d, Priority : %d)"),
+            const FROPHitResult& NewResult = Results.Last().Key;
+
+            UE_LOG(LogROPAbility, Log, TEXT("HitTrace : %s -> %s (Bone : %s, Row : %s, Group : %d, Priority : %d, Dir : %s (%.2f, %.2f))"),
                 *GetNameSafe(Attacker), *GetNameSafe(Target), *Pending.QueryHit.BoneName.ToString(),
-                *Window.Notify->SkillHitRowName.ToString(), Window.Notify->HitGroup, Window.Notify->HitPriority);
+                *Window.Notify->SkillHitRowName.ToString(), Window.Notify->HitGroup, Window.Notify->HitPriority,
+                *StaticEnum<ELOPDirection>()->GetNameStringByValue(static_cast<int64>(NewResult.HitDirection)),
+                NewResult.HitDirectionLocal.X, NewResult.HitDirectionLocal.Y);
         }
     }
 
@@ -839,7 +844,16 @@ FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Windo
         HitResult.HitZoneTag = HitZone.HitZoneTag;
     }
 
-    // 피격 방향(HitDirection, HitDirectionLocal) ClassifyHitDirection에서 채움
+    // 피격 방향 : 지금은 공격자 위치 기준 (히트 데이터의 방향 기준 HitDirectionBasis는 4-2)
+    if (nullptr != Target && HitResult.Attacker.IsValid())
+    {
+        const FVector ToAttacker = HitResult.Attacker->GetActorLocation() - HitResult.TargetTransform.GetLocation();
+
+        float AngleDifference = 0.0f;
+        HitResult.HitDirection = UROPCommonFunctionLibrary::GetDirectionFromVector(
+            HitResult.TargetTransform, ToAttacker, AngleDifference, HitResult.HitDirectionLocal);
+    }
+
     return HitResult;
 }
 #pragma endregion

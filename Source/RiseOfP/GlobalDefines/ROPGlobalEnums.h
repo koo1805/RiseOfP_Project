@@ -1,6 +1,8 @@
 ﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
+#include <CoreMinimal.h>
+#include "ROPGlobalEnums.generated.h"
 
 /* 뷰 프러스텀 평면 정의 */
 enum eViewFrustumPlanes
@@ -29,6 +31,7 @@ enum eViewFrustumCorners
 };
 
 /* 방향 정의 */
+UENUM(BlueprintType)
 enum class ELOPDirection : uint8
 {
     Front = 0,

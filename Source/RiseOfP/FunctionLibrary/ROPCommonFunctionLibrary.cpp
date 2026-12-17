@@ -91,24 +91,30 @@ ELOPDirection UROPCommonFunctionLibrary::GetDirection(const AActor* InSourceActo
         return ELOPDirection::Front;
     }
 
-    /* Target의 Forward Vector */
+    //* Target에서 Source로 향하는 방향을 Target 기준으로 분류
+    const FVector TargetToSource = InSourceActor->GetActorLocation() - InTargetActor->GetActorLocation();
+
+    FVector2D LocalDirection;
+    return GetDirectionFromVector(InTargetActor->GetActorTransform(), TargetToSource, OutAngleDifference, LocalDirection);      //*/
+
+    /* Target의 Forward Vector
     const FVector TargetForward = InTargetActor->GetActorForwardVector();
 
-    /* Target에서 Source로 향하는 벡터 , GetSafeNormal2D로 높이 차이가 각도에 섞이는 것 방지 */
+    // Target에서 Source로 향하는 벡터 , GetSafeNormal2D로 높이 차이가 각도에 섞이는 것 방지
     const FVector TargetToSource = (InSourceActor->GetActorLocation() - InTargetActor->GetActorLocation()).GetSafeNormal2D();
 
-    //방향벡터가 0이면 내적 0 -> 90도, 외적 z = 0 ->90도 여서 Right가 된다. 안전하게 기본값 Front 반환
+    // 방향벡터가 0이면 내적 0 -> 90도, 외적 z = 0 ->90도 여서 Right가 된다. 안전하게 기본값 Front 반환
     if (TargetForward.IsNearlyZero() || TargetToSource.IsNearlyZero())
     {
         return ELOPDirection::Front;
     }
 
-    /* 위 벡터들의 각도 계산 */
+    // 위 벡터들의 각도 계산
     const float DotResult = FVector::DotProduct(TargetForward, TargetToSource);
     float AngleDifference = UKismetMathLibrary::DegAcos(DotResult);
 
 
-    /* 위 벡터들의 외적 계산 */
+    // 위 벡터들의 외적 계산
     const FVector CrossUpVector = FVector::CrossProduct(TargetForward, TargetToSource);
 
     if (CrossUpVector.Z < 0.0f)
@@ -117,7 +123,7 @@ ELOPDirection UROPCommonFunctionLibrary::GetDirection(const AActor* InSourceActo
     }
 
 
-    /* 45도 범위에 따라 상하좌우 방향 결정 */
+    // 45도 범위에 따라 상하좌우 방향 결정
     ELOPDirection ResultDirection = ELOPDirection::Front;
 
     if (AngleDifference >= -45.0f && AngleDifference <= 45.0f)
@@ -139,5 +145,46 @@ ELOPDirection UROPCommonFunctionLibrary::GetDirection(const AActor* InSourceActo
 
     OutAngleDifference = AngleDifference;
 
-    return ResultDirection;
+    return ResultDirection;         //*/
+}
+
+ELOPDirection UROPCommonFunctionLibrary::GetDirectionFromVector(const FTransform& BaseTransform, const FVector& WorldDirection, float& OutAngleDifference, FVector2D& OutLocalDirection, float FrontHalfAngle, float BackHalfAngle)
+{
+    OutAngleDifference = 0.0f;
+    OutLocalDirection = FVector2D(1.0f, 0.0f);
+
+    /* 높이 차이가 각도에 섞이지 않도록 2D로 */
+    const FVector Forward = BaseTransform.GetUnitAxis(EAxis::X).GetSafeNormal2D();
+    const FVector Right = BaseTransform.GetUnitAxis(EAxis::Y).GetSafeNormal2D();
+    const FVector Direction2D = WorldDirection.GetSafeNormal2D();
+
+    /* 방향 벡터가 0이면 각도를 정할 수 없음 -> 안전하게 Front */
+    if (Forward.IsNearlyZero() || Right.IsNearlyZero() || Direction2D.IsNearlyZero())
+    {
+        return ELOPDirection::Front;
+    }
+
+    /* 기준 로컬 2D 방향 (X = 앞쪽, Y = 오른쪽) */
+    OutLocalDirection = FVector2D(FVector::DotProduct(Direction2D, Forward), FVector::DotProduct(Direction2D, Right)).GetSafeNormal();
+
+    /* 정면 기준 각도 : 오른쪽 +, 왼쪽 - */
+    const float AngleDifference = FMath::RadiansToDegrees(FMath::Atan2(OutLocalDirection.Y, OutLocalDirection.X));
+    const float AbsAngle = FMath::Abs(AngleDifference);
+    OutAngleDifference = AngleDifference;
+
+    const float FrontLimit = FMath::Clamp(FrontHalfAngle, 0.0f, 180.0f);
+    const float BackLimit = 180.0f - FMath::Clamp(BackHalfAngle, 0.0f, 180.0f);
+
+    /* 앞 (경계 포함) -> 뒤 (경계 제외) -> 좌우 */
+    if (AbsAngle <= FrontLimit)
+    {
+        return ELOPDirection::Front;
+    }
+
+    if (AbsAngle > BackLimit)
+    {
+        return ELOPDirection::Back;
+    }
+
+    return AngleDifference > 0.0f ? ELOPDirection::Right : ELOPDirection::Left;
 }

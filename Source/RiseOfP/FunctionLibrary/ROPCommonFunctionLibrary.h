@@ -27,4 +27,14 @@ public:
 
     /* Target 기준 Source 액터 방향과 각도 반환 함수 */
     static ELOPDirection GetDirection(const AActor* InSourceActor, const AActor* InTargetActor, float& OutAngleDifference);
+
+    /* 기준 Transform에서 본 방향 벡터의 4방향과 각도 반환 (높이 차이는 무시)
+       - BaseTransform  : 기준 (피격 방향이면 맞는 캐릭터, 리와인드 때는 되감은 Transform)
+       - WorldDirection : 기준 -> 대상 쪽 월드 방향 (공격자 위치, 휘두른 방향, 맞은 위치 등)
+       - OutAngleDifference : 정면 기준 각도 (오른쪽 +, 왼쪽 -, -180 ~ 180)
+       - OutLocalDirection  : 기준 로컬 2D 방향 (X = 앞쪽 / Y = 오른쪽, 길이 1)
+       - FrontHalfAngle / BackHalfAngle : 앞 / 뒤로 보는 반각 (기본 45도), 나머지가 좌우
+       방향을 알 수 없으면 Front, 각도 0, (1, 0) */
+    static ELOPDirection GetDirectionFromVector(const FTransform& BaseTransform, const FVector& WorldDirection,
+        float& OutAngleDifference, FVector2D& OutLocalDirection, float FrontHalfAngle = 45.0f, float BackHalfAngle = 45.0f);
 };

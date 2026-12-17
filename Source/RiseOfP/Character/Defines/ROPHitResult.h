@@ -106,8 +106,7 @@ public:
 
 #pragma region[Hit Direction Info]
     // 피격 방향 [앞 / 뒤 / 좌 / 우]
-    // ELOPDirection이 UENUM(BlueprintType)으로 바뀌면 UPROPERTY를 적용
-    //UPROPERTY(BlueprintReadOnly, Category = "Hit|Direction")
+    UPROPERTY(BlueprintReadOnly, Category = "Hit|Direction")
     ELOPDirection HitDirection = ELOPDirection::Front;
 
     // 맞는 캐릭터 기준 2D 방향 (X = 앞쪽 / Y = 오른쪽) -> PlayHitAdditive에 그대로 넘김
