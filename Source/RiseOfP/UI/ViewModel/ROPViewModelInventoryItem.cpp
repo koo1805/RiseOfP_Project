@@ -40,8 +40,13 @@ void UROPViewModelInventoryItem::SetItemData(const UROPItemData* ItemData)
     {
         return;
     }
-
+    
+    const FROPItemProperty_WeaponInfo* Weapon = ItemData->GetItemProperty<FROPItemProperty_WeaponInfo>();
+    WeaponInfo = Weapon ? *Weapon : FROPItemProperty_WeaponInfo();
+    SetIsWeapon(Weapon != nullptr);
+    
     const FROPItemBasicInfo& Info = ItemData->GetBasicInfo();
+    
     SetItemName(Info.ItemName);
     SetItemDescription(Info.Description);
     SetItemLoreText(Info.LoreText);
@@ -94,6 +99,11 @@ void UROPViewModelInventoryItem::SetEquippedSlotTag(FGameplayTag NewValue)
     {
         UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(IsEquipped);
     }
+}
+
+void UROPViewModelInventoryItem::SetIsWeapon(bool bNewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(bIsWeapon, bNewValue);
 }
 
 void UROPViewModelInventoryItem::SetItemName(const FText& NewValue)

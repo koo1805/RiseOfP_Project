@@ -140,3 +140,95 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "BuffInfo", meta = (MultiLine = true))
     FText Description;
 };
+
+/* 페이블 아츠 한 줄 (정보 창 List_Frenzy) */
+USTRUCT(BlueprintType)
+struct FROPWeaponFableArt
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditDefaultsOnly, Category = "Fable")
+    FText Name;
+
+    /* 이름 앞 아이콘. 비우면 숨긴다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Fable")
+    TSoftObjectPtr<UTexture2D> Icon;
+
+    /* 소모 칸 수 */
+    UPROPERTY(EditDefaultsOnly, Category = "Fable", meta = (ClampMin = "0", ClampMax = "6"))
+    int32 Cost = 1;
+};
+
+/**
+ * 정보 창 무기 능력치 페이지에 보일 값 (표시 전용 정적 값. 실제 전투 수치는 GAS 쪽에서 따로 계산한다)
+ * 줄 이름은 UI(UROPWidgetItemInfo::WeaponLabels)가 가진다. 숫자 0 / 빈 문구인 줄은 숨긴다.
+ * 원작과 다르게 일체형 무기만 사용한다 -> 분리에 관한 정보는 포함하지 않는다.
+ */
+USTRUCT(BlueprintType, DisplayName = "WeaponInfo")
+struct FROPItemProperty_WeaponInfo : public FROPItemProperty
+{
+    GENERATED_BODY()
+
+public:
+    /* 페이블 아츠 아이콘을 위한 날과 손잡이 아이콘 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|FableArtsIcon")
+    TSoftObjectPtr<UTexture2D> BladeIcon;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|FableArtsIcon")
+    TSoftObjectPtr<UTexture2D> HandleIcon;
+    
+    /* 무기 정보 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Info")
+    FText BladeType;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Info", meta = (ClampMin = "0"))
+    int32 Durability = 0;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Info", meta = (ClampMin = "0.0"))
+    float Weight = 0.f;
+
+    /* 공격 유형 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Motion")
+    bool bCanSwing = false;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Motion")
+    bool bCanThrust = false;
+
+    /* 공격 능력 등급 (예 : A, B, -) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Scaling")
+    FText MotivityGrade;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Scaling")
+    FText TechniqueGrade;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Scaling")
+    FText AdvanceGrade;
+
+    /* 공격력 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0"))
+    int32 PhysicalAttack = 0;
+    
+    /* 강화에 따른 보정 공격력 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0"))
+    int32 ReinforceAttackBonus = 0;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0"))
+    float PulseCellCharge = 0.0f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0"))
+    float FableCharge = 0.0f;
+
+    /* 가드 능력 (감소율은 %) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0", ClampMax = "100.0"))
+    float PhysicalReduction = 0.0f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0"))
+    float GuardRegain = 0.0f;
+
+    /* 페이블 아츠 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable")
+    TArray<FROPWeaponFableArt> FableArts;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable", meta = (MultiLine = true))
+    FText FableTooltip;
+};

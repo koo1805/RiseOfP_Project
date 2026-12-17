@@ -369,7 +369,6 @@ void UROPWidgetInventory::RefreshSelectedItem()
 
     if (ItemInfo)
     {
-        /* 무기 능력치(FROPWeaponInfoData)는 아직 만들 곳이 없어 일반 갈래로 보인다 */
         ItemInfo->SetItem(SelectedItem, OwnerSlot ? OwnerSlot->Section->GetTitle() : FText::GetEmpty());
 
         /* BP 기본값이 Collapsed : 고른 아이템이 있을 때만 보인다 */

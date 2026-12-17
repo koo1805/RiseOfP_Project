@@ -11,6 +11,7 @@
 #include <Engine/Texture2D.h>
 #include <UI/ViewModel/ROPViewModelInventoryItem.h>
 
+// Helper Functions
 namespace ROPItemInfo
 {
     static void SetShown(UWidget* Widget, bool bShown)
@@ -68,17 +69,47 @@ namespace ROPItemInfo
         if (Widget)
         {
             Widget->SetData(Data);
+            SetShown(Widget, !Data.IsEmpty());
         }
     }
+    
+    /* 소수 자릿수를 고정한 숫자 (예 : 무게 7.5, 펄스전지 충전 1.20) */
+    static FText FormatDecimal(float Value, int32 Digits)
+    {
+        FNumberFormattingOptions Options;
+        Options.SetUseGrouping(false).SetMinimumFractionalDigits(Digits).SetMaximumFractionalDigits(Digits);
+        return FText::AsNumber(Value, &Options);
+    }
+    
+    static FROPStatRowData MakeRow(const FText& Label, TArray<FText> Values)
+    {
+        FROPStatRowData Row;
+        Row.Label = Label;
+        Row.Values = MoveTemp(Values);
+        return Row;
+    }
+
+    static FROPStatSimpleData MakeSimple(const FText& Label, const FText& Value)
+    {
+        FROPStatSimpleData Data;
+        Data.Label = Label;
+        Data.Value = Value;
+        return Data;
+    }
+
+    /* 강화 보너스가 있을 때 공격력 값 (예 : 241 + 195) */
+    static const FText AttackWithBonusFormat = NSLOCTEXT("ROPItemInfo", "AttackWithBonus", "{0} + {1}");
 }
 
 void UROPWidgetItemInfo::NativeOnInitialized()
 {
     Super::NativeOnInitialized();
 
-    /* 원작에 있지만 대응하는 규칙·데이터가 아직 없는 부분 */
+    /* 원작에 있지만 대응하는 규칙·데이터가 아직 없는 부분, 분리 무기 그림과 자루 제목줄 (일체형만 사용) */
     for (UWidget* Unused : { Text_UnusableNow.Get(), Group_Transition.Get(), Group_HandleDesc.Get(), Group_Stat.Get(),
-                             List_Abilities.Get(), Group_Img_Heroic_1.Get(), Group_Img_Heroic_2.Get(), ScrollBox_UpgradeSA.Get() })
+                             List_Abilities.Get(), ScrollBox_UpgradeSA.Get(),
+                             Group_Img_Weapon_1.Get(), Group_Img_Weapon_2.Get(), Group_Stat_ItemLabel_2.Get(),
+                             IMG_Stat_LabelCutLine.Get() })
     {
         ROPItemInfo::SetShown(Unused, false);
     }
@@ -97,12 +128,8 @@ void UROPWidgetItemInfo::NativeDestruct()
     Super::NativeDestruct();
 }
 
-void UROPWidgetItemInfo::SetItem(UROPViewModelInventoryItem* InItem, const FText& InCategoryText, const FROPWeaponInfoData* InWeaponData)
+void UROPWidgetItemInfo::SetItem(UROPViewModelInventoryItem* InItem, const FText& InCategoryText)
 {
-    /* 원작 SetItem의 갈래 : 무기 데이터가 있으면 무기, 아니면 일반 */
-    const EROPItemInfoType NewType = !InItem ? EROPItemInfoType::None
-        : (InWeaponData ? EROPItemInfoType::Weapon : EROPItemInfoType::Common);
-
     if (InItem != Item)
     {
         UnbindItem();
@@ -120,18 +147,13 @@ void UROPWidgetItemInfo::SetItem(UROPViewModelInventoryItem* InItem, const FText
             Item->AddFieldValueChangedDelegate(FDescriptor::Icon, Delegate);
             Item->AddFieldValueChangedDelegate(FDescriptor::BuffDescription, Delegate);
             Item->AddFieldValueChangedDelegate(FDescriptor::BuffIcon, Delegate);
+            /* 무기 값은 SetItemData 마지막 알림(bIsDataLoaded)에서 한 번에 다시 만든다 */
+            Item->AddFieldValueChangedDelegate(FDescriptor::bIsDataLoaded, Delegate);
         }
 
         PageIndex = 0;
     }
-    else if (NewType != InfoType)
-    {
-        /* 페이지 구성이 바뀌면 첫 페이지부터 */
-        PageIndex = 0;
-    }
 
-    InfoType = NewType;
-    WeaponData = InWeaponData ? *InWeaponData : FROPWeaponInfoData();
     CategoryText = InCategoryText;
 
     /* 같은 아이템이어도 섹션이 바뀌면 분류 문구가 바뀔 수 있다 */
@@ -140,6 +162,7 @@ void UROPWidgetItemInfo::SetItem(UROPViewModelInventoryItem* InItem, const FText
         Text_SecondCategory_2->SetText(InCategoryText);
     }
 
+    UpdateInfoType();
     RefreshAll();
 }
 
@@ -180,8 +203,14 @@ TArray<UWidget*, TInlineAllocator<2>> UROPWidgetItemInfo::GetActivePages() const
 void UROPWidgetItemInfo::HandleItemFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
 {
     using FDescriptor = UROPViewModelInventoryItem::FFieldNotificationClassDescriptor;
-
-    if (FieldId == FDescriptor::ItemName)
+    
+    if (FieldId == FDescriptor::bIsDataLoaded)
+    {
+        /* 갈래·무기 값이 바뀔 수 있으므로 전부 다시 그린다 */
+        UpdateInfoType();
+        RefreshAll();
+    }
+    else if (FieldId == FDescriptor::ItemName)
     {
         RefreshName();
     }
@@ -206,6 +235,113 @@ void UROPWidgetItemInfo::UnbindItem()
         Item->RemoveAllFieldValueChangedDelegates(this);
         Item = nullptr;
     }
+}
+
+void UROPWidgetItemInfo::UpdateInfoType()
+{
+    /* 원작 SetItem의 갈래 : 무기 정보가 있으면 무기, 아니면 일반 */
+    const FROPItemProperty_WeaponInfo* WeaponInfo = Item ? Item->GetWeaponInfo() : nullptr;
+    const EROPItemInfoType NewType = !Item ? EROPItemInfoType::None
+        : (WeaponInfo ? EROPItemInfoType::Weapon : EROPItemInfoType::Common);
+
+    /* 페이지 구성이 바뀌면 첫 페이지부터 */
+    if (NewType != InfoType)
+    {
+        PageIndex = 0;
+    }
+
+    InfoType = NewType;
+    WeaponData = WeaponInfo ? BuildWeaponData(*WeaponInfo) : FROPWeaponInfoData();
+}
+
+FROPWeaponInfoData UROPWidgetItemInfo::BuildWeaponData(const FROPItemProperty_WeaponInfo& Info) const
+{
+    using namespace ROPItemInfo;
+
+    FROPWeaponInfoData Data;
+    const FROPWeaponInfoLabels& Labels = WeaponLabels;
+
+    /* 오른쪽 위 정보. 0 / 빈 문구는 줄을 만들지 않는다 (RefreshWeaponInfo에서 숨김) */
+    if (!Info.BladeType.IsEmpty())
+    {
+        Data.BladeType = MakeRow(Labels.BladeType, { Info.BladeType });
+    }
+    if (Info.Durability > 0)
+    {
+        /* 지금 / 최대. 내구도 소모가 아직 없어 둘 다 최대값 */
+        const FText Max = FText::AsNumber(Info.Durability);
+        Data.Durability = MakeRow(Labels.Durability, { Max, Max });
+    }
+    if (Info.Weight > 0.f)
+    {
+        Data.Weight = MakeRow(Labels.Weight, { FormatDecimal(Info.Weight, 1) });
+    }
+
+    /* 공격 유형 : 값 대신 그림 */
+    if (Info.bCanSwing)
+    {
+        Data.MotionSwing.Label = Labels.Swing;
+        Data.MotionSwing.bShowMotionIcon = true;
+    }
+    if (Info.bCanThrust)
+    {
+        Data.MotionThrust.Label = Labels.Thrust;
+        Data.MotionThrust.bShowMotionIcon = true;
+    }
+
+    /* 공격 능력 등급 */
+    if (!Info.MotivityGrade.IsEmpty())
+    {
+        Data.Motivity = MakeSimple(Labels.Motivity, Info.MotivityGrade);
+    }
+    if (!Info.TechniqueGrade.IsEmpty())
+    {
+        Data.Technique = MakeSimple(Labels.Technique, Info.TechniqueGrade);
+    }
+    if (!Info.AdvanceGrade.IsEmpty())
+    {
+        Data.Advance = MakeSimple(Labels.Advance, Info.AdvanceGrade);
+    }
+
+    /* 공격력 목록 */
+    if (Info.PhysicalAttack > 0)
+    {
+        const FText Attack = Info.ReinforceAttackBonus > 0
+            ? FText::Format(AttackWithBonusFormat, FText::AsNumber(Info.PhysicalAttack), FText::AsNumber(Info.ReinforceAttackBonus))
+            : FText::AsNumber(Info.PhysicalAttack);
+        Data.AttackRows.Add(MakeRow(Labels.PhysicalAttack, { Attack }));
+    }
+    if (Info.PulseCellCharge > 0.f)
+    {
+        Data.AttackRows.Add(MakeRow(Labels.PulseCellCharge, { FormatDecimal(Info.PulseCellCharge, 2) }));
+    }
+    if (Info.FableCharge > 0.f)
+    {
+        Data.AttackRows.Add(MakeRow(Labels.FableCharge, { FText::AsNumber(FMath::RoundToInt(Info.FableCharge)) }));
+    }
+
+    /* 가드 능력. GuardRegain은 게임 로직 참조용이라 표시하지 않는다 */
+    if (Info.PhysicalReduction > 0.f)
+    {
+        Data.GuardRows.Add(MakeRow(Labels.PhysicalReduction, { FormatDecimal(Info.PhysicalReduction, 2) }));
+    }
+
+    /* 페이블 아츠 : 이름 + 아이콘 + 소모 칸 */
+    for (const FROPWeaponFableArt& Art : Info.FableArts)
+    {
+        if (Art.Name.IsEmpty())
+        {
+            continue;
+        }
+        FROPStatRowData Row;
+        Row.Label = Art.Name;
+        Row.Icon = Art.Icon;
+        Row.FableCost = Art.Cost;
+        Data.FableArts.Add(MoveTemp(Row));
+    }
+    Data.FableTooltip = Info.FableTooltip;
+
+    return Data;
 }
 
 void UROPWidgetItemInfo::RefreshAll()
@@ -272,15 +408,6 @@ void UROPWidgetItemInfo::RefreshName()
             Text->SetText(Name);
         }
     }
-
-    /* 자루 : 이름이 있을 때만 구분선과 두 번째 제목줄 (무기가 아니면 WeaponData가 비어 있어 숨는다) */
-    const bool bHasHandleName = !WeaponData.HandleName.IsEmpty();
-    ROPItemInfo::SetShown(Group_Stat_ItemLabel_2, bHasHandleName);
-    ROPItemInfo::SetShown(IMG_Stat_LabelCutLine, bHasHandleName);
-    if (Text_Stat_ItemLabel_2)
-    {
-        Text_Stat_ItemLabel_2->SetText(WeaponData.HandleName);
-    }
 }
 
 void UROPWidgetItemInfo::RefreshDescription()
@@ -291,28 +418,17 @@ void UROPWidgetItemInfo::RefreshDescription()
 
 void UROPWidgetItemInfo::RefreshIcon()
 {
+    /* 무기는 큰 그림(Heroic 묶음), 그 밖은 일반 그림. 그림은 둘 다 BasicInfo.Icon 하나 */
     const TSoftObjectPtr<UTexture2D> Icon = Item ? Item->GetIcon() : TSoftObjectPtr<UTexture2D>();
+    const bool bLargeImage = InfoType == EROPItemInfoType::Weapon;
 
-    /* 자루 그림이 있으면 날 + 자루 묶음, 없으면 그림 하나 (두 페이지 같은 규칙) */
-    const bool bSplitImage = !WeaponData.HandleIcon.IsNull();
+    ROPItemInfo::SetShown(Group_Img_1, !bLargeImage);
+    ROPItemInfo::SetShown(Group_Img_2, !bLargeImage);
+    ROPItemInfo::SetShown(Group_Img_Heroic_1, bLargeImage);
+    ROPItemInfo::SetShown(Group_Img_Heroic_2, bLargeImage);
 
-    ROPItemInfo::SetShown(Group_Img_1, !bSplitImage);
-    ROPItemInfo::SetShown(Group_Img_2, !bSplitImage);
-    ROPItemInfo::SetShown(Group_Img_Weapon_1, bSplitImage);
-    ROPItemInfo::SetShown(Group_Img_Weapon_2, bSplitImage);
-
-    if (bSplitImage)
-    {
-        ROPItemInfo::SetImage(Img_Blade_1, Icon);
-        ROPItemInfo::SetImage(Img_Blade_2, Icon);
-        ROPItemInfo::SetImage(Img_Hand_1, WeaponData.HandleIcon);
-        ROPItemInfo::SetImage(Img_Hand_2, WeaponData.HandleIcon);
-    }
-    else
-    {
-        ROPItemInfo::SetImage(Img_Item_1, Icon);
-        ROPItemInfo::SetImage(Img_Item_2, Icon);
-    }
+    ROPItemInfo::SetImage(bLargeImage ? Img_Heroic_1 : Img_Item_1, Icon);
+    ROPItemInfo::SetImage(bLargeImage ? Img_Heroic_2 : Img_Item_2, Icon);
 }
 #pragma endregion
 
@@ -336,9 +452,9 @@ void UROPWidgetItemInfo::RefreshCommonInfo()
 #pragma region [Weapon Info]
 void UROPWidgetItemInfo::RefreshWeaponInfo()
 {
-    /* 오른쪽 위 정보. 분류는 데이터가 없으면 섹션 제목을 값으로 쓴다 */
-    FROPStatRowData Category = WeaponData.SecondCategory;
-    if (Category.IsEmpty() && !CategoryText.IsEmpty())
+    /* 오른쪽 위 첫 줄 : 섹션 제목 */
+    FROPStatRowData Category;
+    if (!CategoryText.IsEmpty())
     {
         Category.Values = { CategoryText };
     }

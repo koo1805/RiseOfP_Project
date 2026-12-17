@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "MVVMViewModelBase.h"
+#include "Item/Data/Property/ROPItemProperty.h"
 #include "Item/Defines/ROPItemEnums.h"
 #include "ROPViewModelInventoryItem.generated.h"
 
@@ -67,6 +68,8 @@ public:
     int32 GetQuantity() const { return Quantity; }
     int32 GetStorageQuantity() const { return StorageQuantity; }
     FGameplayTag GetEquippedSlotTag() const { return EquippedSlotTag; }
+    bool IsWeapon() const { return bIsWeapon; }
+    const FROPItemProperty_WeaponInfo* GetWeaponInfo() const { return bIsWeapon ? &WeaponInfo : nullptr; }
     FText GetItemName() const { return ItemName; }
     FText GetItemDescription() const { return ItemDescription; }
     FText GetItemLoreText() const { return ItemLoreText; }
@@ -86,6 +89,7 @@ private:
     void SetQuantity(int32 NewValue);
     void SetStorageQuantity(int32 NewValue);
     void SetEquippedSlotTag(FGameplayTag NewValue);
+    void SetIsWeapon(bool bNewValue);
     void SetItemName(const FText& NewValue);
     void SetItemDescription(const FText& NewValue);
     void SetItemLoreText(const FText& NewValue);
@@ -118,6 +122,13 @@ private:
     FGameplayTag EquippedSlotTag;
     
     /* 아이템 데이터 별 속성 값 */
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter=IsWeapon, meta=(AllowPrivateAccess=true))
+    bool bIsWeapon = false;
+    
+    /* 무기 표시 정보 (WeaponInfo 속성 복사본). 무기가 아니면 기본값 */
+    UPROPERTY(Transient)
+    FROPItemProperty_WeaponInfo WeaponInfo;
+    
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
     FText ItemName;
     
