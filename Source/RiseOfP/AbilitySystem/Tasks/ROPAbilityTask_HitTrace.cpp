@@ -7,7 +7,7 @@
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
-#include <Data/SkillHit/ROPSkillHitSettings.h>
+#include <Data/SkillHit/ROPSkillHitSubsystem.h>
 #include <GlobalDefines/ROPCollisionDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -541,8 +541,9 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     Window.Mesh = Mesh;
     Window.WindowId = NextWindowId++;
 
-    // 히트 데이터 행은 구간 시작 때 한 번만 찾음 (히트마다 찾지 않음)
-    Window.SkillHitRow = UROPSkillHitSettings::FindSkillHitRow(Notify->SkillHitRowName);
+    // 히트 데이터 행은 구간 시작 때 한 번만 찾음 (히트마다 찾지 않음, 테이블은 서브시스템이 붙잡고 있어 포인터 보관 가능)
+    const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(GetAvatarActor());
+    Window.SkillHitRow = SkillHitSubsystem ? SkillHitSubsystem->FindSkillHitRow(Notify->SkillHitRowName) : nullptr;
     if (nullptr == Window.SkillHitRow && false == Notify->SkillHitRowName.IsNone())
     {
         UE_LOG(LogROPAbility, Warning, TEXT("HitTrace : skill hit row not found (%s, Montage : %s)"),
