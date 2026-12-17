@@ -6,7 +6,9 @@
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 #include <Engine/World.h>
 #include <Engine/NetConnection.h>
@@ -21,6 +23,20 @@ namespace
     {
         static const IConsoleVariable* HitTraceDebugCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.HitTrace"));
         return HitTraceDebugCVar && HitTraceDebugCVar->GetInt() >= 1;
+    }
+
+    // 로그용 결과 이름
+    const TCHAR* GetPendingHitResultName(EROPPendingHitResult Result)
+    {
+        switch (Result)
+        {
+        case EROPPendingHitResult::Hit:             return TEXT("Hit");
+        case EROPPendingHitResult::Dodged:          return TEXT("Dodged");
+        case EROPPendingHitResult::PerfectGuarded:  return TEXT("PerfectGuarded");
+        case EROPPendingHitResult::Guarded:         return TEXT("Guarded");
+        case EROPPendingHitResult::Discarded:       return TEXT("Discarded");
+        default:                                    return TEXT("Unknown");
+        }
     }
 }
 
@@ -83,7 +99,8 @@ void UROPPendingHitComponent::AddPendingHit(const FGameplayEffectSpecHandle& Spe
         return;
     }
 
-    const float RoundTripTime = FMath::Clamp(GetOwnerRoundTripTime(), 0.0f, MaxHoldTime);
+    const float RawRoundTripTime = GetOwnerRoundTripTime();
+    const float RoundTripTime = FMath::Clamp(RawRoundTripTime, 0.0f, MaxHoldTime);
 
     FPendingHit& PendingHit = PendingHits.AddDefaulted_GetRef();
     PendingHit.SpecHandle = SpecHandle;
@@ -95,9 +112,9 @@ void UROPPendingHitComponent::AddPendingHit(const FGameplayEffectSpecHandle& Spe
 
     if (IsPendingHitDebugEnabled())
     {
-        UE_LOG(LogROPAbility, Log, TEXT("PendingHit Add : %s -> %s (Bone : %s, M0 : %.3f, M1 : %.3f, RTT : %.0f ms, Pending : %d)"),
+        UE_LOG(LogROPAbility, Log, TEXT("PendingHit Add : %s -> %s (Bone : %s, M0 : %.3f, M1 : %.3f, RTT : %.0f ms (Raw : %.0f ms), Pending : %d)"),
             *GetNameSafe(HitResult.Attacker.Get()), *GetNameSafe(GetOwner()), *HitResult.HitBone.ToString(),
-            PendingHit.HitTime, PendingHit.QueryTime, RoundTripTime * 1000.f, PendingHits.Num());
+            PendingHit.HitTime, PendingHit.QueryTime, RoundTripTime * 1000.f, RawRoundTripTime * 1000.f, PendingHits.Num());
     }
 
     SetComponentTickEnabled(true);
@@ -150,16 +167,67 @@ void UROPPendingHitComponent::ProcessPendingHits()
     }
 }
 
-void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow) const
+EROPPendingHitResult UROPPendingHitComponent::ResolvePendingHit(const FPendingHit& PendingHit) const
 {
-    if (IsPendingHitDebugEnabled())
+    // 앞 Hit로 이미 사망 | 기절 -> 뒤의 Hit는 버림
+    if (UROPGameplayFunctionLibrary::IsDownedOrDead(GetOwner()))
     {
-        UE_LOG(LogROPAbility, Log, TEXT("PendingHit Confirm : %s -> %s (Bone : %s, Wait : %.0f ms, Reason : %s)"),
-            *GetNameSafe(PendingHit.HitResult.Attacker.Get()), *GetNameSafe(GetOwner()), *PendingHit.HitResult.HitBone.ToString(),
-            (ServerNow - PendingHit.AddedServerTime) * 1000.0, bTimedOut ? TEXT("Timeout") : TEXT("Reached"));
+        return EROPPendingHitResult::Discarded;
     }
 
-    UROPGA_ComboAttackBase::ApplyHitDamageSpec(PendingHit.SpecHandle, GetOwner());
+    const UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetOwner());
+    if (nullptr == DefenseWindow)
+    {
+        return EROPPendingHitResult::Hit;
+    }
+
+    // 히트 데이터가 없으면 무시 플래그 없음으로 봄
+    const FROPSkillHitRow* SkillHitRow = PendingHit.SkillHitRow;
+    const float QueryTime = PendingHit.QueryTime;
+
+    // 회피
+    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreDodge;
+    if (false == bIgnoreDodge && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Dodge, QueryTime))
+    {
+        return EROPPendingHitResult::Dodged;
+    }
+
+    // 퍼펙트 가드 (원작에서 퍼펙트 가드 = 패리 -> 두 무시 플래그 중 하나라도 켜져 있으면 건너뜀)
+    const bool bIgnorePerfectGuard = (nullptr != SkillHitRow) && (SkillHitRow->bIgnorePerfectGuard || SkillHitRow->bIgnoreParry);
+    if (false == bIgnorePerfectGuard && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Parry, QueryTime))
+    {
+        return EROPPendingHitResult::PerfectGuarded;
+    }
+
+    // 일반 가드
+    const bool bIgnoreGuard = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreGuard;
+    if (false == bIgnoreGuard && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Guard, QueryTime))
+    {
+        return EROPPendingHitResult::Guarded;
+    }
+
+    return EROPPendingHitResult::Hit;
+}
+
+void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow) const
+{
+    const EROPPendingHitResult Result = ResolvePendingHit(PendingHit);
+
+    if (IsPendingHitDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("PendingHit Confirm : %s -> %s (Bone : %s, Wait : %.0f ms, Reason : %s, Result : %s)"),
+            *GetNameSafe(PendingHit.HitResult.Attacker.Get()), *GetNameSafe(GetOwner()), *PendingHit.HitResult.HitBone.ToString(),
+            (ServerNow - PendingHit.AddedServerTime) * 1000.0, bTimedOut ? TEXT("Timeout") : TEXT("Reached"),
+            GetPendingHitResultName(Result));
+    }
+
+    // 가드는 가드 피격(6-2) 전까지 데미지 그대로
+    if (EROPPendingHitResult::Hit == Result || EROPPendingHitResult::Guarded == Result)
+    {
+        UROPGA_ComboAttackBase::ApplyHitDamageSpec(PendingHit.SpecHandle, GetOwner());
+    }
+
+    OnPendingHitResolved.Broadcast(PendingHit.HitResult, PendingHit.SkillHitRow, Result);
 }
 
 float UROPPendingHitComponent::GetDefenseTimeNow() const
