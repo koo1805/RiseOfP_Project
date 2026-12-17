@@ -2,6 +2,8 @@
 
 
 #include "ROPActionGroupData.h"
+#include <AbilitySystem/Defines/ROPMonsterComboStructs.h>
+#include <Data/MonsterSkill/ROPMonsterSkillData.h>
 #include <Animation/AnimInstance.h>
 #include <Animation/AnimMontage.h>
 
@@ -13,6 +15,12 @@ UAnimMontage* UROPActionGroupData::FindActionMontage(const FName& ActionName) co
 {
     const TObjectPtr<UAnimMontage>* Found = ActionMontages.Find(ActionName);
     return Found ? Found->Get() : nullptr;
+}
+
+USoundBase* UROPActionGroupData::FindSwingSound(EROPSkillMotionType MotionType, EROPSwingSoundWeight Weight) const
+{
+    const FROPSwingSoundSet* Found = SwingSounds.Find(MotionType);
+    return Found ? Found->GetSound(Weight) : nullptr;
 }
 
 #if WITH_EDITOR
@@ -60,11 +68,17 @@ EDataValidationResult UROPActionGroupData::IsDataValid(FDataValidationContext& C
 
             /*
              * 한 동작 안에서 (입력, 적용 구간)이 같은 연결이 둘이면 어느 쪽으로 넘어갈지 정할 수 없다.
-             * 단, 대상 조건이 켜진 연결은 위에서부터 조건이 맞는 첫 연결을 고르므로 같은 구간에 여럿 있어도 된다 (몬스터 후보).
+             * 단, 확장 데이터가 있는 연결(몬스터 연결)은 위에서부터 조건이 맞는 첫 연결을 고르므로 같은 구간에 여럿 있어도 된다.
              */
             for (int32 Other = Index + 1; Other < Links.Num(); ++Other)
             {
-                if (Link.Condition.bEnabled || Links[Other].Condition.bEnabled)
+                /* 꺼 둔 연결은 없는 것으로 치므로 겹쳐도 된다 */
+                if (!Link.bEnabled || !Links[Other].bEnabled)
+                {
+                    continue;
+                }
+
+                if (Link.Extension.IsValid() || Links[Other].Extension.IsValid())
                 {
                     continue;
                 }
@@ -73,6 +87,23 @@ EDataValidationResult UROPActionGroupData::IsDataValid(FDataValidationContext& C
                 {
                     Context.AddError(FText::FromString(FString::Printf(TEXT("ComboData Steps '%s' : duplicate link (%s, %s)"),
                         *StepPair.Key.ToString(), *Link.InputTag.ToString(), *Link.ApplyWindowTag.ToString())));
+                    Result = EDataValidationResult::Invalid;
+                }
+            }
+
+            /* 몬스터 연결 : 넘어갈 스킬(NextSkill)이 있어야 하고, 그 스킬의 동작 이름이 NextAction과 같아야 한다 */
+            if (const FROPMonsterComboLinkExtension* MonsterExtension = Link.Extension.GetPtr<FROPMonsterComboLinkExtension>())
+            {
+                if (!MonsterExtension->NextSkill)
+                {
+                    Context.AddError(FText::FromString(FString::Printf(TEXT("ComboData Steps '%s' -> '%s' : monster link has no NextSkill"),
+                        *StepPair.Key.ToString(), *Link.NextAction.ToString())));
+                    Result = EDataValidationResult::Invalid;
+                }
+                else if (MonsterExtension->NextSkill->ActionName != Link.NextAction)
+                {
+                    Context.AddError(FText::FromString(FString::Printf(TEXT("ComboData Steps '%s' -> '%s' : NextSkill %s has ActionName '%s'"),
+                        *StepPair.Key.ToString(), *Link.NextAction.ToString(), *GetNameSafe(MonsterExtension->NextSkill), *MonsterExtension->NextSkill->ActionName.ToString())));
                     Result = EDataValidationResult::Invalid;
                 }
             }

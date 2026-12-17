@@ -230,7 +230,8 @@ const FROPComboLink* UROPGA_PlayerComboAttack::FindPressLink(const FGameplayTag&
     {
         /* 차지 구간의 연결은 "누름"이 아니라 "떼어져 있음"으로 넘어가므로 제외한다.
            적용 구간을 지정하지 않은 연결은 넘어갈 수 없다 (데이터 오류) */
-        if (Link.InputTag == InputTag &&
+        if (Link.bEnabled &&
+            Link.InputTag == InputTag &&
             Link.ApplyWindowTag.IsValid() &&
             Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_Attack_Charge)
         {
@@ -251,7 +252,7 @@ const FROPComboLink* UROPGA_PlayerComboAttack::FindChargeLink() const
 
     for (const FROPComboLink& Link : *Links)
     {
-        if (Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_Attack_Charge)
+        if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_Attack_Charge)
         {
             return &Link;
         }

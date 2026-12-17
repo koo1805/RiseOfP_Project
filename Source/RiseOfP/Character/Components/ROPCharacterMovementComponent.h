@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 #include <Character/Components/ROPMovementPrediction.h>
 #include <GameplayTagContainer.h>
+#include <AI/Defines/ROPAIStructs.h>
 #include "ROPCharacterMovementComponent.generated.h"
 
 class UAbilitySystemComponent;
@@ -42,6 +43,9 @@ private:
 
     /* Locomotion 상태에 따른 최대 걷기 속도 분기 반환 */
     virtual float GetMaxSpeed() const override;
+
+    /* 이번 프레임에 돌 수 있는 회전량. AI 내비 이동 중이면 그 회전 속도, 아니면 RotationRate */
+    virtual FRotator GetDeltaRotation(float DeltaTime) const override;
 
     /** 이동 직후 업데이트 과정에서 호출*/
     virtual void OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity) override;
@@ -315,4 +319,23 @@ private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */
     float ServerClientMoveTimeStamp = 0.f;
     bool bHasServerClientMoveTimeStamp = false;
+
+
+#pragma region SetNavi
+    /* 네비메시로 대상을 쫓아가게 만드는 함수. (몽타주 노티파이 UseNavi에서 서버만 사용한다.)
+       도착 처리는 하지 않는다 : 다음 스킬로 넘어가는 건 몽타주의 연결 구간(거리 조건)이 맡는다. */
+public:
+    void StartAINavi(const FROPAINaviRequest& Request);
+    void EndAINavi();
+
+private:
+    /* AI Navi 이동 여부 */
+    bool bIsUsingAINavi = false;
+
+    /* AI Navi 이동시 이동속도 */
+    float MaxAINaviMoveSpeed = 0.0f;
+
+    /* AI Navi 이동시 회전속도 (도/초, 0 = 원래 RotationRate 사용). GetDeltaRotation이 본다 */
+    float AINaviTurnSpeed = 0.0f;
+#pragma endregion
 };

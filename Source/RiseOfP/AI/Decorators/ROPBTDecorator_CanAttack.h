@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTDecorator.h"
+#include <GameplayTagContainer.h>
 #include <AI/Defines/ROPAIEnums.h>
 #include "ROPBTDecorator_CanAttack.generated.h"
 
@@ -26,13 +27,9 @@ public:
     // 반복 실행. 
     virtual void TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds) override;
 private:
-    // 공격 타입. 
-    UPROPERTY(EditAnywhere, Category = "Skill")
-    EROPSkillCandidate CandidateType = EROPSkillCandidate::Normal;
-
-    // 스킬 모음
-    UPROPERTY(EditAnywhere, Category = "Skill")
-    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
+    // 몬스터 스킬 세트(AROPMonsterBase::SkillSet)의 어느 목록을 검사할지. 기본 Monster.SkillList.Normal
+    UPROPERTY(EditAnywhere, Category = "Skill", meta = (Categories = "Monster.SkillList"))
+    FGameplayTag ListTag;
 
     // BT에서 지정하는 쿨타임 관여 여부 설정
     UPROPERTY(EditAnywhere, Category = "Skill")

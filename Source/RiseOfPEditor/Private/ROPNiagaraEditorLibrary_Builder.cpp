@@ -514,6 +514,43 @@ namespace ROPNiagaraBuilder
 				}
 			}
 
+			// User Vector3 parameters ("user_vectors": { "Name": [x, y, z] })
+			const TSharedPtr<FJsonObject>* UserVecObj = nullptr;
+			if (SysObj->TryGetObjectField(TEXT("user_vectors"), UserVecObj) && UserVecObj->IsValid())
+			{
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*UserVecObj)->Values)
+				{
+					const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+					if (!Pair.Value->TryGetArray(Arr) || Arr->Num() < 3)
+					{
+						continue;
+					}
+					const FVector3f Vec(
+						static_cast<float>((*Arr)[0]->AsNumber()),
+						static_cast<float>((*Arr)[1]->AsNumber()),
+						static_cast<float>((*Arr)[2]->AsNumber()));
+
+					const FString Bare = Pair.Key.StartsWith(TEXT("User.")) ? Pair.Key.Mid(5) : Pair.Key;
+					const FName FullUser(*FString(TEXT("User.") + Bare));
+					if (!HaveUVs.Contains(FullUser) && !HaveUVs.Contains(FName(*Bare)))
+					{
+						FNiagaraExt_UserVariable NewUV;
+						NewUV.Name = FullUser;
+						NewUV.Type = FNiagaraTypeDefinition::GetVec3Def();
+						FNiagaraVariant Variant;
+						Variant.SetBytes(reinterpret_cast<const uint8*>(&Vec), sizeof(FVector3f));
+						NewUV.DefaultValue.Set(NewUV.Type, Variant);
+						UNiagaraExternalEditUtilities::AddUserVariable(System, NewUV, Ctx);
+						HaveUVs.Add(FullUser);
+					}
+					const FNiagaraVariable StoreVar(FNiagaraTypeDefinition::GetVec3Def(), FullUser);
+					if (System->GetExposedParameters().IndexOf(StoreVar) != INDEX_NONE)
+					{
+						System->GetExposedParameters().SetParameterValue(Vec, StoreVar, false);
+					}
+				}
+			}
+
 			// 2. Existing emitters & rebuild / remove_emitters handling
 			FNiagaraExt_SystemSummary Summary;
 			UNiagaraExternalEditUtilities::GetSystemSummary(System, Summary, Ctx);

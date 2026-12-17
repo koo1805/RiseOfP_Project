@@ -14,8 +14,6 @@
 #include <GlobalDefines/ROPGlobalEnums.h>
 #include <AI/Defines/ROPAIConsts.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
-#include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
-#include <Character/Components/ROPMonsterSkillComponent.h>
 
 AROPAIController::AROPAIController()
 {
@@ -75,9 +73,6 @@ void AROPAIController::RunAI()
         WriteInitialBehavior();
     }
 
-    // 초기 쿨타임 설정
-    InitializedCooldown();
-
     const bool bRunResult = RunBehaviorTree(TreeToRun);
     ensureAlways(bRunResult);
 
@@ -111,44 +106,6 @@ void AROPAIController::PerceptionUpdated(const TArray<AActor*>& Actors)
         }
     }
 }
-
-void AROPAIController::InitializedCooldown()
-{
-    // 후보 모음 가져오기
-    if (!SkillsData)
-    {
-        UE_LOG(LogROPCharacter, Warning, TEXT("설정된 스킬 데이터가 없음!"));
-        return;
-    }
-
-    const TArray<FROPSkillCandidate>& NormalSkills = SkillsData->NormalCandidates;
-    const TArray<FROPSkillCandidate>& SpecialSkills = SkillsData->SpecialCandidates;
-    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(GetPawn());
-
-    // 초기 쿨타임 설정하기 
-    if (!NormalSkills.IsEmpty())
-    {
-        for (const FROPSkillCandidate& Skill : NormalSkills)
-        {
-            if (MonsterSkillComponent)
-            {
-                MonsterSkillComponent->InitializedSkillCooldown(Skill.Skill);
-            }
-        }
-    }
-    
-    if (!SpecialSkills.IsEmpty())
-    {
-        for (const FROPSkillCandidate& Skill : SpecialSkills)
-        {
-            if (MonsterSkillComponent)
-            {
-                MonsterSkillComponent->InitializedSkillCooldown(Skill.Skill);
-            }
-        }
-    }
-}
-
 
 void AROPAIController::WriteInitialBehavior()
 {

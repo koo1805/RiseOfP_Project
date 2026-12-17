@@ -168,6 +168,12 @@ void AROPMonsterBase::PostInitializeComponents()
         }
 
         SetupTargetLockMarker();
+
+        /* 스킬 테이블은 서버의 AI만 쓴다 */
+        if (HasAuthority() && MonsterSkillComponent)
+        {
+            MonsterSkillComponent->SetSkillSet(SkillSet);
+        }
     }
 }
 

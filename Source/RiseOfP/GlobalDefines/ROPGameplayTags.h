@@ -36,6 +36,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster_Ability);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster_Ability_BasicAttack);
+
+    /* 몬스터 스킬 세트의 후보 목록 이름 (UROPMonsterSkillSetData::Lists 키) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster_SkillList);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster_SkillList_Normal);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Monster_SkillList_Special);
 #pragma endregion
 
 #pragma region [Ability]

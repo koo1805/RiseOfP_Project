@@ -124,6 +124,9 @@ private:
     /* 월드에 남은 플레이어 컨트롤러 수 (Excluding 제외, seamless 교체 중인 것 제외) */
     int32 CountRemainingPlayers(const AController* Excluding) const;
 
+    /* 월드가 내려가는 중인지 (PIE 중지, 서버 종료). 이때 생기는 접속 종료·맵 이동은 무시한다 */
+    bool IsWorldTearingDown() const;
+
 #pragma region [Coop Rules]
 private:
     /* 이번 판의 협동 규칙을 고른다. 지금은 프로젝트 설정의 기본 규칙 (난이도가 생기면 Options로 고른다) */

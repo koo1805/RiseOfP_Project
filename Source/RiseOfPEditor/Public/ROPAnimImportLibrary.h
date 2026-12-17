@@ -98,4 +98,17 @@ public:
 	 *  Does not save. Returns false and fills OutReport on failure. */
 	UFUNCTION(BlueprintCallable, Category = "ROP|AnimImport")
 	static bool BakeBoneMotionToRoot(UAnimSequence* Sequence, FName SourceBone, bool bIncludeZ, FString& OutReport);
+
+private:
+	/** Times of the notifies (start, duration) and authored sync markers already on a sequence.
+	 *  Replacing the bone data resets the data model; the length passes through 0 and the engine clamps every notify to
+	 *  the end (2026-12-16: 380 Pino PlaySound/FootStep notifies ended up at the last frame). Taken before the reset,
+	 *  put back after it. */
+	struct FTimingSnapshot
+	{
+		TArray<FVector2f> NotifyTimes;
+		TArray<float> SyncMarkerTimes;
+	};
+	static FTimingSnapshot CaptureTiming(const UAnimSequence* Sequence);
+	static void RestoreTiming(UAnimSequence* Sequence, const FTimingSnapshot& Snapshot);
 };

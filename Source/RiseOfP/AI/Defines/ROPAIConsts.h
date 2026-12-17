@@ -9,7 +9,6 @@ namespace BBKey
     /* inline : 이 헤더를 include한 cpp마다 사본이 생기지 않게 */
     inline const FName TargetActorKey(TEXT("TargetActor"));
     inline const FName StrafeTargetPositionKey(TEXT("StrafeTargetPosition"));
-    inline const FName SkillCountKey(TEXT("SkillCount"));
     inline const FName TargetDistanceKey(TEXT("TargetDistance"));
     inline const FName TargetAngleKey(TEXT("TargetAngle"));
 }

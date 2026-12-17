@@ -83,6 +83,10 @@ protected:
     /* 현재 동작의 몽타주에서 입력 구간이 열렸을 때 호출된다 (열린 구간 태그) */
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) {}
 
+    /* 현재 동작의 몽타주에서 입력 구간이 닫혔을 때 호출된다 (닫힌 구간 태그).
+       다음 동작으로 넘어가 구간 목록이 비워지는 경우에는 호출되지 않는다 (그때는 OnComboAdvanced) */
+    virtual void OnInputWindowClosed(const FGameplayTag& WindowTag) {}
+
     /* 현재 동작의 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
     virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
 
@@ -137,6 +141,9 @@ private:
     void HandleComboAdvanced(const FName& NextAction);
     void HandleComboRejected();
     void HandleInputWindowOpened(const FGameplayTag& WindowTag);
+
+    /* 입력 구간 추적 태스크 콜백 */
+    void HandleInputWindowClosed(const FGameplayTag& WindowTag);
 
     /* 히트 태스크 콜백 (서버) */
     void HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);

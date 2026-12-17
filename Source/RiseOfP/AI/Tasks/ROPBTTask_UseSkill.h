@@ -66,22 +66,15 @@ private:
     UPROPERTY(EditAnywhere, Category = "Skill")
     EROPSkillSelectionMode SelectionMode = EROPSkillSelectionMode::WeightedCandidates;
 
-    // 가중치 모드에서만 표시
+    // 가중치 모드에서만 표시 : 몬스터 스킬 세트(AROPMonsterBase::SkillSet)의 어느 목록에서 고를지. 기본 Monster.SkillList.Normal
     UPROPERTY(EditAnywhere, Category = "Skill",
         meta = (
+            Categories = "Monster.SkillList",
             EditCondition =
             "SelectionMode == EROPSkillSelectionMode::WeightedCandidates",
             EditConditionHides
             ))
-    TObjectPtr<class UROPMonsterSkillSetData> SkillsData;
-
-    UPROPERTY(EditAnywhere, Category = "Skill",
-        meta = (
-            EditCondition =
-            "SelectionMode == EROPSkillSelectionMode::WeightedCandidates",
-            EditConditionHides
-            ))
-    EROPSkillCandidate CandidateType = EROPSkillCandidate::Normal;
+    FGameplayTag ListTag;
 
     // 지정 스킬 모드에서만 표시
     UPROPERTY(EditAnywhere, Category = "Skill",
@@ -91,6 +84,11 @@ private:
             EditConditionHides
             ))
     FROPSkillCandidate SpecifiedSkill;
+
+    /* 쿨타임을 확인할지 / 쓰면 걸지 (원작 BTask_UseSkill의 플래그 4개). 기본은 전부 켜짐.
+       예 : 전역 쿨타임과 상관없이 쓰는 돌진 = 전역 쿨타임 확인·걸기 끔 */
+    UPROPERTY(EditAnywhere, Category = "Skill")
+    FROPSkillUseOptions CooldownOptions;
 
 #pragma endregion
 

@@ -18,6 +18,7 @@ class UROPAttributeSetMonster;
 class UBehaviorTree;
 class UROPMoveMontageComponent;
 class UROPMonsterSkillComponent;
+class UROPMonsterSkillSetData;
 class UROPHurtboxComponent;
 
 /**
@@ -119,6 +120,11 @@ private:
     /* 이 몬스터가 실행할 Behavior Tree. 배치된 인스턴스에서 바꿀 수 있다. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))
     TObjectPtr<UBehaviorTree> BehaviorTree;
+
+    /* 이 몬스터의 스킬 세트. 몬스터 스킬 컴포넌트가 이걸로 스킬 테이블을 만든다 (초기 쿨타임 등).
+       배치된 인스턴스에서 바꿀 수 있다 (같은 BP를 쓰는 무기형·맨손형 등) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))
+    TObjectPtr<UROPMonsterSkillSetData> SkillSet;
 
     /* 처음 생성됐을 때 하는 행동. AI 컨트롤러가 BT를 시작할 때 블랙보드 키(InitialBehavior)에 넣는다. 배치된 인스턴스에서 바꿀 수 있다. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))

@@ -2,6 +2,8 @@
 
 
 #include "ROPCharacterMovementComponent.h"
+#include <AIController.h>
+#include <Navigation/PathFollowingComponent.h>
 #include <GameFramework/Character.h>
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_RootMotionScale.h>
@@ -14,6 +16,7 @@
 #include <Character/Components/ROPTargetLockComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
+#include <Character/Components/ROPMonsterSkillComponent.h>
 
 /* 1 = 서버가 원격 플레이어의 캐릭터 방향을 클라이언트가 보낸 값으로 맞춘다 (OnMoveAutonomous_FacingUpdate). 0 = 끔 (비교 시험용) */
 static TAutoConsoleVariable<int32> CVarROPNetClientFacing(
@@ -33,7 +36,12 @@ float UROPCharacterMovementComponent::GetMaxSpeed() const
 	case MOVE_Walking:
 	case MOVE_NavWalking:
 		{
-			/* 우선순위 : 행동 중 걷기 > 가드 > 질주 > 기본 */
+			/* 우선순위 : 네비 이동 > 행동 중 걷기 > 가드 > 질주 > 기본 */
+            if (bIsUsingAINavi && MaxAINaviMoveSpeed > 0.f)
+            {
+                return MaxAINaviMoveSpeed;
+            }
+
 			if (IsActionWalking())
 			{
 				return ActionMaxWalkSpeed;
@@ -48,7 +56,7 @@ float UROPCharacterMovementComponent::GetMaxSpeed() const
 			{
 				return SprintMaxWalkSpeed;
 			}
-
+            
 			/*if (bIsTargetFocus)
 			{
 				return TargetFocusMaxWalkSpeed;
@@ -59,6 +67,17 @@ float UROPCharacterMovementComponent::GetMaxSpeed() const
 	}
 
 	return Super::GetMaxSpeed();
+}
+
+FRotator UROPCharacterMovementComponent::GetDeltaRotation(float DeltaTime) const
+{
+    /* AI 내비 이동 중(몽타주 UseNavi 구간)이면 그 회전 속도로 돈다 (Yaw만) */
+    if (bIsUsingAINavi && AINaviTurnSpeed > 0.f)
+    {
+        return FRotator(0.f, AINaviTurnSpeed * DeltaTime, 0.f);
+    }
+
+    return Super::GetDeltaRotation(DeltaTime);
 }
 
 void UROPCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity)
@@ -340,6 +359,119 @@ bool UROPCharacterMovementComponent::HasAnyTagForInputFlag(EROPMovementInputFlag
     }
 
     return false;
+}
+
+void UROPCharacterMovementComponent::StartAINavi(const FROPAINaviRequest& Request)
+{
+    const bool bLog = UROPMonsterSkillComponent::IsDebugLogEnabled();
+    AActor* GoalActor = Request.GoalActor.Get();
+    AActor* FocusActor = Request.FocusActor.Get();
+    if (!CharacterOwner || !CharacterOwner->HasAuthority() || bIsUsingAINavi)
+    {
+        if (bLog && CharacterOwner && CharacterOwner->HasAuthority())
+        {
+            UE_LOG(LogROPCharacter, Warning, TEXT("[AINavi] [%s] start SKIPPED : already using"), *GetNameSafe(CharacterOwner));
+        }
+        return;
+    }
+
+    AAIController* AIController = Cast<AAIController>(CharacterOwner->GetController());
+    if (!AIController)
+    {
+        if (bLog)
+        {
+            UE_LOG(LogROPCharacter, Warning, TEXT("[AINavi] [%s] start SKIPPED : no AI controller"), *GetNameSafe(CharacterOwner));
+        }
+        return;
+    }
+
+    /* 속도는 GetMaxSpeed, 회전 속도는 GetDeltaRotation이 이 값을 본다 (RotationRate는 건드리지 않는다) */
+    bIsUsingAINavi = true;
+    MaxAINaviMoveSpeed = Request.MoveSpeed;
+    AINaviTurnSpeed = Request.TurnSpeed;
+
+    /* 몬스터는 컨트롤러 방향으로 회전한다 (bUseControllerDesiredRotation).
+       바라볼 액터가 있으면 포커스, 없으면 길찾기가 이동 방향을 포커스로 잡게 한다 (bCanStrafe = false) */
+    if (FocusActor)
+    {
+        AIController->SetFocus(FocusActor);
+    }
+    const bool bCanStrafe = FocusActor != nullptr;
+
+    /* 몽타주 루트 모션이 켜져 있으면 이 이동은 무시된다 -> 같은 구간에 DisableRootMotion 노티파이가 있어야 한다 */
+    const TCHAR* MoveResult = TEXT("no move (turn only)");
+    if (Request.MoveSpeed > 0.f)
+    {
+        const EPathFollowingRequestResult::Type Result = GoalActor
+            ? AIController->MoveToActor(GoalActor, Request.AcceptanceRadius, true, true, bCanStrafe)
+            : AIController->MoveToLocation(Request.GoalLocation, Request.AcceptanceRadius, true, true, false, bCanStrafe);
+
+        switch (Result)
+        {
+        case EPathFollowingRequestResult::RequestSuccessful: 
+            MoveResult = TEXT("move requested"); 
+            break;
+
+        case EPathFollowingRequestResult::AlreadyAtGoal:     
+            MoveResult = TEXT("already at goal"); 
+            break;
+
+        default:                                             
+            MoveResult = TEXT("move FAILED (no path?)"); 
+            break;
+        }
+    }
+
+    if (bLog)
+    {
+        const FVector Goal = GoalActor ? GoalActor->GetActorLocation() : Request.GoalLocation;
+        UE_LOG(LogROPCharacter, Log, TEXT("[AINavi] [%s] START -> %s : dist %.0f, move %.0f, turn %.0f, radius %.0f, face %s, root motion %s : %s"),
+            *GetNameSafe(CharacterOwner), GoalActor ? *GetNameSafe(GoalActor) : *Request.GoalLocation.ToCompactString(),
+            FVector::Dist2D(CharacterOwner->GetActorLocation(), Goal),
+            Request.MoveSpeed, Request.TurnSpeed, Request.AcceptanceRadius, FocusActor ? *GetNameSafe(FocusActor) : TEXT("move direction"),
+            CharacterOwner->IsPlayingRootMotion() ? TEXT("ON (move ignored!)") : TEXT("off"), MoveResult);
+    }
+}
+
+void UROPCharacterMovementComponent::EndAINavi()
+{
+    if (!bIsUsingAINavi)
+    {
+        return;
+    }
+
+    if (CharacterOwner)
+    {
+        AAIController* AIController = Cast<AAIController>(CharacterOwner->GetController());
+        if (AIController)
+        {
+            if (UROPMonsterSkillComponent::IsDebugLogEnabled())
+            {
+                /* 거리 기준 : 길찾기 목표 액터 → 바라보던 액터 → 길찾기 목표 지점 순 (멈추기 전에 읽는다) */
+                const UPathFollowingComponent* PathComp = AIController->GetPathFollowingComponent();
+                const AActor* GoalActor = PathComp ? PathComp->GetMoveGoal() : nullptr;
+                if (!GoalActor)
+                {
+                    GoalActor = AIController->GetFocusActor();
+                }
+                const bool bHasGoalLocation = !GoalActor && PathComp && PathComp->GetStatus() != EPathFollowingStatus::Idle;
+                const FVector Goal = GoalActor ? GoalActor->GetActorLocation()
+                    : (bHasGoalLocation ? PathComp->GetPathDestination() : FVector::ZeroVector);
+                UE_LOG(LogROPCharacter, Log, TEXT("[AINavi] [%s] END : dist to %s %.0f, speed %.0f"),
+                    *GetNameSafe(CharacterOwner), GoalActor ? *GetNameSafe(GoalActor) : (bHasGoalLocation ? TEXT("goal point") : TEXT("(none)")),
+                    (GoalActor || bHasGoalLocation) ? FVector::Dist2D(CharacterOwner->GetActorLocation(), Goal) : -1.f,
+                    Velocity.Size2D());
+            }
+
+            /* 이동 요청은 저절로 취소되지 않는다 -> 다음 동작 중에 계속 달리지 않도록 멈춘다 */
+            AIController->StopMovement();
+            AIController->ClearFocus(EAIFocusPriority::Gameplay);
+        }
+    }
+
+    bIsUsingAINavi = false;
+    MaxAINaviMoveSpeed = 0.f;
+    AINaviTurnSpeed = 0.f;
 }
 
 void UROPCharacterMovementComponent::UnbindAbilitySystem()

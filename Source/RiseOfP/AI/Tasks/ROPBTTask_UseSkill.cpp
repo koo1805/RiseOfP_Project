@@ -31,6 +31,7 @@ UROPBTTask_UseSkill::UROPBTTask_UseSkill(const FObjectInitializer& ObjectInitial
     BlackboardKey.SelectedKeyName = TEXT("TargetActor");
 
     AbilityTag = ROPGameplayTags::Monster_Ability_BasicAttack;
+    ListTag = ROPGameplayTags::Monster_SkillList_Normal;
 }
 
 EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
@@ -55,9 +56,7 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     }
     
     /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
-    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
     /* 스킬 고르기 */
-
     const FROPSkillCandidate* Candidate = PickCandidate(OwnerComp);
     if (!Candidate)
     {
@@ -79,14 +78,17 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
         return EBTNodeResult::Failed;
     }
 
-    /* 스킬 카운트 올리기 */
-    int SkillCount = Blackboard->GetValueAsInt(BBKey::SkillCountKey);
-    Blackboard->SetValueAsInt(BBKey::SkillCountKey, ++SkillCount);
-
     /* 발동 직후 바로 끝났으면(몽타주 없음 등) 그대로 결과 반환 */
     if (!IsAbilityActive(ASC, Handle))
     {
         return EBTNodeResult::Failed;
+    }
+
+    /* 실제로 시작했으니 쓴 스킬의 쿨타임을 걸고 (스킬·그룹·전역 중 CooldownOptions에서 켠 것) 사용 횟수를 올린다 */
+    if (UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster))
+    {
+        MonsterSkillComponent->StartCooldown(Candidate->Skill, CooldownOptions);
+        MonsterSkillComponent->AddSkillUseCount();
     }
 
     Memory->AbilityHandle = Handle;
@@ -149,40 +151,25 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
             return FString::Printf(TEXT("No Skills"));
         }
 
+        /* 지정 스킬은 쿨타임만 검사한다. 스킬 데이터의 거리·각도는 검사하지 않으므로(갈래의 데코레이터가 맡는다) 참고용으로만 보인다 */
         const UROPMonsterSkillData* Skill = SpecifiedSkill.Skill;
-        Desc += Skill
-            ? FString::Printf(TEXT("\n%s  w%.0f  %.0f~%.0f cm  %.0f->%.0f deg  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), SpecifiedSkill.Weight,
-                Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd, Skill->CooldownMin, Skill->CooldownMax)
-            : FString::Printf(TEXT("\n(None)  w%.0f"), SpecifiedSkill.Weight);
+        Desc += FString::Printf(TEXT("\nSkill : %s  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), Skill->CooldownMin, Skill->CooldownMax);
+        Desc += FString::Printf(TEXT("\n(skill range %.0f~%.0f cm  %.0f->%.0f deg : not checked)"),
+            Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd);
     }
 
     else
     {
-        if (!IsValid(SkillsData.Get()))
-        {
-            return Desc + TEXT("\n Not Valid SkillsData.");
-        }
-
-        // 후보 모음 가져오기
-        const TArray<FROPSkillCandidate>& Skills =
-            CandidateType == EROPSkillCandidate::Normal
-            ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
-
-        if (Skills.IsEmpty())
-        {
-            return FString::Printf(TEXT("No Skills"));
-        }
-
-        for (const FROPSkillCandidate& Candidate : Skills)
-        {
-            const UROPMonsterSkillData* Skill = Candidate.Skill;
-            Desc += Skill
-                ? FString::Printf(TEXT("\n%s  w%.0f  %.0f~%.0f cm  %.0f->%.0f deg  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), Candidate.Weight,
-                    Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd, Skill->CooldownMin, Skill->CooldownMax)
-                : FString::Printf(TEXT("\n(None)  w%.0f"), Candidate.Weight);
-        }
+        /* 후보는 실행할 때 몬스터의 스킬 세트에서 찾으므로 여기서는 목록 이름만 보인다 */
+        Desc += FString::Printf(TEXT("\nList : %s"), *ListTag.ToString());
     }
-    
+
+    /* 기본값(전부 켜짐)과 다른 쿨타임 옵션만 보인다 */
+    if (!CooldownOptions.bCheckCooldown)       { Desc += TEXT("\n- no cooldown check"); }
+    if (!CooldownOptions.bApplyCooldown)       { Desc += TEXT("\n- no cooldown apply"); }
+    if (!CooldownOptions.bCheckGlobalCooldown) { Desc += TEXT("\n- no global cooldown check"); }
+    if (!CooldownOptions.bApplyGlobalCooldown) { Desc += TEXT("\n- no global cooldown apply"); }
+
     return Desc;
 }
 
@@ -203,10 +190,6 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
     /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
     AAIController* AIController = OwnerComp.GetAIOwner();
     AActor* Monster = AIController ? AIController->GetPawn() : nullptr;
-    /* 후보 모음 */
-    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> ValidCandidate;
-    /* 가중치 */
-    float TotalWeight = 0.f;
 
     UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
     if (!MonsterSkillComponent)
@@ -215,7 +198,6 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
     }
 
     // 지정 스킬일 때
-    UROPMonsterSkillData* SelectSkill = nullptr;
     if (SelectionMode == EROPSkillSelectionMode::SpecifiedSkill)
     {
         if (!SpecifiedSkill.Skill || SpecifiedSkill.Skill->ActionName.IsNone())
@@ -223,8 +205,8 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
             return nullptr;
         }
 
-        // 지정 스킬은 쿨타임만 검사. 
-        if (!MonsterSkillComponent->IsSkillReady(SpecifiedSkill.Skill))
+        // 지정 스킬은 쿨타임만 검사.
+        if (!MonsterSkillComponent->IsSkillReady(SpecifiedSkill.Skill, CooldownOptions))
         {
             return nullptr;
         }
@@ -233,49 +215,8 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
     }
 
 
-    if (!SkillsData)
-    {
-        return nullptr;
-    }
-
-    // 후보 모음 가져오기
-    const TArray<FROPSkillCandidate>& Skills =
-        CandidateType == EROPSkillCandidate::Normal
-        ? SkillsData->NormalCandidates : SkillsData->SpecialCandidates;
-
-    if (Skills.IsEmpty())
-    {
-        return nullptr;
-    }
-
-    /* 후보 모으기 */
-    for (const FROPSkillCandidate& Candidate : Skills)
-    {
-        // 반환 성공 시 후보에 넣기. 
-        if (MonsterSkillComponent->CanUseSkill(&Candidate, Target))
-        {
-            ValidCandidate.Add(&Candidate);
-            TotalWeight += Candidate.Weight;
-        }
-    }
-    if (ValidCandidate.IsEmpty())
-    {
-        return nullptr;
-    }
-
-    /* 최종 스킬 결정 */
-    FROPSkillCandidate* WinSkill = nullptr;
-
-    float Roll = FMath::FRandRange(0.f, TotalWeight);
-    for (const FROPSkillCandidate* Candidate : ValidCandidate)
-    {
-        Roll -= Candidate->Weight;
-        if (Roll <= 0.f)
-        {
-            return Candidate;
-        }
-    }
-    return ValidCandidate.Last();
+    // 가중치 스킬 : 몬스터 스킬 세트의 목록에서, 쓸 수 있는 후보 중 가중치로 하나 (몬스터 스킬 컴포넌트가 고른다)
+    return MonsterSkillComponent->PickFromList(ListTag, Target, CooldownOptions);
 }
 
 FGameplayAbilitySpecHandle UROPBTTask_UseSkill::FindAbilityHandle(UAbilitySystemComponent* ASC) const

@@ -12,6 +12,7 @@
 
 class UROPGameplayAbility;
 class UGameplayEffect;
+struct FROPComboLinkExtension;
 
 USTRUCT(BlueprintType)
 struct FROPAbilityGrantInfo
@@ -145,71 +146,18 @@ struct FROPDodgeChainPayload
     int32 ChainCount = 0;
 };
 
-/**
- * 콤보 연결 조건 (몬스터용). 구간이 열렸을 때 대상과의 거리·각도·확률을 보고 이 연결로 넘어갈지 정한다.
- * 원작 LAnimNotifyState_NPCSkillLink의 SkillLinkOverride { ConditionRange, SkillDistMax, SkillRangeAngleStart/End }에 대응.
- * bEnabled가 꺼져 있으면(플레이어 연결의 기본) 조건 없이 통과한다.
- */
-USTRUCT(BlueprintType)
-struct FROPComboLinkCondition
-{
-    GENERATED_BODY()
-
-    /* 조건 사용 여부. 끄면 항상 통과 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    bool bEnabled = false;
-
-    /* 대상까지 거리(cm, 수평) 최소 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bEnabled", ClampMin = "0"))
-    float DistanceMin = 0.f;
-
-    /* 대상까지 거리(cm, 수평) 최대. 0이면 제한 없음 */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bEnabled", ClampMin = "0"))
-    float DistanceMax = 0.f;
-
-    /*
-     * 대상 방향 각도 범위(도). 원작 표기 그대로 몬스터 기준 시계 모양:
-     *
-     *                0 (정면)
-     *        300             60
-     *     270 (왼쪽)        90 (오른쪽)
-     *        240            120
-     *               180 (뒤)
-     *
-     * Start에서 출발해 시계 방향(오른쪽으로 도는 방향)으로 End까지가 허용 범위다.
-     *  - 300 -> 60  : 300(왼쪽 앞) -> 0(정면) -> 60(오른쪽 앞) = 정면 좌우 60도씩 (앞쪽 120도 부채꼴)
-     *  - 300 -> 150 : 300(왼쪽 앞) -> 0 -> 150(오른쪽 뒤쪽) = 왼쪽 60도, 오른쪽 150도까지
-     *  - 60 -> 300  : 오른쪽 앞에서 뒤를 돌아 왼쪽 앞까지 = 뒤쪽 240도 (숫자 순서가 다르면 다른 범위)
-     * Start와 End가 같으면 방향 제한 없음.
-     */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bEnabled", ClampMin = "0", ClampMax = "360"))
-    float AngleStart = 0.f;
-
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bEnabled", ClampMin = "0", ClampMax = "360"))
-    float AngleEnd = 0.f;
-
-    /* 위 조건이 맞을 때 실제로 넘어갈 확률(%) */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bEnabled", ClampMin = "0", ClampMax = "100"))
-    float Chance = 100.f;
-
-public:
-    /* 거리·각도 조건 (확률 제외). bEnabled가 꺼져 있으면 true */
-    bool IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation) const;
-
-    /* 확률 굴림. bEnabled가 꺼져 있으면 true */
-    bool RollChance() const;
-
-    /* 정면 기준 시계 방향 각도(0~360)가 [AngleStart -> AngleEnd] 범위 안인지 */
-    bool IsAngleInRange(float ClockwiseAngle) const;
-};
-
 /* 콤보 동작 하나에서 다음 동작으로 가는 연결 */
 USTRUCT(BlueprintType)
 struct FROPComboLink
 {
     GENERATED_BODY()
 
-    /* 이 입력이 들어오면 (플레이어 : 입력 태그, 몬스터 : 비워 둔다 = 입력 없이 구간이 열릴 때 조건으로 판정) */
+    /* 꺼 두면 이 연결은 없는 것으로 친다 (찾기·판정에서 건너뛴다). 지우지 않고 남겨 두고 싶은 연결에 쓴다.
+       (원작 연결 노티파이의 Enabled. 원작에서 꺼져 있던 연결은 꺼진 채로 옮겨 둔다) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    bool bEnabled = true;
+
+    /* 이 입력이 들어오면 (플레이어 : 입력 태그, 몬스터 : 비워 둔다 = 입력 없이 구간이 열릴 때 Extension의 조건으로 판정) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "Input.Ability"))
     FGameplayTag InputTag;
 
@@ -226,9 +174,9 @@ struct FROPComboLink
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FName StartSection;
 
-    /* 넘어가기 위한 대상 조건 (몬스터용, 플레이어는 꺼 둔다) */
-    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    FROPComboLinkCondition Condition;
+    /* 확장 데이터 (없어도 된다). 플레이어 연결은 비워 두고, 몬스터 연결은 FROPMonsterComboLinkExtension을 넣는다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (ExcludeBaseStruct))
+    TInstancedStruct<FROPComboLinkExtension> Extension;
 };
 
 /* 콤보 동작 하나의 연결 목록(TMap Value 감싸기 용도) */

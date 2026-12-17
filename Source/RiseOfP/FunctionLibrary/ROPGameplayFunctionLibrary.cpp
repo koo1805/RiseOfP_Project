@@ -540,3 +540,35 @@ AROPGameStateBase* UROPGameplayFunctionLibrary::GetROPGameState(const UObject* W
     const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
     return World ? World->GetGameState<AROPGameStateBase>() : nullptr;
 }
+
+bool UROPGameplayFunctionLibrary::IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation,
+                                                  float DistanceMin, float DistanceMax, float AngleStart, float AngleEnd)
+{
+    const FVector ToTarget2D = FVector(TargetLocation.X - SelfLocation.X, TargetLocation.Y - SelfLocation.Y, 0.f);
+    const float Distance = ToTarget2D.Size();
+    if (Distance < DistanceMin)
+    {
+        return false;
+    }
+
+    if (DistanceMax > 0.f && Distance > DistanceMax)
+    {
+        return false;
+    }
+
+    const float Start = FMath::Fmod(AngleStart, 360.f);
+    const float End = FMath::Fmod(AngleEnd, 360.f);
+    if (FMath::IsNearlyEqual(Start, End))
+    {
+        return true;
+    }
+
+    /* Yaw 차이 (-180~180, 양수 = 오른쪽 = 시계 방향) -> 0~360 */
+    const float DeltaYaw = FMath::FindDeltaAngleDegrees(SelfRotation.Yaw, ToTarget2D.Rotation().Yaw);
+    const float ClockwiseAngle = DeltaYaw < 0.f ? DeltaYaw + 360.f : DeltaYaw;
+
+    /* Start에서 시계 방향으로 End까지 (0도를 넘어가는 범위 포함) */
+    return Start < End
+        ? (ClockwiseAngle >= Start && ClockwiseAngle <= End)
+        : (ClockwiseAngle >= Start || ClockwiseAngle <= End);
+}

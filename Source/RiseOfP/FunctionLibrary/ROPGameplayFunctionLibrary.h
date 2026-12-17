@@ -120,4 +120,25 @@ public:
     {
         return Cast<T>(GetROPGameState(WorldContextObject));
     }
+
+public:
+    /*
+     * 대상이 거리·각도 범위 안에 있는지 (몬스터 스킬 사용 범위, 몬스터 콤보 연결 조건이 같이 쓴다).
+     * 거리는 수평(cm). DistanceMax가 0이면 최대 거리 제한 없음.
+     * 각도는 원작 표기 그대로 Self 기준 시계 모양(도) :
+     *
+     *                0 (정면)
+     *        300             60
+     *     270 (왼쪽)        90 (오른쪽)
+     *        240            120
+     *               180 (뒤)
+     *
+     * Start에서 출발해 시계 방향(오른쪽으로 도는 방향)으로 End까지가 허용 범위다.
+     *  - 300 -> 60  : 300(왼쪽 앞) -> 0(정면) -> 60(오른쪽 앞) = 정면 좌우 60도씩 (앞쪽 120도 부채꼴)
+     *  - 300 -> 150 : 300(왼쪽 앞) -> 0 -> 150(오른쪽 뒤쪽) = 왼쪽 60도, 오른쪽 150도까지
+     *  - 60 -> 300  : 오른쪽 앞에서 뒤를 돌아 왼쪽 앞까지 = 뒤쪽 240도 (숫자 순서가 다르면 다른 범위)
+     * Start와 End가 같으면 방향 제한 없음.
+     */
+    static bool IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation,
+                                float DistanceMin, float DistanceMax, float AngleStart, float AngleEnd);
 };

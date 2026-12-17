@@ -20,16 +20,6 @@ enum class EROPMonsterInitialBehavior : uint8
 };
 
 /*
-* 공격 분류 
-*/
-UENUM(BlueprintType)
-enum class EROPSkillCandidate : uint8
-{
-    Normal,
-    Special
-};
-
-/*
 * 공격 선택 분류
 */
 UENUM(BlueprintType)

@@ -54,7 +54,7 @@ public:
     /*
      * 사용 가능 각도 (원작 _skill_range_angle_start / end). 몬스터 정면 0도에서 시계 방향 0~360,
      * Start에서 시계 방향으로 End까지 (300 -> 60 = 정면 좌우 60도). 같으면 방향 제한 없음.
-     * 그림은 FROPComboLinkCondition 주석 참고.
+     * 그림은 UROPGameplayFunctionLibrary::IsTargetInRange 주석 참고.
      */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0", ClampMax = "360"))
     float AngleStart = 0.f;

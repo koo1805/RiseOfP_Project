@@ -2,7 +2,7 @@
 
 
 #include "ROPMonsterSkillData.h"
-#include <AbilitySystem/Defines/ROPAbilityStructs.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 #if WITH_EDITOR
 #include <Misc/DataValidation.h>
@@ -11,14 +11,7 @@
 bool UROPMonsterSkillData::IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation) const
 {
     /* 거리·각도 판정은 콤보 연결 조건과 같은 함수를 쓴다 (각도 표기가 같다) */
-    FROPComboLinkCondition Range;
-    Range.bEnabled = true;
-    Range.DistanceMin = DistanceMin;
-    Range.DistanceMax = DistanceMax;
-    Range.AngleStart = AngleStart;
-    Range.AngleEnd = AngleEnd;
-
-    return Range.IsTargetInRange(SelfLocation, SelfRotation, TargetLocation);
+    return UROPGameplayFunctionLibrary::IsTargetInRange(SelfLocation, SelfRotation, TargetLocation, DistanceMin, DistanceMax, AngleStart, AngleEnd);
 }
 
 #if WITH_EDITOR

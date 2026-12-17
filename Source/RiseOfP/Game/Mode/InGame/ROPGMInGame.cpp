@@ -90,6 +90,14 @@ bool AROPGMInGame::ReturnToHotel(EROPInGamePhase ReasonPhase)
 
 bool AROPGMInGame::TravelToHotel()
 {
+    /* 월드가 내려가는 중(PIE 중지, 서버 종료)이면 이동하지 않는다.
+       이동을 시작하면 맵 비동기 로드가 끝났을 때 이미 사라진 월드를 찾다가 크래시가 난다 (SeamlessTravelLoadCallback) */
+    if (IsWorldTearingDown())
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("ServerTravel skipped : world is tearing down"));
+        return false;
+    }
+
     if (HotelMap.IsNull())
     {
         ROP_LOG(LogROPGame, Warning, TEXT("HotelMap is not set."));
@@ -222,12 +230,24 @@ int32 AROPGMInGame::CountRemainingPlayers(const AController* Excluding) const
     return Count;
 }
 
+bool AROPGMInGame::IsWorldTearingDown() const
+{
+    const UWorld* World = GetWorld();
+    return !World || World->bIsTearingDown || IsEngineExitRequested();
+}
+
 void AROPGMInGame::HandleAllPlayersLeft()
 {
     const EROPInGamePhase Phase = GetInGamePhase();
     if (Phase == EROPInGamePhase::None || Phase == EROPInGamePhase::WaitingPlayers)
     {
         /* 입장 대기 중에는 도착 제한 시간이 처리한다 */
+        return;
+    }
+
+    /* 월드가 내려가면서 접속이 끊긴 것(PIE 중지, 서버 종료)은 플레이어가 나간 것이 아니다 */
+    if (IsWorldTearingDown())
+    {
         return;
     }
 

@@ -207,6 +207,7 @@ UAnimSequence* UROPAnimImportLibrary::ImportPsaSequence(const FString& PsaFile, 
 	const int32 OutKeys = ROPPsa::PlanKeys(FrameRate, NumFrames, OutRate);
 	IAnimationDataController& C = Seq->GetController();
 	C.OpenBracket(NSLOCTEXT("ROPAnimImport", "ImportPsa", "Import PSA"), false);
+	const FTimingSnapshot Timing = CaptureTiming(Seq);
 	C.InitializeModel();
 	C.ResetModel(false);
 	C.SetFrameRate(FFrameRate(OutRate, 1), false);
@@ -270,6 +271,7 @@ UAnimSequence* UROPAnimImportLibrary::ImportPsaSequence(const FString& PsaFile, 
 	}
 	C.NotifyPopulated();
 	C.CloseBracket(false);
+	RestoreTiming(Seq, Timing);
 
 	Seq->MarkPackageDirty();
 	if (bNew)
@@ -403,6 +405,7 @@ UAnimSequence* UROPAnimImportLibrary::ImportPsaAdditiveSequence(const FString& P
 	Seq->SetSkeleton(Skeleton);
 	IAnimationDataController& C = Seq->GetController();
 	C.OpenBracket(NSLOCTEXT("ROPAnimImport", "ImportPsaAdd", "Import additive PSA"), false);
+	const FTimingSnapshot Timing = CaptureTiming(Seq);
 	C.InitializeModel();
 	C.ResetModel(false);
 	int32 OutRate = 30;
@@ -432,6 +435,7 @@ UAnimSequence* UROPAnimImportLibrary::ImportPsaAdditiveSequence(const FString& P
 	}
 	C.NotifyPopulated();
 	C.CloseBracket(false);
+	RestoreTiming(Seq, Timing);
 	Seq->MarkPackageDirty();
 	if (bNew)
 	{
@@ -981,4 +985,55 @@ bool UROPAnimImportLibrary::BakeBoneMotionToRoot(UAnimSequence* Seq, FName Sourc
 		*Seq->GetName(), NumKeys, *RootBone.ToString(), FirstRoot.X, FirstRoot.Y, FirstRoot.Z, LastRoot.X, LastRoot.Y, LastRoot.Z,
 		MaxError, bRootOk ? 1 : 0, bSourceOk ? 1 : 0);
 	return bRootOk && bSourceOk;
+}
+
+UROPAnimImportLibrary::FTimingSnapshot UROPAnimImportLibrary::CaptureTiming(const UAnimSequence* Sequence)
+{
+	FTimingSnapshot Snapshot;
+	if (!Sequence)
+	{
+		return Snapshot;
+	}
+	for (const FAnimNotifyEvent& Notify : Sequence->Notifies)
+	{
+		Snapshot.NotifyTimes.Add(FVector2f(Notify.GetTime(), Notify.GetDuration()));
+	}
+	for (const FAnimSyncMarker& Marker : Sequence->AuthoredSyncMarkers)
+	{
+		Snapshot.SyncMarkerTimes.Add(Marker.Time);
+	}
+	return Snapshot;
+}
+
+void UROPAnimImportLibrary::RestoreTiming(UAnimSequence* Sequence, const FTimingSnapshot& Snapshot)
+{
+	if (!Sequence)
+	{
+		return;
+	}
+	const float Length = Sequence->GetPlayLength();
+	const int32 NumNotifies = FMath::Min(Sequence->Notifies.Num(), Snapshot.NotifyTimes.Num());
+	for (int32 i = 0; i < NumNotifies; ++i)
+	{
+		FAnimNotifyEvent& Notify = Sequence->Notifies[i];
+		const float Time = FMath::Clamp(Snapshot.NotifyTimes[i].X, 0.f, Length);
+		const float Duration = FMath::Clamp(Snapshot.NotifyTimes[i].Y, 0.f, Length - Time);
+		Notify.Link(Sequence, Time);
+		Notify.TriggerTimeOffset = GetTriggerTimeOffsetForType(Sequence->CalculateOffsetForNotify(Time));
+		if (Notify.NotifyStateClass)
+		{
+			Notify.SetDuration(Duration);
+			Notify.EndLink.Link(Sequence, Time + Duration);
+			Notify.EndTriggerTimeOffset = GetTriggerTimeOffsetForType(Sequence->CalculateOffsetForNotify(Time + Duration));
+		}
+	}
+	const int32 NumMarkers = FMath::Min(Sequence->AuthoredSyncMarkers.Num(), Snapshot.SyncMarkerTimes.Num());
+	for (int32 i = 0; i < NumMarkers; ++i)
+	{
+		Sequence->AuthoredSyncMarkers[i].Time = FMath::Clamp(Snapshot.SyncMarkerTimes[i], 0.f, Length);
+	}
+	if (NumNotifies > 0 || NumMarkers > 0)
+	{
+		Sequence->RefreshCacheData();
+	}
 }

@@ -130,6 +130,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
         return;
     }
 
+    InputWindowTask->OnInputWindowClosed.AddUObject(this, &ThisClass::HandleInputWindowClosed);
     InputWindowTask->ReadyForActivation();
 
     if (!PlayComboMontage(StartAction))
@@ -213,6 +214,11 @@ bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) co
 void UROPGA_ComboAttackBase::HandleInputWindowOpened(const FGameplayTag& WindowTag)
 {
     OnInputWindowOpened(WindowTag);
+}
+
+void UROPGA_ComboAttackBase::HandleInputWindowClosed(const FGameplayTag& WindowTag)
+{
+    OnInputWindowClosed(WindowTag);
 }
 
 void UROPGA_ComboAttackBase::HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)

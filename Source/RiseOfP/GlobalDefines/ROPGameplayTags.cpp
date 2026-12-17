@@ -33,6 +33,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Monster, "Monster");
     UE_DEFINE_GAMEPLAY_TAG(Monster_Ability, "Monster.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Monster_Ability_BasicAttack, "Monster.Ability.BasicAttack");
+
+    UE_DEFINE_GAMEPLAY_TAG(Monster_SkillList, "Monster.SkillList");
+    UE_DEFINE_GAMEPLAY_TAG(Monster_SkillList_Normal, "Monster.SkillList.Normal");
+    UE_DEFINE_GAMEPLAY_TAG(Monster_SkillList_Special, "Monster.SkillList.Special");
 #pragma endregion
 
 #pragma region [Ability]

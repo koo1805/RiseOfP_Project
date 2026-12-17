@@ -67,5 +67,10 @@ public:
     FName SocketNameOverride;
 
 private:
+    /* 원작에 없음: 시스템이 User.TrailAxis 를 가지면 장비 컴포넌트의 무기 액터 칼날 메시 궤적 소켓(FX_WP_Trail_R_1_3 → _1_1)에
+     * 붙이고, 두 소켓 사이 벡터(시작 소켓 공간)를 User.TrailAxis 로 넘긴다(원작 애님 트레일 = 소켓 두 개 사이 띠).
+     * 그런 시스템이 아니거나 무기·소켓이 없으면 nullptr (기존 방식으로) */
+    static UNiagaraComponent* SpawnOnWeaponBlade(USkeletalMeshComponent* MeshComp, EROPMeshSelectionType Type, UNiagaraSystem* System);
+
     mutable TMap<TWeakObjectPtr<USkeletalMeshComponent>, TArray<TWeakObjectPtr<UNiagaraComponent>>> Active;
 };
