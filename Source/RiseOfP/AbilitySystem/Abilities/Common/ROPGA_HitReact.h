@@ -66,12 +66,15 @@ private:
     // 순서 : 모션 4방향 -> 모션 앞/뒤 -> (넉백 계열) 약한 넉백 -> 기본 피격 Hit
     static UAnimMontage* FindHitReactMontage(const AActor* Character, EROPHitMotionType HitMotion, ELOPDirection HitDirection, FName& OutActionName);
 
+    // 피격 움찔 Cue 실행 (서버) : 맞은 캐릭터 ASC -> 모든 클라이언트 | State.Immune.EndureAnim이면 안 함
+    static void ExecuteHitAdditiveCue(const FROPHitResult& HitResult);
+
     // 몽타주 끝 / 블렌드 아웃 / 끊김 -> Ability 종료
     UFUNCTION()
     void OnHitReactMontageEnded();
 
 public:
-    // 피격 이벤트 보내기 (서버) : 데미지를 적용한 뒤 부름 -> 판정(ResolveHitReact)이 Montage일 때만 보냄
+    // 피격 이벤트 보내기 (서버) : 데미지를 적용한 뒤 부름 -> 움찔 Cue는 맞을 때마다(사망/기절/몽타주 없는 모션 제외), 피격 몽타주 이벤트는 판정이 Montage일 때만 보냄
     static void SendHitReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
     // EventMagnitude <-> 피격 모션/방향 (모션 x 4 + 방향)

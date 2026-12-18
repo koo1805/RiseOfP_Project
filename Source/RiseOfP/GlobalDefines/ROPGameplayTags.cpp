@@ -268,4 +268,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_Leg, "HitZone.Part.Leg");
     UE_DEFINE_GAMEPLAY_TAG(HitZone_Part_WeakPoint, "HitZone.Part.WeakPoint");
 #pragma endregion
+
+
+#pragma region [GameplayCue]
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitAdditive, "GameplayCue.Character.HitAdditive");
+#pragma endregion
 }

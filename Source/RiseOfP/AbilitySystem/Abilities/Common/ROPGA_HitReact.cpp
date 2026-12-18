@@ -13,6 +13,7 @@
 #include <AbilitySystemBlueprintLibrary.h>
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
+#include <GameplayCueManager.h>
 #include <Animation/AnimMontage.h>
 #include <HAL/IConsoleManager.h>
 
@@ -252,6 +253,25 @@ UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROP
     return nullptr;
 }
 
+void UROPGA_HitReact::ExecuteHitAdditiveCue(const FROPHitResult& HitResult)
+{
+    AActor* Target = HitResult.Target.Get();
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Immune_EndureAnim))
+    {
+        return;
+    }
+
+    // HitDirectionLocal (X 앞, Y 오른쪽) -> BS_Endure 축 (X 오른쪽, Y 앞)
+    FGameplayCueParameters CueParameters;
+    CueParameters.Normal = FVector(HitResult.HitDirectionLocal.Y, HitResult.HitDirectionLocal.X, 0.f);
+    CueParameters.RawMagnitude = 1.f;
+    CueParameters.Instigator = HitResult.Attacker.Get();
+    CueParameters.EffectCauser = HitResult.Attacker.Get();
+
+    TargetASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitAdditive, CueParameters);
+}
+
 void UROPGA_HitReact::OnHitReactMontageEnded()
 {
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
@@ -268,6 +288,12 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
     ELOPDirection HitDirection = ELOPDirection::Front;
     const EROPHitReactDecision Decision = ResolveHitReact(HitResult, SkillHitRow, HitMotion, HitDirection);
+
+    // 움찔 : 맞을 때마다 (몽타주 위에도 겹침) -> 사망/기절, 몽타주가 없는 모션(None/DisableMotion/Wire)은 제외
+    if (EROPHitReactDecision::Blocked != Decision && EROPHitReactDecision::NoMotion != Decision)
+    {
+        ExecuteHitAdditiveCue(HitResult);
+    }
 
     if (EROPHitReactDecision::Montage != Decision)
     {
