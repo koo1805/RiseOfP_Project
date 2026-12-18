@@ -9,6 +9,7 @@
 #include <AbilitySystem/Tasks/ROPAbilityTask_AdvanceCombo.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
+#include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
@@ -237,7 +238,17 @@ void UROPGA_ComboAttackBase::HandleHitTrace(const FROPHitResult& HitResult, cons
 void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
     const FGameplayEffectSpecHandle SpecHandle = MakeHitDamageSpec(HitResult, SkillHitRow);
+
+    // 데미지가 없으면(GE 미지정 등) 리액션도 없음
+    if (false == SpecHandle.IsValid())
+    {
+        return;
+    }
+
     ApplyHitDamageSpec(SpecHandle, HitResult.Target.Get());
+
+    // 피격 리액션 (데미지 적용 뒤 > 쓰러지는 히트는 기절/사망이 먼저 막음)
+    UROPGA_HitReact::SendHitReactEvent(HitResult, SkillHitRow);
 }
 
 FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const

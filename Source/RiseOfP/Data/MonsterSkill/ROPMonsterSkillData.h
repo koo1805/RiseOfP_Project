@@ -4,6 +4,7 @@
 
 #include <CoreMinimal.h>
 #include <Engine/DataAsset.h>
+#include <GameplayTagContainer.h>
 #include "ROPMonsterSkillData.generated.h"
 
 /**
@@ -99,4 +100,9 @@ public:
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0", EditCondition = "bUseGlobalCooldown"))
     float GlobalCooldownMax = 0.f;
+
+    // 이 스킬을 쓰는 동안 붙는 상태 태그 (State.SuperArmor, State.Immune.* 등)
+    // 몬스터 콤보 어빌리티가 스킬 시작/연결/종료 때 붙이고 제거 (서버) -> 주로 보스 페이즈 전환/대기술
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReaction", meta = (Categories = "State"))
+    FGameplayTagContainer ImmuneTags;
 };

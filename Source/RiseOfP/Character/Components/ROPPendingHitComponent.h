@@ -6,6 +6,7 @@
 #include <Components/ActorComponent.h>
 #include <GameplayEffectTypes.h>
 #include <Character/Defines/ROPHitResult.h>
+#include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
 #include "ROPPendingHitComponent.generated.h"
 
 // 전방 선언

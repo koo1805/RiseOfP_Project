@@ -65,6 +65,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Revived, "Ability.Reaction.Revived");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Death, "Ability.Reaction.Death");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_SelfRevive, "Ability.Reaction.SelfRevive");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Hit, "Ability.Reaction.Hit");
 #pragma endregion
 
 #pragma region [State]
@@ -100,6 +101,15 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Back, "State.FallDirection.Back");
+    UE_DEFINE_GAMEPLAY_TAG(State_SuperArmor, "State.SuperArmor");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune, "State.Immune");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_HitAction, "State.Immune.HitAction");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_HitAction_Stand, "State.Immune.HitAction.Stand");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_HitAction_KnockBack, "State.Immune.HitAction.KnockBack");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_HitAction_DownAwayUp, "State.Immune.HitAction.DownAwayUp");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_HitAction_DownDragStamp, "State.Immune.HitAction.DownDragStamp");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_Tough, "State.Immune.Tough");
+    UE_DEFINE_GAMEPLAY_TAG(State_Immune_EndureAnim, "State.Immune.EndureAnim");
 #pragma endregion
 
 #pragma region [InputWindow]
@@ -154,6 +164,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Health_Depleted, "Event.Character.Health.Depleted");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Death, "Event.Character.Death");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Revive, "Event.Character.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Hit, "Event.Character.Hit");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Downed_Settled, "Event.Character.Downed.Settled");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");

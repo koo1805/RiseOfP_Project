@@ -2,6 +2,7 @@
 
 
 #include "ROPGA_MonsterComboAttack.h"
+#include <AbilitySystemComponent.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include <AbilitySystem/Defines/ROPMonsterComboStructs.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -39,6 +40,9 @@ void UROPGA_MonsterComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle
 {
     SkillTarget = TriggerEventData ? const_cast<AActor*>(TriggerEventData->Target.Get()) : nullptr;
     CurrentSkill = TriggerEventData ? Cast<UROPMonsterSkillData>(TriggerEventData->OptionalObject.Get()) : nullptr;
+
+    ApplySkillImmuneTags(CurrentSkill.Get());
+
     SetSkillWarpTarget();
 
     /* 스킬 몽타주의 노티파이(UseNavi 등)가 같은 대상을 쓰도록 스킬 컴포넌트에 알린다 (몽타주 재생 전에) */
@@ -69,6 +73,7 @@ void UROPGA_MonsterComboAttack::EndAbility(const FGameplayAbilitySpecHandle Hand
             MonsterSkillComponent->ClearCurrentSkillTarget(SkillTarget.Get());
         }
         SkillTarget.Reset();
+        ApplySkillImmuneTags(nullptr);
         CurrentSkill.Reset();
 
         LinkChanceResults.Reset();
@@ -238,6 +243,7 @@ void UROPGA_MonsterComboAttack::TryAdvanceByLink()
             if (NextSkill)
             {
                 CurrentSkill = NextSkill;
+                ApplySkillImmuneTags(CurrentSkill.Get());
             }
             else
             {
@@ -400,5 +406,26 @@ void UROPGA_MonsterComboAttack::ClearSkillWarpTarget()
         {
             MotionWarpingComp->RemoveWarpTarget(SkillWarpTargetName);
         }
+    }
+}
+
+void UROPGA_MonsterComboAttack::ApplySkillImmuneTags(const UROPMonsterSkillData* Skill)
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    if (false == AppliedSkillImmuneTags.IsEmpty())
+    {
+        ASC->RemoveLooseGameplayTags(AppliedSkillImmuneTags);
+        AppliedSkillImmuneTags.Reset();
+    }
+
+    if (nullptr != Skill && false == Skill->ImmuneTags.IsEmpty())
+    {
+        AppliedSkillImmuneTags = Skill->ImmuneTags;
+        ASC->AddLooseGameplayTags(AppliedSkillImmuneTags);
     }
 }

@@ -1,0 +1,305 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "AbilitySystem/Abilities/Common/ROPGA_HitReact.h"
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Defines/ROPHitResult.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <GlobalDefines/ROPLogDefines.h>
+
+#include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
+#include <AbilitySystemBlueprintLibrary.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <Animation/AnimMontage.h>
+#include <HAL/IConsoleManager.h>
+
+namespace
+{
+    // 디버그 로그 (ROP.Debug.HitTrace 1 이상)
+    bool IsHitReactDebugEnabled()
+    {
+        static const IConsoleVariable* HitTraceDebugCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.HitTrace"));
+        return HitTraceDebugCVar && HitTraceDebugCVar->GetInt() >= 1;
+    }
+
+    // 방향 종류 수 (ELOPDirection : Front / Left / Right / Back)
+    constexpr int32 DirectionCount = 4;
+
+    // 피격 모션 -> 동작 이름 앞부분 (원작 몽타주 이름 MT_<앞부분>_<방향>)
+    // 전신 몽타주가 없는 모션(Endure = 가벼운 경직 4-5, DisableMotion, Wire*)은 None
+    FName GetHitMotionBaseName(EROPHitMotionType HitMotion)
+    {
+        switch (HitMotion)
+        {
+        case EROPHitMotionType::Hit:                return TEXT("Hit");
+        case EROPHitMotionType::KnockbackWeak:      return TEXT("KnockBack_Weak");
+        case EROPHitMotionType::Knockback:          return TEXT("KnockBack");
+        case EROPHitMotionType::KnockbackStrong:    return TEXT("KnockBack_Strong");
+        case EROPHitMotionType::DownDrag:           return TEXT("Down_Drag");
+        case EROPHitMotionType::DownStamp:          return TEXT("Down_Stamp");
+        case EROPHitMotionType::DownAway:           return TEXT("Down_Away");
+        case EROPHitMotionType::DownUp:             return TEXT("Down_Up");
+        default:                                    return NAME_None;
+        }
+    }
+
+    // 4방향 접미사 (공격이 들어온 쪽)
+    const TCHAR* GetDirectionSuffix(ELOPDirection HitDirection)
+    {
+        switch (HitDirection)
+        {
+        case ELOPDirection::Left:   return TEXT("_L");
+        case ELOPDirection::Right:  return TEXT("_R");
+        case ELOPDirection::Back:   return TEXT("_B");
+        default:                    return TEXT("_F");
+        }
+    }
+
+    // 피격 모션 -> 모션 종류별 면역 태그 (원작 ImmuneInfo 4묶음) > 몽타주가 없는 모션은 빈 태그
+    FGameplayTag GetHitActionImmuneTag(EROPHitMotionType HitMotion)
+    {
+        switch (HitMotion)
+        {
+        case EROPHitMotionType::Hit:                return ROPGameplayTags::State_Immune_HitAction_Stand;
+        case EROPHitMotionType::KnockbackWeak:
+        case EROPHitMotionType::Knockback:
+        case EROPHitMotionType::KnockbackStrong:    return ROPGameplayTags::State_Immune_HitAction_KnockBack;
+        case EROPHitMotionType::DownAway:
+        case EROPHitMotionType::DownUp:             return ROPGameplayTags::State_Immune_HitAction_DownAwayUp;
+        case EROPHitMotionType::DownDrag:
+        case EROPHitMotionType::DownStamp:          return ROPGameplayTags::State_Immune_HitAction_DownDragStamp;
+        default:                                    return FGameplayTag();
+        }
+    }
+}
+
+UROPGA_HitReact::UROPGA_HitReact()
+{
+    // 서버가 발동하고 조작중인 클라이언트도 실행 (본인 화면의 몽타주용)
+    NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerInitiated;
+
+    // 데미지 확정 때 서버가 보내는 이벤트 발동
+    FAbilityTriggerData TriggerData;
+    TriggerData.TriggerTag = ROPGameplayTags::Event_Character_Hit;
+    TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
+
+    AbilityTriggers.Add(TriggerData);
+
+    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Reaction_Hit));
+
+    // 사망/기절 중에는 피격 리액션 없음
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
+
+    // 리액션 중 다시 맞으면 끝내고 새 피격으로 다시 시작
+    bRetriggerInstancedAbility = true;
+}
+
+void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+    Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+    EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
+    ELOPDirection HitDirection = ELOPDirection::Front;
+
+    if (nullptr != TriggerEventData)
+    {
+        UnpackHitReact(TriggerEventData->EventMagnitude, HitMotion, HitDirection);
+    }
+
+    // 서버·조작 중인 클라이언트가 이벤트 데이터로 같은 몽타주를 고른다
+    FName ActionName;
+    UAnimMontage* HitMontage = FindHitReactMontage(GetAvatarActorFromActorInfo(), HitMotion, HitDirection, ActionName);
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact : %s <- %s (%s, Motion : %s, Dir : %s, Montage : %s)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()),
+            TriggerEventData ? *GetNameSafe(TriggerEventData->Instigator.Get()) : TEXT("None"),
+            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"),
+            *StaticEnum<EROPHitMotionType>()->GetNameStringByValue(static_cast<int64>(HitMotion)),
+            *StaticEnum<ELOPDirection>()->GetNameStringByValue(static_cast<int64>(HitDirection)),
+            HitMontage ? *ActionName.ToString() : TEXT("None"));
+    }
+
+    // 몽타주가 없으면(등록 안 됨 / 전신 몽타주가 없는 모션) 바로 끝
+    if (nullptr == HitMontage)
+    {
+        EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+        return;
+    }
+
+    // 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생
+    UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, HitMontage);
+    if (nullptr == MontageTask)
+    {
+        EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+        return;
+    }
+
+    MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    MontageTask->ReadyForActivation();
+}
+
+EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection)
+{
+    // 히트 데이터가 없으면 기본 피격 모션
+    OutHitMotion = (nullptr != SkillHitRow) ? SkillHitRow->HitMotionType : EROPHitMotionType::Hit;
+    OutHitDirection = HitResult.HitDirection;
+
+    const AActor* Target = HitResult.Target.Get();
+    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC
+        || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead)
+        || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed))
+    {
+        return EROPHitReactDecision::Blocked;
+    }
+
+    // 1. 모션 : Endure는 움찔만, 몽타주가 없는 모션(None·DisableMotion·Wire)은 없음
+    if (EROPHitMotionType::Endure == OutHitMotion)
+    {
+        return EROPHitReactDecision::Endure;
+    }
+
+    const FGameplayTag ImmuneTag = GetHitActionImmuneTag(OutHitMotion);
+    if (false == ImmuneTag.IsValid())
+    {
+        return EROPHitReactDecision::NoMotion;
+    }
+
+    // 2. 슈퍼아머 (히트 데이터가 무시하면 뚫음) / 모션 종류별 면역 (슈퍼아머 무시로는 못 뚫음)
+    const bool bIgnoreSuperArmor = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreSuperArmor;
+    if (false == bIgnoreSuperArmor && TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_SuperArmor))
+    {
+        return EROPHitReactDecision::SuperArmor;
+    }
+
+    if (TargetASC->HasMatchingGameplayTag(ImmuneTag))
+    {
+        return EROPHitReactDecision::Immune;
+    }
+
+    // 3. 강인도 : 남아 있으면 몽타주 없음
+
+    // 4. 몽타주
+    FName ActionName;
+    if (nullptr != FindHitReactMontage(Target, OutHitMotion, OutHitDirection, ActionName))
+    {
+        return EROPHitReactDecision::Montage;
+    }
+
+    // 정면인데 F 몽타주가 없으면 앞 왼쪽 / 앞 오른쪽
+    if (ELOPDirection::Front == OutHitDirection)
+    {
+        OutHitDirection = (HitResult.HitDirectionLocal.Y < 0.f) ? ELOPDirection::Left : ELOPDirection::Right;
+        if (nullptr != FindHitReactMontage(Target, OutHitMotion, OutHitDirection, ActionName))
+        {
+            return EROPHitReactDecision::Montage;
+        }
+
+        OutHitDirection = ELOPDirection::Front;
+    }
+
+    return EROPHitReactDecision::NoMontage;
+}
+
+UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROPHitMotionType HitMotion, ELOPDirection HitDirection, FName& OutActionName)
+{
+    OutActionName = NAME_None;
+
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(Character);
+    const FName BaseName = GetHitMotionBaseName(HitMotion);
+    if (nullptr == ActionGroupComponent || BaseName.IsNone())
+    {
+        return nullptr;
+    }
+
+    // 찾을 앞부분 : 이 모션 -> (넉백 계열) 약한 넉백 -> 기본 피격
+    TArray<FName, TInlineAllocator<3>> BaseNames;
+    BaseNames.Add(BaseName);
+
+    if (EROPHitMotionType::Knockback == HitMotion || EROPHitMotionType::KnockbackStrong == HitMotion)
+    {
+        BaseNames.AddUnique(FName(TEXT("KnockBack_Weak")));
+    }
+
+    BaseNames.AddUnique(FName(TEXT("Hit")));
+
+    // 접미사 : 4방향 -> 앞/뒤 (다운 계열은 F/B만 있음, 좌우는 앞으로)
+    const TCHAR* DirectionSuffix = GetDirectionSuffix(HitDirection);
+    const TCHAR* FrontBackSuffix = (ELOPDirection::Back == HitDirection) ? TEXT("_B") : TEXT("_F");
+
+    for (const FName& Base : BaseNames)
+    {
+        for (const TCHAR* Suffix : { DirectionSuffix, FrontBackSuffix })
+        {
+            const FName ActionName(*FString::Printf(TEXT("%s%s"), *Base.ToString(), Suffix));
+            if (UAnimMontage* Montage = ActionGroupComponent->GetMontage(ActionName))
+            {
+                OutActionName = ActionName;
+                return Montage;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+void UROPGA_HitReact::OnHitReactMontageEnded()
+{
+    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    AActor* Target = HitResult.Target.Get();
+    if (nullptr == Target || false == Target->HasAuthority())
+    {
+        return;
+    }
+
+    EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
+    ELOPDirection HitDirection = ELOPDirection::Front;
+    const EROPHitReactDecision Decision = ResolveHitReact(HitResult, SkillHitRow, HitMotion, HitDirection);
+
+    if (EROPHitReactDecision::Montage != Decision)
+    {
+        if (IsHitReactDebugEnabled() && EROPHitReactDecision::Blocked != Decision)
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("HitReact Skip : %s <- %s (%s, Motion : %s, Dir : %s)"),
+                *GetNameSafe(Target), *GetNameSafe(HitResult.Attacker.Get()),
+                *StaticEnum<EROPHitReactDecision>()->GetNameStringByValue(static_cast<int64>(Decision)),
+                *StaticEnum<EROPHitMotionType>()->GetNameStringByValue(static_cast<int64>(HitMotion)),
+                *StaticEnum<ELOPDirection>()->GetNameStringByValue(static_cast<int64>(HitDirection)));
+        }
+        return;
+    }
+
+    // 판정에서 바뀐 방향(정면 -> L/R)을 보낸다 : 서버·조작 중인 클라이언트가 같은 몽타주를 고른다
+    FGameplayEventData Payload;
+    Payload.EventTag = ROPGameplayTags::Event_Character_Hit;
+    Payload.Instigator = HitResult.Attacker.Get();
+    Payload.Target = Target;
+    Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
+
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
+}
+
+float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection)
+{
+    return static_cast<float>(static_cast<int32>(HitMotion) * DirectionCount + static_cast<int32>(HitDirection));
+}
+
+void UROPGA_HitReact::UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection)
+{
+    const int32 Packed = FMath::Max(0, FMath::RoundToInt32(Magnitude));
+    OutHitMotion = static_cast<EROPHitMotionType>(Packed / DirectionCount);
+    OutHitDirection = static_cast<ELOPDirection>(Packed % DirectionCount);
+}

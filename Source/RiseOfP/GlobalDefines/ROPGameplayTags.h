@@ -76,6 +76,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Death);
     /* 기절 중 스스로 일어나기 (기절 상태에서 발동하므로 Action이 아니라 Reaction 아래) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_SelfRevive);
+    /* 피격 리액션 : 공격에 맞아 경직·넉백 등 (기절·사망 중에는 발동하지 않음) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Hit);
 #pragma endregion
 
 #pragma region [State]
@@ -125,6 +127,21 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Front);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_FallDirection_Back);
+
+    /* 피격 몽타주를 막는 상태 (서버 판정용 루즈 태그, 복제 안 함).
+       SuperArmor = 모든 피격 몽타주 막음 (히트 데이터 bIgnoreSuperArmor면 뚫림) / 원작 ActionStateInfo SuperArmor
+       Immune.HitAction.* = 모션 종류별 면역 / 원작 ImmuneInfo _hit_action_dmg_stand·knock_back·down_away_up·down_drag_stamp
+       Immune.Tough = 강인도가 깎이지 않음(4-4), Immune.EndureAnim = 움찔 애디티브도 안 함(4-5) / 원작 Immune_Tough, Ignore_Endure_Anim
+       붙이는 곳 : 몽타주 구간 State Tags (ROP), 몬스터 스킬 데이터 ImmuneTags */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_SuperArmor);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_HitAction);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_HitAction_Stand);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_HitAction_KnockBack);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_HitAction_DownAwayUp);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_HitAction_DownDragStamp);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_Tough);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Immune_EndureAnim);
 #pragma endregion
 
 #pragma region [InputWindow]
@@ -188,6 +205,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Revive);
+    /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. EventMagnitude = 피격 모션·방향 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Hit);
     /* 기절 몽타주 끝 노티파이가 보낸다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Downed_Settled);
 

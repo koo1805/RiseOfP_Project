@@ -69,6 +69,9 @@ private:
     void SetSkillWarpTarget();
     void ClearSkillWarpTarget();
 
+    /* 지금 스킬의 ImmuneTags로 바꿔 붙인다 (서버). nullptr이면 떼기만 */
+    void ApplySkillImmuneTags(const UROPMonsterSkillData* Skill);
+
     /* 연결로 이어진 스킬에 쓰는 쿨타임 옵션 (스킬·그룹만 확인·적용, 전역 쿨타임은 건드리지 않는다) */
     static FROPSkillUseOptions MakeLinkCooldownOptions();
 
@@ -111,6 +114,9 @@ private:
 
     /* 쓰고 있는 스킬 데이터 */
     TWeakObjectPtr<const UROPMonsterSkillData> CurrentSkill;
+
+    /* 지금 붙여 둔 스킬 상태 태그 (스킬이 바뀌거나 끝나면 뗀다) */
+    FGameplayTagContainer AppliedSkillImmuneTags;
 
     /* 연결별 확률 굴림 결과 (키 = 현재 동작의 연결 목록에서의 순번, 값 = 통과했는지).
        연결마다 한 번만 굴린다 : 거리·각도가 처음 맞은 순간에 굴리고, 그 구간이 닫히거나 다음 동작으로 넘어가면 지운다 */
