@@ -3,6 +3,7 @@
 #include <CoreMinimal.h>
 #include <GameplayTagContainer.h>
 #include <GlobalDefines/ROPGlobalEnums.h>
+#include <Character/Defines/ROPHitEnums.h>
 #include "ROPHitResult.generated.h"
 
 // 전방 선언
@@ -112,5 +113,9 @@ public:
     // 맞는 캐릭터 기준 2D 방향 (X = 앞쪽 / Y = 오른쪽) -> PlayHitAdditive에 그대로 넘김
     UPROPERTY(BlueprintReadOnly, Category = "Hit|Direction")
     FVector2D HitDirectionLocal = FVector2D::ZeroVector;
+
+    // 피격 방향 계산에 실제로 사용한 기준 (Hit 데이터의 기준을 사용하지 못하면 Attacker기준으로 선택)
+    UPROPERTY(BlueprintReadOnly, Category = "Hit|Direction")
+    EROPHitDirectionBasis HitDirectionBasis = EROPHitDirectionBasis::Attacker;
 #pragma endregion
 };

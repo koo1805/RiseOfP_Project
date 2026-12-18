@@ -121,6 +121,9 @@ private:
         TWeakObjectPtr<AActor> Target;
         TWeakObjectPtr<UROPHurtboxComponent> Hurtbox;
         FROPHurtboxQueryHit QueryHit;
+
+        // 이번 틱 공격 도형의 이동 (지난 틱 중심 -> 이번 틱 중심, 지난 도형이 없으면 0 -> 휘두른 방향을 기준으로 피격방향에 사용
+        FVector AttackMove = FVector::ZeroVector;
     };
 
 private:

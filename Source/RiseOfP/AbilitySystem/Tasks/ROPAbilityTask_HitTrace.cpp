@@ -353,6 +353,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                     Pending.Target = Target;
                     Pending.Hurtbox = Hurtbox;
                     Pending.QueryHit = QueryHit;
+                    Pending.AttackMove = LastShape ? (Shape.Center - LastShape->Center) : FVector::ZeroVector;
                 }
             }
 
@@ -444,12 +445,15 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
             DrawDebugPoint(World, Pending.QueryHit.ImpactPoint, 12.0f, FColor::Yellow, false, 1.0f);
 
             const FROPHitResult& NewResult = Results.Last().Key;
+            const EROPHitDirectionBasis RowBasis = Window.SkillHitRow ? Window.SkillHitRow->HitDirectionBasis : EROPHitDirectionBasis::Attacker;
 
-            UE_LOG(LogROPAbility, Log, TEXT("HitTrace : %s -> %s (Bone : %s, Row : %s, Group : %d, Priority : %d, Dir : %s (%.2f, %.2f))"),
+            UE_LOG(LogROPAbility, Log, TEXT("HitTrace : %s -> %s (Bone : %s, Row : %s, Group : %d, Priority : %d, Dir : %s (%.2f, %.2f), Basis : %s%s)"),
                 *GetNameSafe(Attacker), *GetNameSafe(Target), *Pending.QueryHit.BoneName.ToString(),
                 *Window.Notify->SkillHitRowName.ToString(), Window.Notify->HitGroup, Window.Notify->HitPriority,
                 *StaticEnum<ELOPDirection>()->GetNameStringByValue(static_cast<int64>(NewResult.HitDirection)),
-                NewResult.HitDirectionLocal.X, NewResult.HitDirectionLocal.Y);
+                NewResult.HitDirectionLocal.X, NewResult.HitDirectionLocal.Y,
+                *StaticEnum<EROPHitDirectionBasis>()->GetNameStringByValue(static_cast<int64>(NewResult.HitDirectionBasis)),
+                RowBasis != NewResult.HitDirectionBasis ? TEXT(" (Fallback)") : TEXT(""));
         }
     }
 
@@ -845,14 +849,43 @@ FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Windo
         HitResult.HitZoneTag = HitZone.HitZoneTag;
     }
 
-    // 피격 방향 : 지금은 공격자 위치 기준 (히트 데이터의 방향 기준 HitDirectionBasis는 4-2)
-    if (nullptr != Target && HitResult.Attacker.IsValid())
+    // 피격 방향 : 지금은 공격자 위치 기준 (행이 없거나 그 기준의 방향을 못 구하면 공격자 위치 기준)
+    if (nullptr != Target)
     {
-        const FVector ToAttacker = HitResult.Attacker->GetActorLocation() - HitResult.TargetTransform.GetLocation();
+        const FVector TargetLocation = HitResult.TargetTransform.GetLocation();
+        const EROPHitDirectionBasis Basis = Window.SkillHitRow ? Window.SkillHitRow->HitDirectionBasis : EROPHitDirectionBasis::Attacker;
+
+        // 맞는 캐릭터 기준으로 공격이 들어온 쪽
+        FVector DirectionToAttack = FVector::ZeroVector;
+
+        switch (Basis)
+        {
+        case EROPHitDirectionBasis::SwingDirection:
+            // 도형이 움직인 방향의 반대 = 공격이 들어온 쪽 (왼쪽 -> 오른쪽으로 휘두르면 왼쪽)
+            DirectionToAttack = -PendingHit.AttackMove;
+            break;
+
+        case EROPHitDirectionBasis::HitPosition:
+            // 맞는 캐릭터 중심 -> 맞은 지점
+            DirectionToAttack = HitResult.ImpactPoint - TargetLocation;
+            break;
+
+        default:
+            break;
+        }
+
+        HitResult.HitDirectionBasis = Basis;
+
+        // 기준 방향을 못 구함 (구간 첫 틱 / 중심에 맞음 / Attacker 기준) -> 공격자 위치
+        if (DirectionToAttack.IsNearlyZero(KINDA_SMALL_NUMBER) || EROPHitDirectionBasis::Attacker == Basis)
+        {
+            HitResult.HitDirectionBasis = EROPHitDirectionBasis::Attacker;
+            DirectionToAttack = HitResult.Attacker.IsValid() ? HitResult.Attacker->GetActorLocation() - TargetLocation : FVector::ZeroVector;
+        }
 
         float AngleDifference = 0.0f;
         HitResult.HitDirection = UROPCommonFunctionLibrary::GetDirectionFromVector(
-            HitResult.TargetTransform, ToAttacker, AngleDifference, HitResult.HitDirectionLocal);
+            HitResult.TargetTransform, DirectionToAttack, AngleDifference, HitResult.HitDirectionLocal);
     }
 
     return HitResult;
