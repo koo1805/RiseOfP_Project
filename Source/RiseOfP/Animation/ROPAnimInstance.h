@@ -40,6 +40,12 @@ private:
     /* 한 발: 트레이스 → 목표 높이(메시 원점 대비) / 바닥 회전 */
     bool TraceFoot(FName Bone, const FVector& MeshOrigin, float& OutHeight, FRotator& OutRotation, float& OutPlantWeight) const;
 
+    /* 공격 높이 보정 (시험): 공격 몽타주 동안 대상 높이에 맞춰 상체(LookAt UpperBody)를 숙인다. 게임 스레드 */
+    void UpdateAttackHeightAdjust(float DeltaSeconds);
+
+    /* 지금 재생 중인 몽타주가 판정 노티파이를 가진 공격 몽타주인지 (블렌드 아웃 중이면 아님) */
+    bool IsPlayingAttackMontage();
+
 private:
     /* 현재 이동 입력 여부 */
     UPROPERTY(VisibleDefaultsOnly, BlueprintReadOnly, Category = "AnimData|LocomotionData", meta = (AllowPrivateAccess = "true"))
@@ -202,4 +208,44 @@ private:
 
     /* 골반 내림량(0 ~ −IKMaxPelvisOffset): 낮은 쪽 발까지만 내림. IKPelvisOffset.Z와 같고, 발 오프셋 = 발 높이 − 이 값 */
     float PelvisHeight = 0.f;
+
+private:
+    /*
+     * 공격 높이 보정 (시험, 원작에 없는 계산 - 원작 ABP의 LookAtUpperBody 노드를 빌려 씀)
+     * 척추 기준점에서 대상 조준점을 보는 각도와, 기준 조준 높이를 보는 각도의 차이만큼 Spine을 Pitch로 돌린다.
+     * 각 머신이 자기 월드의 대상 위치로 계산 (복제 없음)
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    bool bEnableAttackHeightAdjust = false;
+
+    /* 회전 기준점 높이 (메시 원점 = 발바닥 기준, cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightPivotHeight = 100.f;
+
+    /* 보정이 0이 되는 대상 조준점 높이 (발 기준, cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightReferenceAimHeight = 120.f;
+
+    /* 각도 계산에 쓰는 수평 거리 범위 (cm). 최대보다 멀면 보정 안 함 */
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightMinDistance = 100.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightMaxDistance = 400.f;
+
+    /* 숙이는 최대 각도 / 드는 최대 각도 (도) */
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightMaxDownAngle = 25.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightMaxUpAngle = 0.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "AnimData|AttackHeight")
+    float AttackHeightInterpSpeed = 10.f;
+
+    /* 현재 보정 각도 (보간 중, 음수 = 숙임) */
+    float AttackHeightPitch = 0.f;
+
+    /* 몽타주별 '판정 노티파이 있음' 캐시 */
+    TMap<TWeakObjectPtr<const UAnimMontage>, bool> AttackMontageCache;
 };

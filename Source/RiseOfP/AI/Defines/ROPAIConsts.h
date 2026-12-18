@@ -14,4 +14,5 @@ namespace BBKey
     inline const FName HomeLocationKey(TEXT("HomeLocation"));
     inline const FName IsReturningKey(TEXT("IsReturning"));
     inline const FName CanCounterKey(TEXT("CanCounter"));
+    inline const FName RoamLocationKey(TEXT("RoamLocation"));
 }

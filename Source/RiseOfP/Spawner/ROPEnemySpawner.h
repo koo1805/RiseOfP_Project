@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/Defines/ROPAIEnums.h"
 #include "Engine/TargetPoint.h"
 #include "GameFramework/Actor.h"
 #include "ROPEnemySpawner.generated.h"
@@ -16,6 +17,12 @@ struct FROPEnemySpawnEntry
     
     UPROPERTY(EditAnywhere)
     TSubclassOf<AROPMonsterBase> MonsterClass;
+    
+    UPROPERTY(EditAnywhere)
+    bool bRandomInitialBehavior = true;
+    
+    UPROPERTY(EditAnywhere, meta=(EditCondition="!bRandomInitialBehavior", EditConditionHides))
+    EROPMonsterInitialBehavior InitialBehavior = EROPMonsterInitialBehavior::None;
     
     UPROPERTY(EditAnywhere)
     bool bRandomPosition = true;
@@ -55,9 +62,10 @@ public:
     
 private:
     AROPMonsterBase* SpawnEnemy(TSubclassOf<AROPMonsterBase> MonsterClass,
-        const FTransform& SpawnTransform, ESpawnActorCollisionHandlingMethod CollisionHandlingMethod);
+        const FTransform& SpawnTransform, ESpawnActorCollisionHandlingMethod CollisionHandlingMethod,
+         EROPMonsterInitialBehavior InitialBehavior);
     
-    AROPMonsterBase* SpawnAtRandomLocation(TSubclassOf<AROPMonsterBase> MonsterClass);
+    AROPMonsterBase* SpawnAtRandomLocation(TSubclassOf<AROPMonsterBase> MonsterClass, EROPMonsterInitialBehavior InitialBehavior);
     
     // 랜덤한 스폰 위치를 반환하는 함수
     bool FindSpawnLocation(TSubclassOf<AROPMonsterBase> MonsterClass, FVector& OutLocation);

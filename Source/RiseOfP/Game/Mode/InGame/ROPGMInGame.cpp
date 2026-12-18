@@ -15,6 +15,9 @@
 
 #if WITH_EDITOR
 #include <Settings/LevelEditorPlaySettings.h>
+#if WITH_EDITOR
+#include <Editor.h>
+#endif
 #endif
 
 #define LOCTEXT_NAMESPACE "ROPGMInGame"
@@ -233,7 +236,21 @@ int32 AROPGMInGame::CountRemainingPlayers(const AController* Excluding) const
 bool AROPGMInGame::IsWorldTearingDown() const
 {
     const UWorld* World = GetWorld();
-    return !World || World->bIsTearingDown || IsEngineExitRequested();
+    if (!World || World->bIsTearingDown || IsEngineExitRequested())
+    {
+        return true;
+    }
+
+#if WITH_EDITOR
+    /* PIE 종료 : 에디터는 bIsTearingDown을 켜기 전에 로컬 플레이어부터 로그아웃시킨다.
+       이때 호텔로 ServerTravel하면 PIE 월드가 사라진 뒤 로딩 콜백에서 에디터가 죽는다 (HandleInvalidWorldContext) */
+    if (World->WorldType == EWorldType::PIE && GEditor && GEditor->ShouldEndPlayMap())
+    {
+        return true;
+    }
+#endif
+
+    return false;
 }
 
 void AROPGMInGame::HandleAllPlayersLeft()

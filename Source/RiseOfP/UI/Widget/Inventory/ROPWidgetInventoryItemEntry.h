@@ -10,6 +10,8 @@ class UImage;
 class UTextBlock;
 class UROPViewModelInventoryItem;
 
+DECLARE_MULTICAST_DELEGATE(FROPOnItemSlotClicked);
+
 /**
  * 인벤토리 칸 위젯 베이스 (원작 Common/UIW_ListItem_ItemSmall / ItemLarge / Weapon)
  *
@@ -28,6 +30,19 @@ class RISEOFP_API UROPWidgetInventoryItemEntry : public UROPUserWidget,
                                                  public IUserObjectListEntry
 {
     GENERATED_BODY()
+    
+public:
+    /* 목록 항목이 아니라 창에 배치한 장비 슬롯으로 쓴다.
+     * 빈 칸도 호버·선택이 보이고, 클릭을 OnSlotClicked로 알리며, 장착 표시는 숨긴다 */
+    void InitAsSlot();
+
+    /* 슬롯에 보일 아이템 (없으면 빈 칸) */
+    void SetSlotItem(UROPViewModelInventoryItem* InItem);
+
+    void SetSlotSelected(bool bInSelected);
+
+    /* 슬롯 모드에서 왼쪽 버튼으로 눌렀을 때 */
+    FROPOnItemSlotClicked OnSlotClicked;
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -37,6 +52,7 @@ protected:
     virtual void NativeOnItemSelectionChanged(bool bIsSelected) override;
     virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
     virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
+    virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 private:
     void BindItem(UROPViewModelInventoryItem* InItem);
@@ -94,4 +110,8 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UROPViewModelInventoryItem> Item;
+    
+private:
+    /* 장비 슬롯으로 쓰는 칸인지 플래그 값 (InitAsSlot) */
+    bool bIsSlot = false;
 };

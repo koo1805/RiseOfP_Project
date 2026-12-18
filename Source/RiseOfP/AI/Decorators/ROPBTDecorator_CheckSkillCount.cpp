@@ -5,6 +5,7 @@
 #include <AIController.h>
 #include <BehaviorTree/BehaviorTreeComponent.h>
 
+#include <GlobalDefines/ROPLogDefines.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
 
@@ -26,6 +27,7 @@ bool UROPBTDecorator_CheckSkillCount::CalculateRawConditionValue(UBehaviorTreeCo
     }
 
     /* 읽기만 한다 (되돌리는 것은 Reset Skill Count 태스크) */
+    UE_LOG(LogROPCharacter, Log, TEXT("1218Test[%s]: 스킬카운트: %d"), *GetNameSafe(Monster), MonsterSkillComponent->GetSkillUseCount());
     return MonsterSkillComponent->GetSkillUseCount() >= IntValue;
 }
 

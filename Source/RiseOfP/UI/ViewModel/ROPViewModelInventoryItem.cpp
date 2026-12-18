@@ -44,6 +44,8 @@ void UROPViewModelInventoryItem::SetItemData(const UROPItemData* ItemData)
     const FROPItemProperty_WeaponInfo* Weapon = ItemData->GetItemProperty<FROPItemProperty_WeaponInfo>();
     WeaponInfo = Weapon ? *Weapon : FROPItemProperty_WeaponInfo();
     SetIsWeapon(Weapon != nullptr);
+    const FROPItemProperty_Equippable* Equippable = ItemData->GetItemProperty<FROPItemProperty_Equippable>();
+    AllowedEquipmentSlots = Equippable ? Equippable->AllowedEquipmentSlots : FGameplayTagContainer();
     
     const FROPItemBasicInfo& Info = ItemData->GetBasicInfo();
     

@@ -15,6 +15,23 @@ namespace ROPItemEntry
     }
 }
 
+void UROPWidgetInventoryItemEntry::InitAsSlot()
+{
+    bIsSlot = true;
+    SetIsFocusable(false);
+    RefreshEquipped();
+}
+
+void UROPWidgetInventoryItemEntry::SetSlotItem(UROPViewModelInventoryItem* InItem)
+{
+    BindItem(InItem);
+}
+
+void UROPWidgetInventoryItemEntry::SetSlotSelected(bool bInSelected)
+{
+    SetPartShown(SelectWidgetName, bInSelected);
+}
+
 void UROPWidgetInventoryItemEntry::NativeOnInitialized()
 {
     Super::NativeOnInitialized();
@@ -67,7 +84,7 @@ void UROPWidgetInventoryItemEntry::NativeOnMouseEnter(const FGeometry& InGeometr
 {
     Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
 
-    SetPartShown(HoverWidgetName, Item != nullptr);
+    SetPartShown(HoverWidgetName, bIsSlot || Item != nullptr);
 }
 
 void UROPWidgetInventoryItemEntry::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
@@ -75,6 +92,19 @@ void UROPWidgetInventoryItemEntry::NativeOnMouseLeave(const FPointerEvent& InMou
     Super::NativeOnMouseLeave(InMouseEvent);
 
     SetPartShown(HoverWidgetName, false);
+}
+
+FReply UROPWidgetInventoryItemEntry::NativeOnMouseButtonDown(const FGeometry& InGeometry,
+    const FPointerEvent& InMouseEvent)
+{
+    /* 목록 항목일 때는 처리하지 않는다 (TileView가 클릭을 받아야 한다) */
+    if (bIsSlot && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+    {
+        OnSlotClicked.Broadcast();
+        return FReply::Handled();
+    }
+
+    return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
 void UROPWidgetInventoryItemEntry::BindItem(UROPViewModelInventoryItem* InItem)
@@ -185,7 +215,7 @@ void UROPWidgetInventoryItemEntry::RefreshDepleted()
 
 void UROPWidgetInventoryItemEntry::RefreshEquipped()
 {
-    ROPItemEntry::SetShown(Img_Equip, Item && Item->IsEquipped());
+    ROPItemEntry::SetShown(Img_Equip, !bIsSlot && Item && Item->IsEquipped());
 }
 
 void UROPWidgetInventoryItemEntry::RefreshNew()

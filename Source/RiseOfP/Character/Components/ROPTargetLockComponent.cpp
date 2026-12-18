@@ -145,6 +145,53 @@ bool UROPTargetLockComponent::GetLockedTargetLocation(FVector& OutLocation) cons
     return true;
 }
 
+AActor* UROPTargetLockComponent::FindAttackTarget() const
+{
+    /* 1. 잠금 대상 */
+    if (IsValid(LockedTarget))
+    {
+        return LockedTarget;
+    }
+
+    /* 2. 근처 후보(구 겹침 검사) 중 앞쪽 각도 안에서 가장 가까운 대상 */
+    const AActor* OwnerActor = GetOwner();
+    if (nullptr == OwnerActor)
+    {
+        return nullptr;
+    }
+
+    TArray<AActor*> Candidates;
+    GatherCandidates(AttackTargetSearchRadius, Candidates);
+
+    const FVector Origin = OwnerActor->GetActorLocation();
+    const FVector Forward = OwnerActor->GetActorForwardVector().GetSafeNormal2D();
+    const float MinDot = FMath::Cos(FMath::DegreesToRadians(AttackTargetSearchHalfAngle));
+
+    AActor* BestTarget = nullptr;
+    /* 겹침 검사는 캡슐이 구에 닿기만 해도 잡히므로 중심 거리로 다시 거른다 */
+    float BestDistSq = FMath::Square(AttackTargetSearchRadius);
+
+    for (AActor* Candidate : Candidates)
+    {
+        const FVector ToCandidate = Candidate->GetActorLocation() - Origin;
+        const float DistSq = ToCandidate.SizeSquared2D();
+        if (DistSq > BestDistSq)
+        {
+            continue;
+        }
+
+        if (FVector::DotProduct(ToCandidate.GetSafeNormal2D(), Forward) < MinDot)
+        {
+            continue;
+        }
+
+        BestTarget = Candidate;
+        BestDistSq = DistSq;
+    }
+
+    return BestTarget;
+}
+
 bool UROPTargetLockComponent::IsLocallyControlledOwner() const
 {
     const APawn* OwnerPawn = GetOwner<APawn>();

@@ -30,6 +30,8 @@ private:
     void HandleBeltFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
 
     void RefreshBelt(const UROPViewModelQuickSlotBeltGroup* BeltGroup, const TArray<TObjectPtr<UROPWidgetQuickSlotItem>>& Slots);
+    /* 선택된 벨트의 사용 버튼만 보인다 */
+    void RefreshUseButtons();
     void CollectSlots(const TArray<FName>& Names, TArray<TObjectPtr<UROPWidgetQuickSlotItem>>& OutSlots) const;
 
 protected:
@@ -42,6 +44,13 @@ protected:
 
     UPROPERTY(EditDefaultsOnly, Category = "QuickSlot")
     TArray<FName> LowerSlotNames = { TEXT("Belt2_0"), TEXT("Belt2_1"), TEXT("Belt2_2") };
+    
+    /* 사용 키 안내 (UIW_Btn_Key). 선택된 벨트 쪽만 보인다 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> Btn_Use_Up;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> Btn_Use_Down;
 
     /* 쓰지 않는 칸 / 보조가방 (초기화 때 숨긴다) */
     UPROPERTY(EditDefaultsOnly, Category = "QuickSlot")

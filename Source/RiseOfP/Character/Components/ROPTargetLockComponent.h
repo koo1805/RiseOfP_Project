@@ -66,6 +66,14 @@ public:
     /* 잠금 대상이 바라볼 위치. 대상이 없으면 false */
     bool GetLockedTargetLocation(FVector& OutLocation) const;
 
+    /**
+     * 공격 대상 (공격 높이 보정 등에 쓴다)
+     *  - 잠금 대상이 있으면 그 대상
+     *  - 없으면 앞쪽 AttackTargetSearchRadius·AttackTargetSearchHalfAngle 안에서 가장 가까운 잠금 가능 대상
+     * 모든 머신에서 쓸 수 있다 (겹침 검사는 그 머신에서, 잠금 대상은 그 머신이 아는 값). 게임 스레드 전용.
+     */
+    AActor* FindAttackTarget() const;
+
 public:
     /* 잠금 대상이 바뀌었을 때 (모든 머신, 그 머신이 아는 값 기준) */
     FROPOnLockedTargetChanged OnLockedTargetChanged;
@@ -184,6 +192,14 @@ private:
     /* 전환 : 거리 가중치 (거리 / LockOnDistance에 곱함, 각도 점수는 각도 / MaxSwitchAngle) */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock|Switch")
     float SwitchDistanceWeight = 0.5f;
+
+    /* 공격 대상 : 잠금 대상이 없을 때 찾는 반경 (플레이어 기준 수평 거리) */
+    UPROPERTY(EditDefaultsOnly, Category = "TargetLock|AttackTarget")
+    float AttackTargetSearchRadius = 350.f;
+
+    /* 공격 대상 : 잠금 대상이 없을 때 캐릭터 정면에서 허용하는 좌우 각도 */
+    UPROPERTY(EditDefaultsOnly, Category = "TargetLock|AttackTarget", meta = (ClampMin = "1", ClampMax = "180"))
+    float AttackTargetSearchHalfAngle = 70.f;
 
     /* 디버그 : 후보와 가림 선 그리기 */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock|Debug")

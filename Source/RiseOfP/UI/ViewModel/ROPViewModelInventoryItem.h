@@ -59,6 +59,10 @@ public:
     /* 기본 아이템인지 (Item.Categories.Consumable.Basic 하위) */
     UFUNCTION(BlueprintPure, FieldNotify)
     bool IsBasicItem() const;
+    
+    /* 이 슬롯에 장착할 수 있는 아이템인지 (데이터 로드 전이면 false) */
+    bool CanEquipTo(const FGameplayTag& SlotTag) const { return AllowedEquipmentSlots.HasTagExact(SlotTag); }
+
 #pragma endregion
     
 #pragma region Getters
@@ -128,6 +132,10 @@ private:
     /* 무기 표시 정보 (WeaponInfo 속성 복사본). 무기가 아니면 기본값 */
     UPROPERTY(Transient)
     FROPItemProperty_WeaponInfo WeaponInfo;
+    
+    /* 장착 가능한 슬롯 (Equippable 속성 복사본). 장비가 아니면 비어 있다 */
+    UPROPERTY(Transient)
+    FGameplayTagContainer AllowedEquipmentSlots;
     
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, meta=(AllowPrivateAccess=true))
     FText ItemName;

@@ -43,8 +43,9 @@ public:
     bool IsEmpty() const { return Items.IsEmpty(); }
 #pragma endregion
 
-private:
-    // 섹션 내에 있는 아이템들을 정렬하는 함수
+public:
+    // 섹션 내에 있는 아이템들을 정렬하는 함수 
+    /* SortOrder → ItemId → EntryId 순 정렬 (장비 창 후보 목록도 같은 순서를 쓴다) */
     static void SortItems(TArray<TObjectPtr<UROPViewModelInventoryItem>>& InOutItems);
 
 private:

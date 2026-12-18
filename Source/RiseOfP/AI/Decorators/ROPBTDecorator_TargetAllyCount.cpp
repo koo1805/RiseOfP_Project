@@ -33,7 +33,6 @@ bool UROPBTDecorator_TargetAllyCount::CalculateRawConditionValue(UBehaviorTreeCo
         return false;
     }
 
-    int32 Count = 0;
     UBlackboardComponent* BBComp = OwnerComp.GetBlackboardComponent();
     if (!BBComp)
     {
@@ -72,24 +71,26 @@ bool UROPBTDecorator_TargetAllyCount::CalculateRawConditionValue(UBehaviorTreeCo
         Params
     );
 
+    TSet<AROPMonsterBase*> UniqueMonsters;
+
     for (const FOverlapResult& Hit : Overlaps)
     {
-        AActor* HitActor = Hit.GetActor();
-        if (!HitActor)
+        AROPMonsterBase* Monster = Cast<AROPMonsterBase>(Hit.GetActor());
+
+        if (!IsValid(Monster))
         {
             continue;
         }
 
-        /* 몬스터로 캐스팅 됨 -> Count ++ */
-        if(AROPMonsterBase * Monster = Cast<AROPMonsterBase>(Hit.GetActor()))
-        {
-            Count++;
-        }
+        UniqueMonsters.Add(Monster);
     }
+
+    const int32 Count = UniqueMonsters.Num();
 
     /* 검출된 몬스터가 해당 값보다 같거나 많으면 */
     if (Count >= AllyCount)
     {
+        UE_LOG(LogTemp, Log, TEXT("1218Test[%s]: 주위몬스터: %d"), *GetNameSafe(Self), Count);
         return true;
     }
 

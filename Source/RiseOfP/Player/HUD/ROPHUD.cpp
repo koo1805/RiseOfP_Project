@@ -40,6 +40,7 @@
 #include <Data/Coop/ROPCoopRules.h>
 #include <UI/ViewModel/ROPViewModelInventory.h>
 #include <UI/ViewModel/ROPViewModelQuickSlot.h>
+#include <UI/ViewModel/ROPViewModelEquipment.h>
 #include <Engine/GameViewportClient.h>
 #include <UnrealClient.h>
 
@@ -390,6 +391,11 @@ void AROPHUD::CreateViewModels()
     QuickSlotViewModel = NewObject<UROPViewModelQuickSlot>(this);
     QuickSlotViewModel->Initialize(InventoryViewModel);
     Register(UROPViewModelQuickSlot::StaticClass(), QuickSlotViewModelName, QuickSlotViewModel);
+    
+    /* 장비 창 (퀵슬롯처럼 인벤토리 ViewModel을 따라간다) */
+    EquipmentViewModel = NewObject<UROPViewModelEquipment>(this);
+    EquipmentViewModel->Initialize(InventoryViewModel);
+    Register(UROPViewModelEquipment::StaticClass(), EquipmentViewModelName, EquipmentViewModel);
 
     /* 파티원 칸 (자기를 뺀 플레이어) */
     PartyMemberViewModels.Reset();
@@ -422,7 +428,8 @@ void AROPHUD::ReleaseViewModels()
                                                         ConfirmPopupViewModel, 
                                                         GameMenuViewModel,
                                                         InventoryViewModel,
-                                                        QuickSlotViewModel,};
+                                                        QuickSlotViewModel,
+                                                        EquipmentViewModel,};
 
         for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
         {
@@ -453,6 +460,11 @@ void AROPHUD::ReleaseViewModels()
         QuickSlotViewModel->Deinitialize();
     }
     QuickSlotViewModel = nullptr;
+    if (EquipmentViewModel)
+    {
+        EquipmentViewModel->Deinitialize();
+    }
+    EquipmentViewModel = nullptr;
     OpenUIScreens.Reset();
     PartyMemberViewModels.Reset();
 }

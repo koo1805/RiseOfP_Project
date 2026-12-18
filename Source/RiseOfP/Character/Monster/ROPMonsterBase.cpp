@@ -150,6 +150,18 @@ void AROPMonsterBase::GetTargetLockCheckPoints(TArray<FVector>& OutPoints) const
     OutPoints.Add(GetActorLocation());
     OutPoints.Add(GetActorLocation() + FVector(0.f, 0.f, HalfHeight * 0.8f));
 }
+
+FVector AROPMonsterBase::GetAttackAimLocation() const
+{
+    const UCapsuleComponent* CapsuleComp = GetCapsuleComponent();
+    if (nullptr == CapsuleComp)
+    {
+        return GetActorLocation();
+    }
+
+    return CapsuleComp->GetComponentLocation()
+        + FVector(0.f, 0.f, CapsuleComp->GetScaledCapsuleHalfHeight() * AttackAimCapsuleHeightRatio);
+}
 #pragma endregion
 
 #pragma region[Parent Functions Override]

@@ -28,6 +28,13 @@ public:
     virtual FVector GetTargetLockLocation() const { return FVector::ZeroVector; }
 
     /**
+     * 공격이 노릴 높이의 위치 (월드). 공격 높이 보정이 이 점을 보고 상체를 숙인다.
+     * 자세에 따라 흔들리지 않는 값이어야 한다 (잠금 소켓은 척추에 붙어 웅크림·피격 자세마다 흔들린다).
+     * 기본 구현은 GetTargetLockLocation().
+     */
+    virtual FVector GetAttackAimLocation() const { return GetTargetLockLocation(); }
+
+    /**
      * 가림 판정에 쓸 점들 (월드). 하나라도 보이면 보이는 것으로 본다.
      * 기본 구현은 GetTargetLockLocation() 한 점.
      */

@@ -11,6 +11,7 @@
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
+class UROPViewModelEquipment;
 class UROPViewModelQuickSlot;
 class UROPInventoryUILayoutData;
 class UROPViewModelInventory;
@@ -68,6 +69,7 @@ public:
     UROPViewModelTravel* GetTravelViewModel() const { return TravelViewModel; }
     UROPViewModelInventory* GetInventoryViewModel() const { return InventoryViewModel; }
     UROPViewModelQuickSlot* GetQuickSlotViewModel() const { return QuickSlotViewModel; }
+    UROPViewModelEquipment* GetEquipmentViewModel() const { return EquipmentViewModel; }
 
 private:
     /* 컨트롤러가 조종하는 폰이 바뀜 (클라이언트는 Pawn 복제 시점)  */
@@ -391,6 +393,9 @@ private:
     UPROPERTY()
     TObjectPtr<UROPViewModelQuickSlot> QuickSlotViewModel;
     
+    UPROPERTY()
+    TObjectPtr<UROPViewModelEquipment> EquipmentViewModel;
+    
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
     TArray<TObjectPtr<UROPViewModelUIScreen>> OpenUIScreens;
@@ -523,6 +528,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 퀵슬롯 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetQuickSlot::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Inventory")
     FName QuickSlotViewModelName = TEXT("QuickSlot");
+    
+    /* 위젯이 전역 컬렉션에서 장비 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetEquipment의 이름과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName EquipmentViewModelName = TEXT("Equipment");
 
     /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")

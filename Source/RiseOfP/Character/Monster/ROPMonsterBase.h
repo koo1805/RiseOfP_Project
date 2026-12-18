@@ -52,6 +52,9 @@ public:
     /* IROPTargetLockInterface : 잠금 위치, 캡슐 중심, 캡슐 위쪽 */
     virtual void GetTargetLockCheckPoints(TArray<FVector>& OutPoints) const override;
 
+    /* IROPTargetLockInterface : 캡슐 중심 + 절반 높이 × AttackAimCapsuleHeightRatio (자세와 무관) */
+    virtual FVector GetAttackAimLocation() const override;
+
     /* IROPTargetLockInterface : 잠금 마커 위젯 컴포넌트 표시 (잠근 플레이어의 머신에서만 불림) */
     virtual void SetTargetLockMarkerVisible(bool bVisible) override;
 
@@ -94,11 +97,15 @@ public:
     EROPMonsterInitialBehavior GetInitialBehavior() const { return InitialBehavior; }
 
     float GetReturnDistance() const { return ReturnDistance; }
-
+    float GetRoamRadius() const { return RoamRadius; }
 private:
     /* 복귀 거리 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Return", meta = (AllowPrivateAccess))
     float ReturnDistance = 4000.0f;
+
+    /* 배회 범위 */
+    UPROPERTY(EditAnywhere, Category = "AI|Roam", meta = (ClampMin = "0"))
+    float RoamRadius = 600.f;
 
 #pragma endregion
 
@@ -119,6 +126,10 @@ public:
     // Hurtbox 반환
     UFUNCTION(BlueprintPure, Category = "Character|Component|Hurtbox")
     UROPHurtboxComponent* GetHurtboxComponent() const { return HurtboxComponent; }
+
+    // 초기 상태 설정.
+    UFUNCTION(BlueprintCallable, Category = "Character|InitialBehavior")
+    void SetInitialBehavior(EROPMonsterInitialBehavior Behavior) { InitialBehavior = Behavior; }
     
 private:
     /* 초기 Ability 부여 및 GameplayEffect 적용 (서버) */
@@ -173,6 +184,13 @@ private:
     /* 소켓이 없을 때 쓰는 높이 (캡슐 중심에서 절반 높이에 곱하는 비율) */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock")
     float TargetLockCapsuleHeightRatio = 0.4f;
+
+    /**
+     * 공격이 노릴 높이 (캡슐 중심에서 절반 높이에 곱하는 비율). 플레이어의 공격 높이 보정이 쓴다.
+     * 사람형(절반 높이 100)이면 발 위 140 cm, 들개(40)면 56 cm.
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "TargetLock")
+    float AttackAimCapsuleHeightRatio = 0.4f;
 
     /* 잠금 마커 위젯 블루프린트 (UROPTargetLockMarkerWidget 자식). 몬스터 공용 BP(ROPMonsterCharacterBP)에서 지정한다 */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock")

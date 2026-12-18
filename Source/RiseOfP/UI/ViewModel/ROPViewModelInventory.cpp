@@ -214,6 +214,23 @@ UROPViewModelInventoryItem* UROPViewModelInventory::FindItem(const FGuid& EntryI
     return Found ? Found->Get() : nullptr;
 }
 
+void UROPViewModelInventory::GetAllItems(TArray<TObjectPtr<UROPViewModelInventoryItem>>& OutItems) const
+{
+    ItemCache.GenerateValueArray(OutItems);
+}
+
+FText UROPViewModelInventory::GetSectionTitleOf(const UROPViewModelInventoryItem* Item) const
+{
+    const int32 TabIndex = GetTabIndexOf(Item);
+    if (TabIndex == INDEX_NONE)
+    {
+        return FText::GetEmpty();
+    }
+
+    const int32 SectionIndex = Layout->FindSectionIndex(TabIndex, Item->GetCategoryTag());
+    return SectionIndex == INDEX_NONE ? Layout->FallbackSectionTitle : Layout->Tabs[TabIndex].Sections[SectionIndex].Title;
+}
+
 #pragma region [Inventory Events]
 void UROPViewModelInventory::HandleEntryAdded(const FROPInventoryEntry& Entry)
 {
@@ -279,6 +296,9 @@ void UROPViewModelInventory::HandleItemDataLoaded(const FPrimaryAssetId& ItemId,
     {
         SelectVisibleItemAt(0);
     }
+    
+    /* 장착 가능한 슬롯은 데이터가 로드돼야 알 수 있다 (장비 창 후보 목록) */
+    OnEquipmentStateChanged.Broadcast();
 }
 
 void UROPViewModelInventory::HandleActiveSlotChanged(const FGameplayTag& GroupTag, const FGameplayTag& PreviousSlotTag,

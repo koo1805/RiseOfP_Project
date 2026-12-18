@@ -8,6 +8,34 @@
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
+/* Initial Behavior를 랜덤 혹은 선택해서 반환하는 유틸 함수 */
+namespace
+{
+    EROPMonsterInitialBehavior ResolveInitialBehavior(const FROPEnemySpawnEntry& Entry)
+    {
+        if (!Entry.bRandomInitialBehavior)
+        {
+            return Entry.InitialBehavior;
+        }
+
+        const UEnum* Enum = StaticEnum<EROPMonsterInitialBehavior>();
+        TArray<EROPMonsterInitialBehavior> Candidates;
+
+        // 마지막 항목은 UHT가 자동으로 추가하는 _MAX이므로 제외
+        for (int32 ix = 0; ix < Enum->NumEnums() - 1; ++ix)
+        {
+            const auto Behavior = static_cast<EROPMonsterInitialBehavior>(Enum->GetValueByIndex(ix));
+            if (Behavior != EROPMonsterInitialBehavior::None)
+            {
+                Candidates.Add(Behavior);
+            }
+        }
+
+        return Candidates.IsEmpty()
+            ? EROPMonsterInitialBehavior::None
+            : Candidates[FMath::RandHelper(Candidates.Num())];
+    }
+}
 
 // Sets default values
 AROPEnemySpawner::AROPEnemySpawner()
@@ -50,7 +78,7 @@ void AROPEnemySpawner::SpawnEnemies()
             for (int ix = 0; ix < Entry.SpawnCount; ++ix)
             {
                 // 랜덤 위치 스폰(내부적으로 스폰 가능 여부 검사)
-                if (!SpawnAtRandomLocation(Entry.MonsterClass))
+                if (!SpawnAtRandomLocation(Entry.MonsterClass, ResolveInitialBehavior(Entry)))
                 {
                     // 스폰 실패 로그 출력
                     UE_LOG(LogTemp, Warning, TEXT("%s: %s 스폰 실패"),
@@ -64,28 +92,60 @@ void AROPEnemySpawner::SpawnEnemies()
             FTransform SpawnTransform;
             if (Entry.bUseTargetPoint)
             {
-                SpawnTransform = Entry.TargetPoint->GetActorTransform();
+                if (Entry.TargetPoint)
+                {
+                    SpawnTransform = Entry.TargetPoint->GetActorTransform();
+                }
+                else
+                {
+                    // 스폰 실패 로그 출력
+                    UE_LOG(LogTemp, Warning, TEXT("%s: %s 스폰 실패, TargetPoint is null"),
+                        *GetName(), *GetNameSafe(Entry.MonsterClass.Get()));
+                    continue;
+                }
             }
             else
             {
+                // 스폰 위치가 이상할 경우 아래 주석문을 대신 사용해볼 것
+                /* SpawnTransform = Entry.SpawnPoint * GetActorTransform();
+                 *SpawnTransform.SetScale3D(Entry.SpawnPoint.GetScale3D()); 
+                 */
                 SpawnTransform = Entry.SpawnPoint;
             }
-            SpawnEnemy(Entry.MonsterClass, SpawnTransform,
-                ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+            if (!SpawnEnemy(Entry.MonsterClass, SpawnTransform,
+                ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn,
+                ResolveInitialBehavior(Entry)))
+            {
+                UE_LOG(LogTemp, Warning, TEXT("%s: %s 스폰 실패"),
+                    *GetName(), *GetNameSafe(Entry.MonsterClass.Get()));
+            }
         }
     }
 }
 
 AROPMonsterBase* AROPEnemySpawner::SpawnEnemy(TSubclassOf<AROPMonsterBase> MonsterClass,
-    const FTransform& SpawnTransform, ESpawnActorCollisionHandlingMethod CollisionHandlingMethod)
+    const FTransform& SpawnTransform, ESpawnActorCollisionHandlingMethod CollisionHandlingMethod,
+    EROPMonsterInitialBehavior InitialBehavior)
 {
-    FActorSpawnParameters Params;
-    Params.SpawnCollisionHandlingOverride = CollisionHandlingMethod;
-    
-    return GetWorld()->SpawnActor<AROPMonsterBase>(MonsterClass, SpawnTransform, Params);
+    AROPMonsterBase* Monster = GetWorld()->SpawnActorDeferred<AROPMonsterBase>(
+        MonsterClass, SpawnTransform, nullptr, nullptr, CollisionHandlingMethod);
+    if (!Monster)
+    {
+        return nullptr;
+    }
+
+    // FinishSpawning 안에서 빙의와 BT 시작이 일어나므로 그 전에 설정
+    Monster->SetInitialBehavior(InitialBehavior);
+    UE_LOG(LogTemp, Log, TEXT("%s: %s 초기 행동 = %s"),
+        *GetName(), *GetNameSafe(Monster), *UEnum::GetValueAsString(Monster->GetInitialBehavior()));
+
+    Monster->FinishSpawning(SpawnTransform);
+
+    // 충돌 때문에 스폰 마무리 중 제거될 수 있음
+    return IsValid(Monster) ? Monster : nullptr;
 }
 
-AROPMonsterBase* AROPEnemySpawner::SpawnAtRandomLocation(TSubclassOf<AROPMonsterBase> MonsterClass)
+AROPMonsterBase* AROPEnemySpawner::SpawnAtRandomLocation(TSubclassOf<AROPMonsterBase> MonsterClass, EROPMonsterInitialBehavior InitialBehavior)
 {
     // 지정 회수만큼 랜덤 위치에 소환을 시도하고, 성공 시 스폰
     for (int ix = 0; ix < MaxSpawnTryCount; ++ix)
@@ -100,9 +160,8 @@ AROPMonsterBase* AROPEnemySpawner::SpawnAtRandomLocation(TSubclassOf<AROPMonster
         UE_LOG(LogTemp, Log, TEXT("Location: %f, %f, %f"), Location.X, Location.Y, Location.Z);
         const FRotator Rotation(0.0f, FMath::RandRange(0.0f, 360.0f), 0.0f);
         // 콜리전 겹치면 근처로 스폰
-        if (AROPMonsterBase* Monster = SpawnEnemy(MonsterClass,
-            FTransform(Rotation, Location),
-            ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding))
+        if (AROPMonsterBase* Monster = SpawnEnemy(MonsterClass, FTransform(Rotation, Location),
+            ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding, InitialBehavior))
         {
             return Monster;
         }

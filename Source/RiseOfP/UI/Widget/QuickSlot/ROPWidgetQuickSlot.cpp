@@ -70,6 +70,7 @@ void UROPWidgetQuickSlot::BindViewModel()
         UE_LOG(LogROPGame, Warning, TEXT("QuickSlot viewmodel [%s] not found. Widget[%s] shows nothing."), *ViewModelName.ToString(), *GetName());
         RefreshBelt(nullptr, UpperSlots);
         RefreshBelt(nullptr, LowerSlots);
+        RefreshUseButtons();
         return;
     }
 
@@ -89,6 +90,7 @@ void UROPWidgetQuickSlot::BindViewModel()
 
     RefreshBelt(ViewModel->GetUpperBelts(), UpperSlots);
     RefreshBelt(ViewModel->GetLowerBelts(), LowerSlots);
+    RefreshUseButtons();
 }
 
 void UROPWidgetQuickSlot::UnbindViewModel()
@@ -117,6 +119,8 @@ void UROPWidgetQuickSlot::HandleBeltFieldChanged(UObject* Object, UE::FieldNotif
 
     if (Belt == ViewModel->GetUpperBelts())      { RefreshBelt(Belt, UpperSlots); }
     else if (Belt == ViewModel->GetLowerBelts()) { RefreshBelt(Belt, LowerSlots); }
+    
+    RefreshUseButtons(); 
 }
 
 void UROPWidgetQuickSlot::RefreshBelt(const UROPViewModelQuickSlotBeltGroup* BeltGroup, const TArray<TObjectPtr<UROPWidgetQuickSlotItem>>& Slots)
@@ -145,6 +149,23 @@ void UROPWidgetQuickSlot::RefreshBelt(const UROPViewModelQuickSlotBeltGroup* Bel
         UROPViewModelInventoryItem* Item = (BeltGroup && BeltGroup->GetPreviewItems().IsValidIndex(Index - 1)) ? BeltGroup->GetPreviewItems()[Index - 1].Get() : nullptr;
         PreviewSlot->SetItem(Item);
         PreviewSlot->SetVisibility(Item ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+}
+
+void UROPWidgetQuickSlot::RefreshUseButtons()
+{
+    const UROPViewModelQuickSlotBeltGroup* UpperBelt = ViewModel ? ViewModel->GetUpperBelts() : nullptr;
+    const UROPViewModelQuickSlotBeltGroup* LowerBelt = ViewModel ? ViewModel->GetLowerBelts() : nullptr;
+
+    if (Btn_Use_Up)
+    {
+        const bool bShow = UpperBelt && UpperBelt->GetIsSelected();
+        Btn_Use_Up->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    if (Btn_Use_Down)
+    {
+        const bool bShow = LowerBelt && LowerBelt->GetIsSelected();
+        Btn_Use_Down->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     }
 }
 

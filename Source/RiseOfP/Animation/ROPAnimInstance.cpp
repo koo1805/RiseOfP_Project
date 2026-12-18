@@ -8,6 +8,22 @@
 #include <Components/CapsuleComponent.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <DrawDebugHelpers.h>
+#include <Animation/AnimMontage.h>
+#include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h>
+#include <Character/Components/ROPTargetLockComponent.h>
+#include <Character/Interface/ROPTargetLockInterface.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <GlobalDefines/ROPLogDefines.h>
+
+// 공격 높이 보정 (시험) : 1 = 켬, 0 = 끔 (켜고 끄며 비교용)
+static TAutoConsoleVariable<int32> CVarROPAttackHeightEnable(
+    TEXT("ROP.AttackHeight.Enable"), 1,
+    TEXT("1 = bend upper body toward the attack target height during attack montages (ABPs with bEnableAttackHeightAdjust), 0 = off"));
+
+// 공격 높이 보정 디버그 : 1 = 기준점·조준점 그리기 + 각도 로그
+static TAutoConsoleVariable<int32> CVarROPAttackHeightDebug(
+    TEXT("ROP.Debug.AttackHeight"), 0,
+    TEXT("1 = draw pivot / aim point and log the attack height pitch"));
 
 EROPLocomotionState UROPAnimInstance::ResolveLocomotionState(const FROPAnimInstanceProxy& AnimInstanceProxy, 
                                                             bool IsMoving)
@@ -203,6 +219,117 @@ void UROPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
         IKFootOffsetL = Mesh->GetSocketQuaternion(IKFootBoneL).UnrotateVector(WorldL);
         IKFootOffsetR = Mesh->GetSocketQuaternion(IKFootBoneR).UnrotateVector(WorldR);
     }
+
+    UpdateAttackHeightAdjust(DeltaSeconds);
+}
+
+void UROPAnimInstance::UpdateAttackHeightAdjust(float DeltaSeconds)
+{
+    if (false == bEnableAttackHeightAdjust)
+    {
+        return;
+    }
+
+    const ACharacter* Character = Cast<ACharacter>(TryGetPawnOwner());
+    const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+    const int32 DebugLevel = CVarROPAttackHeightDebug.GetValueOnGameThread();
+
+    // 목표 각도 : 공격 몽타주 중 + 대상이 있을 때만, 아니면 0으로 돌아감
+    float TargetPitch = 0.f;
+    if (Character && Mesh && CVarROPAttackHeightEnable.GetValueOnGameThread() != 0 && IsPlayingAttackMontage())
+    {
+        // 대상 : 잠금 대상 → 없으면 앞쪽 가까운 잠금 가능 대상 (타겟잠금 컴포넌트가 고름)
+        const UROPTargetLockComponent* TargetLockComp = UROPGameplayFunctionLibrary::GetTargetLockComponent(Character);
+        AActor* Target = TargetLockComp ? TargetLockComp->FindAttackTarget() : nullptr;
+        if (const IROPTargetLockInterface* TargetInterface = Cast<IROPTargetLockInterface>(Target))
+        {
+            // 조준점 = 대상이 알려 주는 공격 높이 (몬스터는 캡슐 기준이라 자세와 무관)
+            const FVector AimPoint = TargetInterface->GetAttackAimLocation();
+
+            // 메시 원점 = 발바닥 평면
+            const FVector FeetLocation = Mesh->GetComponentLocation();
+            const FVector Pivot = FeetLocation + FVector(0.f, 0.f, AttackHeightPivotHeight);
+
+            const float RawDistance = FVector::Dist2D(Pivot, AimPoint);
+            if (RawDistance <= AttackHeightMaxDistance)
+            {
+                const float Distance = FMath::Max(RawDistance, AttackHeightMinDistance);
+
+                // 대상 조준점을 보는 각도 - 기준 높이(사람형)를 보는 각도 = 더 숙이거나 들어야 할 양
+                const float TargetAngle = FMath::RadiansToDegrees(FMath::Atan2(AimPoint.Z - Pivot.Z, Distance));
+                const float ReferenceAngle = FMath::RadiansToDegrees(FMath::Atan2(AttackHeightReferenceAimHeight - AttackHeightPivotHeight, Distance));
+
+                TargetPitch = FMath::Clamp(TargetAngle - ReferenceAngle, -AttackHeightMaxDownAngle, AttackHeightMaxUpAngle);
+
+                if (DebugLevel >= 1)
+                {
+                    // 대상·조준점 높이(발 기준)·거리 확인용
+                    UE_LOG(LogROPAnimation, Log, TEXT("AttackHeight Target %s AimHeight %.1f (Feet %.1f) Dist %.1f Raw %.1f"),
+                        *GetNameSafe(Target), AimPoint.Z - FeetLocation.Z, FeetLocation.Z, RawDistance, TargetAngle - ReferenceAngle);
+
+                    if (const UWorld* World = GetWorld())
+                    {
+                        DrawDebugSphere(World, Pivot, 6.f, 8, FColor::Yellow, false, -1.f);
+                        DrawDebugSphere(World, AimPoint, 10.f, 8, FColor::Red, false, -1.f);
+                        DrawDebugLine(World, Pivot, AimPoint, FColor::Red, false, -1.f, 0, 1.f);
+                    }
+                }
+            }
+        }
+    }
+
+    AttackHeightPitch = FMath::FInterpTo(AttackHeightPitch, TargetPitch, DeltaSeconds, AttackHeightInterpSpeed);
+
+    if (FMath::Abs(AttackHeightPitch) < 0.1f && FMath::IsNearlyZero(TargetPitch))
+    {
+        AttackHeightPitch = 0.f;
+        LookAtType = 0;
+        LookAtUpperBodyRotation = FRotator::ZeroRotator;
+        return;
+    }
+
+    // 상체 LookAt (Bip001-Spine, 컴포넌트 공간 가산). 메시 앞 = +X이므로 Pitch 음수 = 앞으로 숙임
+    LookAtType = 3;
+    LookAtUpperBodyRotation = FRotator(AttackHeightPitch, 0.f, 0.f);
+
+    if (DebugLevel >= 1 && Character)
+    {
+        UE_LOG(LogROPAnimation, Log, TEXT("AttackHeight [%s] %s Pitch %.1f (Target %.1f)"),
+            Character->HasAuthority() ? TEXT("S") : TEXT("C"), *GetNameSafe(Character), AttackHeightPitch, TargetPitch);
+    }
+}
+
+bool UROPAnimInstance::IsPlayingAttackMontage()
+{
+    const FAnimMontageInstance* MontageInstance = GetActiveMontageInstance();
+    if (nullptr == MontageInstance || false == MontageInstance->IsActive() || MontageInstance->IsStopped())
+    {
+        return false;
+    }
+
+    const UAnimMontage* Montage = MontageInstance->Montage;
+    if (nullptr == Montage)
+    {
+        return false;
+    }
+
+    if (const bool* Cached = AttackMontageCache.Find(Montage))
+    {
+        return *Cached;
+    }
+
+    bool bHasHitCheck = false;
+    for (const FAnimNotifyEvent& NotifyEvent : Montage->Notifies)
+    {
+        if (NotifyEvent.NotifyStateClass && NotifyEvent.NotifyStateClass->IsA<UROPAnimNotifyState_HitCheckBase>())
+        {
+            bHasHitCheck = true;
+            break;
+        }
+    }
+
+    AttackMontageCache.Add(Montage, bHasHitCheck);
+    return bHasHitCheck;
 }
 
 void UROPAnimInstance::PlayHitAdditive(FVector2D Direction, float PlayRate)

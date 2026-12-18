@@ -123,6 +123,12 @@ public:
     /* 퀵슬롯 ViewModel(8단계)이 같은 아이템 ViewModel을 쓰기 위한 조회. 없으면 nullptr */
     UROPViewModelInventoryItem* FindItem(const FGuid& EntryId) const;
     
+    /* 캐시의 모든 아이템 (순서 없음) */
+    void GetAllItems(TArray<TObjectPtr<UROPViewModelInventoryItem>>& OutItems) const;
+    
+    /* 아이템이 들어가는 섹션의 제목 (지금 탭과 상관없이 찾는다). 어느 탭에도 없으면 빈 문구 */
+    FText GetSectionTitleOf(const UROPViewModelInventoryItem* Item) const;
+    
     UROPInventoryManagerComponent* GetBoundInventory() const { return BoundInventory.Get(); }
 #pragma endregion
 
