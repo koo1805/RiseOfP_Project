@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 
 class UFXSystemComponent;
+class UMeshComponent;
 class USkeletalMeshComponent;
 
 /*
@@ -15,6 +16,14 @@ namespace ROPNiagaraNotify
 {
     /* 활성화 전에 User 파라미터를 넣는다. 이름은 원작처럼 "User." 없이 (예: "All_Scale", "EndPostion"). */
     void ApplyVariables(UFXSystemComponent* Component, const TMap<FName, float>& Floats, const TMap<FName, FVector>& Vectors);
+
+    /*
+     * 소켓 이름으로 나이아가라를 붙일 메시 컴포넌트를 찾는다.
+     * 캐릭터 몸 메시에 없는 소켓(예: 장미검 날 메시의 Weapon_Spark)이면 장착 무기 액터(UROPEquipmentActorComponent → AROPWeaponBase 날·손잡이 메시),
+     * 소유 액터의 무기 태그 컴포넌트(ROPWeapon_R / ROPWeapon_L) 및 부착 액터의 메시에서 해당 소켓을 가진 컴포넌트를 찾아 돌려준다.
+     * 어디에도 없으면 nullptr.
+     */
+    UMeshComponent* ResolveSocketMeshComponent(USkeletalMeshComponent* MeshComp, const FName& SocketName);
 
     /*
      * 원작 EnableWhenWeaponInListBroken / DisableWhenWeaponInListBroken 판정.

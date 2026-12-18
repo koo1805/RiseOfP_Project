@@ -208,8 +208,8 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 				}
 			}
 			const FString Type = TypeOfRef(*Ref);
-			const bool bState = Type == TEXT("LAnimNotifyState_TimedNiagaraEffect");
-			if (!bState && Type != TEXT("LAnimNotify_PlayNiagaraEffect"))
+			const bool bState = Type == TEXT("LAnimNotifyState_TimedNiagaraEffect") || Type == TEXT("AnimNotifyState_TimedNiagaraEffect");
+			if (!bState && Type != TEXT("LAnimNotify_PlayNiagaraEffect") && Type != TEXT("AnimNotify_PlayNiagaraEffect"))
 			{
 				continue;
 			}
@@ -248,6 +248,10 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 					S->SocketName = FName(Sock);
 					S->LocationOffset = Vec(Pr, TEXT("LocationOffset"));
 					S->RotationOffset = Rot(Pr, TEXT("RotationOffset"));
+					if (Pr->HasField(TEXT("Scale")))
+					{
+						S->Scale = Vec(Pr, TEXT("Scale"));
+					}
 					S->bDestroyAtEnd = Bool(Pr, TEXT("bDestroyAtEnd"), false);
 					S->bAttached = Bool(Pr, TEXT("bAttached"), true);
 					S->bUseAbsoluteRotation = Bool(Pr, TEXT("UseAbsoluteRotation"), false);

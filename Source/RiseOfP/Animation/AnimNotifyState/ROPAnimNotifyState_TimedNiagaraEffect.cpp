@@ -3,6 +3,7 @@
 #include "ROPAnimNotifyState_TimedNiagaraEffect.h"
 #include <Animation/Defines/ROPNiagaraNotifyTypes.h>
 #include <Animation/AnimSequenceBase.h>
+#include <Components/MeshComponent.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <NiagaraComponent.h>
 #include <NiagaraFunctionLibrary.h>
@@ -20,8 +21,13 @@ FString UROPAnimNotifyState_TimedNiagaraEffect::GetNotifyName_Implementation() c
 
 UFXSystemComponent* UROPAnimNotifyState_TimedNiagaraEffect::SpawnEffect(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation) const
 {
-    // 엔진 SpawnEffect와 같되, 자동 활성화를 끄고 User 파라미터를 넣은 뒤 활성화한다
-    if (!ValidateParameters(MeshComp))
+    // 엔진 SpawnEffect와 같되, 캐릭터 메시에 없는 무기 소켓(Weapon_Spark 등)은 장착 무기 메시에서 찾고 User 파라미터를 넣은 뒤 활성화한다
+    if (!Template || !MeshComp)
+    {
+        return nullptr;
+    }
+    UMeshComponent* TargetMesh = ROPNiagaraNotify::ResolveSocketMeshComponent(MeshComp, SocketName);
+    if (!TargetMesh)
     {
         return nullptr;
     }
@@ -30,7 +36,7 @@ UFXSystemComponent* UROPAnimNotifyState_TimedNiagaraEffect::SpawnEffect(USkeleta
     {
         FFXSystemSpawnParameters P;
         P.SystemTemplate = Template;
-        P.AttachToComponent = MeshComp;
+        P.AttachToComponent = TargetMesh;
         P.AttachPointName = SocketName;
         P.Location = LocationOffset;
         P.Rotation = RotationOffset;
@@ -44,12 +50,17 @@ UFXSystemComponent* UROPAnimNotifyState_TimedNiagaraEffect::SpawnEffect(USkeleta
             Comp->SetUsingAbsoluteRotation(true);
             Comp->SetWorldRotation(RotationOffset);
         }
+        // 엔진 NotifyEnd의 GetSpawnedEffect(MeshComp)는 직속 자식(bIncludeAllDescendants=false)만 찾으므로 다른 메시에 붙인 경우 Detached로 관리
+        if (Comp && TargetMesh != MeshComp)
+        {
+            Detached.FindOrAdd(MeshComp).Add(Comp);
+        }
     }
     else
     {
-        const FTransform SocketTransform = MeshComp->GetSocketTransform(SocketName);
+        const FTransform SocketTransform = TargetMesh->GetSocketTransform(SocketName);
         const FQuat Rot = bUseAbsoluteRotation ? RotationOffset.Quaternion() : SocketTransform.GetRotation() * RotationOffset.Quaternion();
-        Comp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(MeshComp->GetWorld(), Template, SocketTransform.TransformPosition(LocationOffset),
+        Comp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(TargetMesh->GetWorld(), Template, SocketTransform.TransformPosition(LocationOffset),
             Rot.Rotator(), Scale, !bDestroyAtEnd, false);
         if (Comp)
         {
