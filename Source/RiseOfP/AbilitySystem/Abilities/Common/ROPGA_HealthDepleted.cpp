@@ -110,6 +110,9 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
         UAbilityTask_PlayMontageAndWait* DownedMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, DownedMontage);
         if (DownedMontageTask)
         {
+            /* 끝 노티파이 전에 끊기면 자리 잡음 이벤트가 영영 오지 않아 소생할 수 없게 된다 */
+            DownedMontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnDownedMontageInterrupted);
+            DownedMontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnDownedMontageInterrupted);
             DownedMontageTask->ReadyForActivation();
         }
     }
@@ -190,6 +193,11 @@ void UROPGA_HealthDepleted::EndAbility(const FGameplayAbilitySpecHandle Handle, 
 }
 
 void UROPGA_HealthDepleted::OnDownedSettled(FGameplayEventData Payload)
+{
+    SettleDowned();
+}
+
+void UROPGA_HealthDepleted::OnDownedMontageInterrupted()
 {
     SettleDowned();
 }

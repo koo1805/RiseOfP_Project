@@ -91,7 +91,7 @@ void UROPWidgetInventoryItemEntry::BindItem(UROPViewModelInventoryItem* InItem)
         Item->AddFieldValueChangedDelegate(FDescriptor::Icon, Delegate);
         Item->AddFieldValueChangedDelegate(FDescriptor::Quantity, Delegate);
         Item->AddFieldValueChangedDelegate(FDescriptor::ShouldShowQuantity, Delegate);
-        Item->AddFieldValueChangedDelegate(FDescriptor::IsBagFull, Delegate);
+        //Item->AddFieldValueChangedDelegate(FDescriptor::IsBagFull, Delegate);
         Item->AddFieldValueChangedDelegate(FDescriptor::IsDepleted, Delegate);
         Item->AddFieldValueChangedDelegate(FDescriptor::IsEquipped, Delegate);
         Item->AddFieldValueChangedDelegate(FDescriptor::bIsNew, Delegate);
@@ -115,7 +115,7 @@ void UROPWidgetInventoryItemEntry::HandleItemFieldChanged(UObject* Object, UE::F
 
     if (FieldId == FDescriptor::Icon)                                                       { RefreshIcon(); }
     else if (FieldId == FDescriptor::Quantity || FieldId == FDescriptor::ShouldShowQuantity) { RefreshQuantity(); }
-    else if (FieldId == FDescriptor::IsBagFull)                                             { RefreshBagFull(); }
+    //else if (FieldId == FDescriptor::IsBagFull)                                             { RefreshBagFull(); }
     else if (FieldId == FDescriptor::IsDepleted)                                            { RefreshDepleted(); }
     else if (FieldId == FDescriptor::IsEquipped)                                            { RefreshEquipped(); }
     else if (FieldId == FDescriptor::bIsNew)                                                { RefreshNew(); }
@@ -125,7 +125,7 @@ void UROPWidgetInventoryItemEntry::RefreshAll()
 {
     RefreshIcon();
     RefreshQuantity();
-    RefreshBagFull();
+    //RefreshBagFull();
     RefreshDepleted();
     RefreshEquipped();
     RefreshNew();
@@ -164,10 +164,10 @@ void UROPWidgetInventoryItemEntry::RefreshQuantity()
     ROPItemEntry::SetShown(Text_Count, bShow);
 }
 
-void UROPWidgetInventoryItemEntry::RefreshBagFull()
-{
-    ROPItemEntry::SetShown(Img_Max, Item && Item->IsBagFull());
-}
+// void UROPWidgetInventoryItemEntry::RefreshBagFull()
+// {
+//     ROPItemEntry::SetShown(Img_Max, Item && Item->IsBagFull());
+// }
 
 void UROPWidgetInventoryItemEntry::RefreshDepleted()
 {

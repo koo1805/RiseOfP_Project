@@ -53,6 +53,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Item, "Ability.Action.Item");
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     UE_DEFINE_GAMEPLAY_TAG(Ability_Mode, "Ability.Mode");
@@ -93,6 +94,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_TargetLock, "State.TargetLock");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
+    UE_DEFINE_GAMEPLAY_TAG(State_Downed_BeingRevived, "State.Downed.BeingRevived");
     UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
     UE_DEFINE_GAMEPLAY_TAG(State_Opening, "State.Opening");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");

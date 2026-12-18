@@ -62,6 +62,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
     /* 몬스터 등장(UROPGA_MonsterOpening) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
+    /* 퀵슬롯 아이템 사용(UROPGA_QuickSlotUse) : 기절 / 소생 / 상호작용이 끊고 막도록 Ability.Action 아래에 둔다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Item);
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Mode);
@@ -112,6 +114,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
+    /* 동료가 일으키는 중 (서버가 소생 Ability 동안 기절한 쪽 ASC에 붙이고 모두에게 복제). 셀프 소생·다른 동료의 소생을 막는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_BeingRevived);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
     /* 몬스터 등장 중 (UROPGA_MonsterOpening 실행 중, ActivationOwnedTags) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Opening);

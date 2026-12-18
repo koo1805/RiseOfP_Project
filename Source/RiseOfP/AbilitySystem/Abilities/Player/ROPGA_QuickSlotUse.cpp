@@ -21,8 +21,13 @@ UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
     /* 어빌리티 활성화 입력 트리거 지정 */
     SetActivateInputTrigger(ETriggerEvent::Started);
 
-    /* 어빌리티 식별 태그 */
-    SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Input_Ability_QuickSlot_Use));
+    /* 어빌리티 식별 태그.
+       Ability.Action.Item : 기절(HealthDepleted) / 소생 / 상호작용이 Ability.Action으로 끊고 막는다.
+       (Input 태그만 있으면 쓰러지는 순간 사용한 아이템 몽타주가 기절 몽타주를 덮어써 기절 상태에서 굳었다) */
+    FGameplayTagContainer AbilityAssetTags;
+    AbilityAssetTags.AddTag(ROPGameplayTags::Input_Ability_QuickSlot_Use);
+    AbilityAssetTags.AddTag(ROPGameplayTags::Ability_Action_Item);
+    SetAssetTags(AbilityAssetTags);
 
     /* 어빌리티 실행 동안 지정되는 상태 태그 */
     ActivationOwnedTags.AddTag(ROPGameplayTags::State_Action_Item);
@@ -30,6 +35,8 @@ UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
     /* Owner가 특정 상태일 때 어빌리티 실행되지 않도록 막기 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
 
     /* 입력에 대한 반응이므로 LocalPredicted로 지정 */
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;

@@ -19,7 +19,6 @@ class UROPViewModelInventoryItem;
  * 위젯 BP 구성 (이름이 같아야 연결된다, 없어도 동작)
  *  - IconImageName(기본 Img_Icon) : 무기 BP는 Img_Blade로 바꾼다
  *  - Text_Count  : 가방 수량 (ShouldShowQuantity일 때만)
- *  - Img_Max     : 가방이 최대 수량일 때 (IsBagFull)
  *  - Img_Equip / Img_New_Dot
  *  - Selected    : UIW_Fx_ListBtn_Bg. 안의 Img_Select는 선택 중, Img_Hover는 마우스를 올린 동안
  * 가방 수량 0(IsDepleted)이면 아이콘·수량을 DepletedOpacity로 그린다.
@@ -47,7 +46,7 @@ private:
     void RefreshAll();
     void RefreshIcon();
     void RefreshQuantity();
-    void RefreshBagFull();
+    //void RefreshBagFull();
     void RefreshDepleted();
     void RefreshEquipped();
     void RefreshNew();
@@ -58,8 +57,8 @@ protected:
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UTextBlock> Text_Count;
 
-    UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UWidget> Img_Max;
+    // UPROPERTY(meta = (BindWidgetOptional))
+    // TObjectPtr<UWidget> Img_Max;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> Img_Equip;
@@ -84,9 +83,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (ClampMin = "0.0", ClampMax = "1.0"))
     float DepletedOpacity = 0.35f;
     
-    /* 쓰지 않는 원작 부품 (교체·보정·전환 표시 등). 초기화 때 숨긴다 */
+    /* 쓰지 않는 원작 부품 (교체·보정·전환 표시 등). 초기화 때 숨긴다 
+     * - Img_Max     : 장비의 강화치가 최대일 때 표시 (현재는 미사용) */
     UPROPERTY(EditDefaultsOnly, Category = "Inventory")
-    TArray<FName> UnusedWidgetNames = { TEXT("Img_Change"), TEXT("Img_Transition"), TEXT("Img_Correction"), TEXT("Img_X"), TEXT("Img_ExistingPart") };
+    TArray<FName> UnusedWidgetNames = { TEXT("Img_Change"), TEXT("Img_Transition"), TEXT("Img_Correction"), TEXT("Img_X"), TEXT("Img_ExistingPart"), TEXT("Img_Max") };
 
 private:
     UPROPERTY(Transient)

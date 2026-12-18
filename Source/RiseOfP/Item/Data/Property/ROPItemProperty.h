@@ -189,10 +189,11 @@ public:
 
     /* 공격 유형 */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Motion")
-    bool bCanSwing = false;
+    EROPWeaponMotionGrade SwingGrade = EROPWeaponMotionGrade::None;
 
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Motion")
-    bool bCanThrust = false;
+    EROPWeaponMotionGrade ThrustGrade = EROPWeaponMotionGrade::None;
+
 
     /* 공격 능력 등급 (예 : A, B, -) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Scaling")

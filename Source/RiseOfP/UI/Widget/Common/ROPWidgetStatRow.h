@@ -47,11 +47,12 @@ struct FROPStatSimpleData
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stat")
     FText Value;
 
-    /* 값 대신 공격 유형 그림(Img_Motion)을 보인다 */
+    /* 값 대신 보일 공격 유형 그림 (Img_Motion). 비우면 Text_Value를 보인다 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stat")
-    bool bShowMotionIcon = false;
+    TSoftObjectPtr<UTexture2D> MotionIcon;
 
-    bool IsEmpty() const { return Label.IsEmpty() && Value.IsEmpty() && !bShowMotionIcon; }
+    bool HasMotionIcon() const { return !MotionIcon.IsNull(); }
+    bool IsEmpty() const { return Label.IsEmpty() && Value.IsEmpty() && !HasMotionIcon(); }
 };
 
 /* ListView 항목으로 넘기는 능력치 줄 */
@@ -159,7 +160,7 @@ protected:
     TObjectPtr<UTextBlock> Text_Value;
 
     UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UWidget> Img_Motion;
+    TObjectPtr<UImage> Img_Motion;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> Img_Icon;

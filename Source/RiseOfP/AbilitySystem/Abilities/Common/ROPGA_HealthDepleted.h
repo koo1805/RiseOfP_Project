@@ -58,6 +58,10 @@ private:
     UFUNCTION()
     void OnDownedSettled(FGameplayEventData Payload);
 
+    /* 기절 몽타주가 끝 노티파이 전에 끊김 (다른 몽타주에 덮임 등). 노티파이가 오지 않으므로 바로 자리 잡음 처리한다 */
+    UFUNCTION()
+    void OnDownedMontageInterrupted();
+
     /* 자리 잡음 처리 : 서버가 State.Downed.Settled 효과를 적용한다. 한 번만 */
     void SettleDowned();
 

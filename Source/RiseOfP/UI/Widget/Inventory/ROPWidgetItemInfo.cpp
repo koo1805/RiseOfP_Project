@@ -277,17 +277,9 @@ FROPWeaponInfoData UROPWidgetItemInfo::BuildWeaponData(const FROPItemProperty_We
         Data.Weight = MakeRow(Labels.Weight, { FormatDecimal(Info.Weight, 1) });
     }
 
-    /* 공격 유형 : 값 대신 그림 */
-    if (Info.bCanSwing)
-    {
-        Data.MotionSwing.Label = Labels.Swing;
-        Data.MotionSwing.bShowMotionIcon = true;
-    }
-    if (Info.bCanThrust)
-    {
-        Data.MotionThrust.Label = Labels.Thrust;
-        Data.MotionThrust.bShowMotionIcon = true;
-    }
+    /* 공격 유형 : 값 대신 등급 그림 */
+    Data.MotionSwing = MakeMotion(Labels.Swing, Info.SwingGrade);
+    Data.MotionThrust = MakeMotion(Labels.Thrust, Info.ThrustGrade);
 
     /* 공격 능력 등급 */
     if (!Info.MotivityGrade.IsEmpty())
@@ -344,6 +336,22 @@ FROPWeaponInfoData UROPWidgetItemInfo::BuildWeaponData(const FROPItemProperty_We
     return Data;
 }
 
+FROPStatSimpleData UROPWidgetItemInfo::MakeMotion(const FText& Label, EROPWeaponMotionGrade Grade) const
+{
+    FROPStatSimpleData Data;
+    if (Grade == EROPWeaponMotionGrade::None)
+    {
+        return Data;
+    }
+
+    Data.Label = Label;
+    if (const TSoftObjectPtr<UTexture2D>* Icon = MotionGradeIcons.Find(Grade))
+    {
+        Data.MotionIcon = *Icon;
+    }
+    return Data;
+}
+
 void UROPWidgetItemInfo::RefreshAll()
 {
     /* 공통 */
@@ -356,6 +364,7 @@ void UROPWidgetItemInfo::RefreshAll()
     if (InfoType == EROPItemInfoType::Weapon)
     {
         RefreshWeaponInfo();
+        RefreshSubTitles();
     }
 
     RefreshPages();
@@ -497,6 +506,28 @@ void UROPWidgetItemInfo::RefreshWeaponInfo()
     {
         Text_FrenzyTooltip->SetText(WeaponData.FableTooltip);
         ROPItemInfo::SetShown(Text_FrenzyTooltip, !WeaponData.FableTooltip.IsEmpty());
+    }
+}
+
+void UROPWidgetItemInfo::RefreshSubTitles()
+{
+    const TPair<UUserWidget*, const FText*> SubTitles[] =
+    {
+        { SubTitle_Motion.Get(),       &WeaponLabels.MotionTitle },
+        { SubTitle_Attack.Get(),       &WeaponLabels.AttackTitle },
+        { SubTitle_GuardAbility.Get(), &WeaponLabels.GuardTitle },
+        { SubTitle_Frenzy.Get(),       &WeaponLabels.FrenzyTitle },
+    };
+
+    for (const TPair<UUserWidget*, const FText*>& Pair : SubTitles)
+    {
+        if (Pair.Key)
+        {
+            if (UTextBlock* Text = Cast<UTextBlock>(Pair.Key->GetWidgetFromName(SubTitleTextName)))
+            {
+                Text->SetText(*Pair.Value);
+            }
+        }
     }
 }
 

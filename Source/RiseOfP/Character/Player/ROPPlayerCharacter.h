@@ -106,6 +106,7 @@ private:
     FDelegateHandle DownedTagChangedHandle;
     FDelegateHandle DeadTagChangedHandle;
     FDelegateHandle DownedSettledTagChangedHandle;
+    FDelegateHandle BeingRevivedTagChangedHandle;
 
     /* 팀 (생성자에서 TeamId::Player) */
     FGenericTeamId GenericTeamId = FGenericTeamId::NoTeam;

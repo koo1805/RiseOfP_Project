@@ -8,6 +8,7 @@
 #include <FieldNotificationId.h>
 #include "ROPWidgetItemInfo.generated.h"
 
+enum class EROPWeaponMotionGrade : uint8;
 class UImage;
 class UTextBlock;
 class URichTextBlock;
@@ -87,6 +88,19 @@ struct FROPWeaponInfoLabels
 
     UPROPERTY(EditAnywhere, Category = "Label")
     FText Weight = NSLOCTEXT("ROPItemInfo", "Weight", "무게");
+    
+    /* 소제목 (UIW_SubTitle) */
+    UPROPERTY(EditAnywhere, Category = "Label|SubTitle")
+    FText MotionTitle = NSLOCTEXT("ROPItemInfo", "MotionTitle", "공격 유형");
+
+    UPROPERTY(EditAnywhere, Category = "Label|SubTitle")
+    FText AttackTitle = NSLOCTEXT("ROPItemInfo", "AttackTitle", "공격 능력");
+
+    UPROPERTY(EditAnywhere, Category = "Label|SubTitle")
+    FText GuardTitle = NSLOCTEXT("ROPItemInfo", "GuardTitle", "가드 능력");
+
+    UPROPERTY(EditAnywhere, Category = "Label|SubTitle")
+    FText FrenzyTitle = NSLOCTEXT("ROPItemInfo", "FrenzyTitle", "페이블 아츠");
 
     UPROPERTY(EditAnywhere, Category = "Label")
     FText Swing = NSLOCTEXT("ROPItemInfo", "Swing", "베기");
@@ -181,6 +195,9 @@ private:
 
     /* WeaponInfo 속성 + WeaponLabels → 능력치 페이지 값. Model 구조체를 읽는 유일한 곳 */
     FROPWeaponInfoData BuildWeaponData(const FROPItemProperty_WeaponInfo& Info) const;
+    
+    /* 공격 유형 칸 값 (None이면 빈 칸 → 숨김) */
+    FROPStatSimpleData MakeMotion(const FText& Label, EROPWeaponMotionGrade Grade) const;
 
     /* 지금 아이템에서 쓰는 페이지 (위젯에 있는 것만, 보이는 순서대로) */
     TArray<UWidget*, TInlineAllocator<2>> GetActivePages() const;
@@ -196,6 +213,9 @@ private:
     /* 종류별 (원작 RefreshCommonInfo / RefreshWeaponInfo) */
     void RefreshCommonInfo();
     void RefreshWeaponInfo();
+    
+    /* 무기 툴팁의 소제목 갱신 */
+    void RefreshSubTitles();
 
     /* 줄 목록을 채우고 그룹을 보이거나 숨긴다 */
     void FillStatList(UListView* List, UWidget* Group, const TArray<FROPStatRowData>& Rows);
@@ -313,6 +333,23 @@ protected:
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UROPWidgetStatRow> Weight;
+    
+    /* 소제목 (UIW_SubTitle). 안의 Text_SubTitle에 WeaponLabels의 제목을 넣는다 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UUserWidget> SubTitle_Motion;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UUserWidget> SubTitle_Attack;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UUserWidget> SubTitle_GuardAbility;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UUserWidget> SubTitle_Frenzy;
+
+    /* 소제목 위젯 안의 글자 위젯 이름 */
+    UPROPERTY(EditDefaultsOnly, Category = "ItemInfo")
+    FName SubTitleTextName = TEXT("Text_SubTitle");
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> Group_Motion;
@@ -357,6 +394,10 @@ protected:
     /* 무기 능력치 줄 이름. BP 기본값에서 문구 표 항목으로 바꿀 수 있다 */
     UPROPERTY(EditDefaultsOnly, Category = "ItemInfo")
     FROPWeaponInfoLabels WeaponLabels;
+    
+    /* 공격 유형 등급별 아이콘 (ImgStat/UIT_Icon_Stat_AttackType_Up / Equal / Down). None은 넣지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "ItemInfo")
+    TMap<EROPWeaponMotionGrade, TSoftObjectPtr<UTexture2D>> MotionGradeIcons;
     
     /* 목록 한 줄 높이 (SizeBox 높이 계산용) */
     UPROPERTY(EditDefaultsOnly, Category = "ItemInfo", meta = (ClampMin = "1"))

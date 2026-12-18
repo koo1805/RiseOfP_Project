@@ -64,6 +64,10 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
 
     /* 현재 부여된 Ability Spec 조회 */
     TArray<FGameplayAbilitySpec>& ActivatableAbilitySpecs = GetActivatableAbilities();
+
+    /* 측정 로그 : 이 입력 태그를 가진 어빌리티가 하나도 없는지 */
+    bool bAnyAbilityForInput = false;
+
     for (FGameplayAbilitySpec& Spec : ActivatableAbilitySpecs)
     {
         /* Ability에 부여된 Dynamic Tag들 중 InputTag가 지정된 Ability만 입력 처리 */
@@ -71,6 +75,8 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         {
             continue;
         }
+
+        bAnyAbilityForInput = true;
 
         const UROPGameplayAbility* Ability = Cast<UROPGameplayAbility>(Spec.Ability);
         if (!Ability)
@@ -105,6 +111,12 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         // 이미 활성화된 Ability에는 입력 전달
         if (Spec.IsActive())
         {
+            /* 측정 로그 : 발동 입력이 새 발동이 아니라 실행 중인 어빌리티로 넘어갔다 */
+            if (InputTrigger != ETriggerEvent::None && Ability->GetActivateInputTrigger() == InputTrigger)
+            {
+                ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Input ROUTED %s -> active %s"), *InputTag.ToString(), *GetNameSafe(Spec.GetPrimaryInstance()));
+            }
+
             NotifyInputToActiveAbility(Spec, InputActionValue, InputTag, InputTrigger);
         }
         else
@@ -113,7 +125,13 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
             if (InputTrigger != ETriggerEvent::None &&
                 Ability->GetActivateInputTrigger() == InputTrigger)
             {
-                if (TryActivateAbilityByInput(Spec, *Ability, InputTag))
+                const bool bActivated = TryActivateAbilityByInput(Spec, *Ability, InputTag);
+                if (!bActivated)
+                {
+                    LogAbilityInputFailure(Spec, *Ability, InputTag);
+                }
+
+                if (bActivated)
                 {
                     ClearReservedInput();
                 }
@@ -137,6 +155,63 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
             }
         }
     }
+
+    /* 측정 로그 : 눌린 입력을 받을 어빌리티가 없다 (어빌리티 세트에 입력 태그가 빠졌거나 아직 부여되지 않음) */
+    if (!bAnyAbilityForInput && InputTrigger == ETriggerEvent::Started)
+    {
+        ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Input NO ABILITY %s"), *InputTag.ToString());
+    }
+}
+
+void UROPAbilitySystemComponent::LogAbilityInputFailure(const FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag) const
+{
+    if (!ROPComboNetDebug::IsEnabled())
+    {
+        return;
+    }
+
+    const FGameplayAbilityActorInfo* ActorInfo = AbilityActorInfo.Get();
+
+    /* 발동 조건 (태그 / 비용 / 쿨다운 / 어빌리티 자체 조건). 실패 이유 태그를 같이 받는다 */
+    FGameplayTagContainer FailTags;
+    const bool bCanActivate = ActorInfo && Ability.CanActivateAbility(Spec.Handle, ActorInfo, nullptr, nullptr, &FailTags);
+
+    /* 이벤트로 발동하는 어빌리티는 이벤트 응답 검사도 한다 (콤보 : 회피 중 공격 구간) */
+    bool bRespondsToEvent = true;
+    if (ActorInfo && Ability.ShouldActivateWithInputEvent())
+    {
+        FGameplayEventData EventData;
+        EventData.EventTag = InputTag;
+        bRespondsToEvent = Ability.ShouldAbilityRespondToEvent(ActorInfo, &EventData);
+    }
+
+    ROP_COMBO_NET_LOG(GetAvatarActor(), TEXT("Input FAILED %s ability=%s canActivate=%d respondEvent=%d pendingRemove=%d tagBlocked=%d fail=[%s] owned=[%s] active=[%s]"),
+        *InputTag.ToString(), *GetNameSafe(&Ability),
+        bCanActivate ? 1 : 0, bRespondsToEvent ? 1 : 0,
+        (Spec.PendingRemove || Spec.RemoveAfterActivation) ? 1 : 0,
+        AreAbilityTagsBlocked(Ability.GetAssetTags()) ? 1 : 0,
+        *FailTags.ToStringSimple(), *GetOwnedGameplayTags().ToStringSimple(), *DescribeActiveAbilities());
+}
+
+FString UROPAbilitySystemComponent::DescribeActiveAbilities() const
+{
+    FString Result;
+    for (const FGameplayAbilitySpec& Spec : GetActivatableAbilities())
+    {
+        if (!Spec.IsActive())
+        {
+            continue;
+        }
+
+        if (!Result.IsEmpty())
+        {
+            Result += TEXT(", ");
+        }
+
+        Result += GetNameSafe(Spec.GetPrimaryInstance() ? Spec.GetPrimaryInstance() : Spec.Ability.Get());
+    }
+
+    return Result;
 }
 
 bool UROPAbilitySystemComponent::TryActivateAbilityByInput(FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag)

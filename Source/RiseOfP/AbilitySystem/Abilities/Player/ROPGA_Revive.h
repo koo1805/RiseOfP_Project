@@ -50,10 +50,17 @@ private:
     /* 서버 : 대상에게 소생 이벤트를 보낸다 (한 번만) */
     void SendReviveEvent();
 
+    /* 서버 : 대상에 "동료가 일으키는 중" 태그를 붙이고 뗀다 (모두에게 복제, 셀프 소생·다른 동료의 소생을 막는다) */
+    void MarkTargetBeingRevived(AActor* Target);
+    void ClearTargetBeingRevived();
+
 private:
     /* 손 뻗는 몽타주의 액션 그룹 동작 이름 (공용 몽타주 맵의 키). 없으면 몽타주 없이 바로 소생 */
     UPROPERTY(EditDefaultsOnly, Category = "Revive")
     FName ReviveActionName = TEXT("Revive");
 
     bool bReviveSent = false;
+
+    /* 서버 : "동료가 일으키는 중" 태그를 붙인 대상 ASC (뗄 때 쓴다) */
+    TWeakObjectPtr<UAbilitySystemComponent> BeingRevivedTargetASC;
 };

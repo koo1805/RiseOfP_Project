@@ -196,8 +196,10 @@ FGameplayTag AROPPlayerCharacter::GetInteractionEventTag(const AActor* Interacto
         return FGameplayTag();
     }
 
+    /* 다른 동료가 이미 일으키는 중이면 대상이 아니다 */
     const bool bDowned = ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed)
         && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_Settled)
+        && !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_BeingRevived)
         && !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead);
     if (!bDowned || UROPGameplayFunctionLibrary::IsDownedOrDead(Interactor))
     {
@@ -223,6 +225,9 @@ void AROPPlayerCharacter::BindInteractionStateTags(UAbilitySystemComponent* ASC)
     /* 기절 몽타주가 끝나야(서버가 복제하는 State.Downed.Settled) 동료가 일으킬 수 있다 */
     DownedSettledTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved)
         .AddUObject(this, &ThisClass::HandleInteractionStateTagChanged);
+    /* 동료가 일으키는 동안은 다른 동료의 대상에서 빠진다 (서버가 복제하는 State.Downed.BeingRevived) */
+    BeingRevivedTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_BeingRevived, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleInteractionStateTagChanged);
 
     /* 연결 시점의 상태 반영 */
     UpdateInteractionState();
@@ -244,11 +249,16 @@ void AROPPlayerCharacter::UnbindInteractionStateTags()
         {
             ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved).Remove(DownedSettledTagChangedHandle);
         }
+        if (BeingRevivedTagChangedHandle.IsValid())
+        {
+            ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_BeingRevived, EGameplayTagEventType::NewOrRemoved).Remove(BeingRevivedTagChangedHandle);
+        }
     }
 
     DownedTagChangedHandle.Reset();
     DeadTagChangedHandle.Reset();
     DownedSettledTagChangedHandle.Reset();
+    BeingRevivedTagChangedHandle.Reset();
 }
 
 void AROPPlayerCharacter::HandleInteractionStateTagChanged(const FGameplayTag Tag, int32 NewCount)
@@ -263,6 +273,7 @@ void AROPPlayerCharacter::UpdateInteractionState()
     const bool bCanBeRevived = ASC
         && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed)
         && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_Settled)
+        && !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_BeingRevived)
         && !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead);
 
     /* 대상 트리거 : 기절 몽타주가 끝나 자리 잡은 뒤에만 켠다 (켜고 끌 때 겹침 시작·끝이 다른 플레이어 캡슐에 전달된다) */

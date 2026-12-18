@@ -3,6 +3,8 @@
 
 #include "ROPGA_Revive.h"
 #include <AbilitySystemBlueprintLibrary.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -24,6 +26,12 @@ UROPGA_Revive::UROPGA_Revive()
 void UROPGA_Revive::OnInteract(AActor* Target, const FGameplayEventData& EventData)
 {
     bReviveSent = false;
+
+    /* 서버 : 일으키는 동안 대상의 셀프 소생과 다른 동료의 소생을 막는다 (동료 소생 우선) */
+    if (HasAuthority(&CurrentActivationInfo))
+    {
+        MarkTargetBeingRevived(Target);
+    }
 
     UAnimMontage* ReviveMontage = FindActionMontage(ReviveActionName);
     UAbilityTask_PlayMontageAndWait* MontageTask = ReviveMontage
@@ -54,10 +62,16 @@ void UROPGA_Revive::OnReviveMontageFinished()
 
 void UROPGA_Revive::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-    /* 대상 정보가 Super에서 지워지기 전에 보낸다 */
-    if (IsEndAbilityValid(Handle, ActorInfo) && !bWasCancelled)
+    if (IsEndAbilityValid(Handle, ActorInfo))
     {
-        SendReviveEvent();
+        /* 다시 검사(대상이 돌려주는 상호작용 태그)가 이 태그를 보고 거절하지 않게 먼저 뗀다 (끊겨도 뗀다) */
+        ClearTargetBeingRevived();
+
+        /* 대상 정보가 Super에서 지워지기 전에 보낸다 */
+        if (!bWasCancelled)
+        {
+            SendReviveEvent();
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -111,4 +125,29 @@ void UROPGA_Revive::SendReviveEvent()
     ReviveEventData.Instigator = GetAvatarActorFromActorInfo();
     ReviveEventData.Target = GetInteractTarget();
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(GetInteractTarget(), ROPGameplayTags::Event_Character_Revive, ReviveEventData);
+}
+
+void UROPGA_Revive::MarkTargetBeingRevived(AActor* Target)
+{
+    ClearTargetBeingRevived();
+
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (!TargetASC)
+    {
+        return;
+    }
+
+    /* 태그만 모두에게 복제 (본인 화면의 셀프 소생 안내, 다른 동료의 상호작용 대상 판정) */
+    TargetASC->AddLooseGameplayTag(ROPGameplayTags::State_Downed_BeingRevived, 1, EGameplayTagReplicationState::TagOnly);
+    BeingRevivedTargetASC = TargetASC;
+}
+
+void UROPGA_Revive::ClearTargetBeingRevived()
+{
+    if (UAbilitySystemComponent* TargetASC = BeingRevivedTargetASC.Get())
+    {
+        TargetASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Downed_BeingRevived, 1, EGameplayTagReplicationState::TagOnly);
+    }
+
+    BeingRevivedTargetASC.Reset();
 }

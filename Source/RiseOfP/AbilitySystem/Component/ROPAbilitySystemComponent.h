@@ -160,6 +160,12 @@ private:
     /* 입력으로 어빌리티 발동을 시도한다 (입력 처리와 예약 재시도가 같이 쓴다). 발동됐으면 true */
     bool TryActivateAbilityByInput(FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag);
 
+    /* 측정 로그 (ROP.Debug.ComboNet) : 입력으로 발동하지 못한 이유를 찍는다 (발동 조건 / 이벤트 응답 / 막힌 태그 / 실행 중인 어빌리티) */
+    void LogAbilityInputFailure(const FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag) const;
+
+    /* 측정 로그용 : 지금 실행 중인 어빌리티 이름 목록 */
+    FString DescribeActiveAbilities() const;
+
     /* 기억해 둔 입력으로 다시 발동을 시도한다 (입력 구간이 열릴 때) */
     void RetryReservedInput();
 

@@ -23,6 +23,9 @@ UROPGA_SelfRevive::UROPGA_SelfRevive()
     ActivationRequiredTags.AddTag(ROPGameplayTags::State_Downed);
     ActivationRequiredTags.AddTag(ROPGameplayTags::State_Downed_Settled);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
+
+    /* 동료가 일으키는 중이면 셀프 소생하지 않는다 (동료 소생 우선, 게이지도 싼 쪽만 쓴다) */
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed_BeingRevived);
 }
 
 void UROPGA_SelfRevive::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)

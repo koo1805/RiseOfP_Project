@@ -37,3 +37,20 @@ enum class EROPItemStackType : uint8
     /* 개체별 : 얻을 때마다 수량 1인 새 항목. 항목마다 상태가 다를 수 있다 (무기) */
     Instance
 };
+
+/* 무기 공격 유형(베기·찌르기)의 위력 등급. 정보 창에서 아이콘(︽ / = / ︾)으로 보인다 */
+UENUM(BlueprintType)
+enum class EROPWeaponMotionGrade : uint8
+{
+    /* 이 공격 방식이 없다 (칸을 숨긴다) */
+    None,
+
+    /* 기준보다 약함 (︾) */
+    Down,
+
+    /* 기준 (=) */
+    Equal,
+
+    /* 기준보다 강함 (︽) */
+    Up
+};

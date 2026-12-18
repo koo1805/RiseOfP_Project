@@ -40,6 +40,8 @@
 #include <Data/Coop/ROPCoopRules.h>
 #include <UI/ViewModel/ROPViewModelInventory.h>
 #include <UI/ViewModel/ROPViewModelQuickSlot.h>
+#include <Engine/GameViewportClient.h>
+#include <UnrealClient.h>
 
 AROPHUD::AROPHUD()
 {
@@ -74,6 +76,9 @@ void AROPHUD::BeginPlay()
     }
 
     CreateViewModels();
+
+    /* 맵에 들어오면 바로 게임 입력 모드 (커서 가두기 / 캡처). UI가 열리면 RefreshUIInputMode가 바꾼다 */
+    ApplyGameInputMode();
 
     /* Main HUD Widget 생성 */
     if (MainHUDWidgetClass)
@@ -778,8 +783,40 @@ void AROPHUD::RefreshUIInputMode()
     }
     else
     {
-        PlayerController->SetInputMode(FInputModeGameOnly());
-        PlayerController->SetShowMouseCursor(false);
+        ApplyGameInputMode();
+    }
+}
+
+void AROPHUD::ApplyGameInputMode()
+{
+    APlayerController* PlayerController = GetOwningPlayerController();
+    if (!PlayerController)
+    {
+        return;
+    }
+
+    /* 캡처를 위한 첫 클릭을 버리지 않는다 (그대로 공격 입력이 된다) */
+    FInputModeGameOnly InputMode;
+    InputMode.SetConsumeCaptureMouseDown(false);
+    PlayerController->SetInputMode(InputMode);
+    PlayerController->SetShowMouseCursor(false);
+
+    UGameViewportClient* GameViewportClient = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
+    if (!GameViewportClient)
+    {
+        return;
+    }
+
+    /* 캡처 여부와 상관없이 커서를 게임 창 안에 가둔다 (UI 입력 모드는 다시 DoNotLock으로 바꾼다) */
+    GameViewportClient->SetMouseLockMode(EMouseLockMode::LockAlways);
+
+    /* 게임 창이 활성일 때는 지금 바로 캡처한다 (다른 창을 보고 있으면 클릭해서 돌아올 때 캡처된다) */
+    if (FViewport* Viewport = GameViewportClient->Viewport)
+    {
+        if (Viewport->HasFocus())
+        {
+            Viewport->CaptureMouse(true);
+        }
     }
 }
 #pragma endregion
@@ -846,6 +883,8 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
     /* 셀프 소생 안내 (태그는 조작 중인 클라이언트에 로컬로 붙는다) */
     DownedSettledTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved)
         .AddUObject(this, &ThisClass::OnDownedSettledTagChanged);
+    BeingRevivedTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_BeingRevived, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::OnDownedSettledTagChanged);
 
     /* 기절·사망 중 HUD 구역 숨김 (태그는 서버에서 복제되거나 조작 중인 클라이언트에서 직접 붙는다) */
     DownedTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed, EGameplayTagEventType::NewOrRemoved)
@@ -871,11 +910,13 @@ void AROPHUD::UnbindAbilitySystem()
         }
 
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved).Remove(DownedSettledTagHandle);
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_BeingRevived, EGameplayTagEventType::NewOrRemoved).Remove(BeingRevivedTagHandle);
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed, EGameplayTagEventType::NewOrRemoved).Remove(DownedTagHandle);
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved).Remove(DeadTagHandle);
     }
 
     DownedSettledTagHandle.Reset();
+    BeingRevivedTagHandle.Reset();
     DownedTagHandle.Reset();
     DeadTagHandle.Reset();
     AttributeChangeHandles.Reset();
@@ -992,7 +1033,9 @@ void AROPHUD::RefreshInteractionViewModel()
 
     /* 셀프 소생 : 기절 몽타주가 끝나 자리 잡은 동안은 상호작용 대상 대신 표시 (기절 중에는 상호작용 감지가 꺼져 있다) */
     const UAbilitySystemComponent* ASC = BoundASC.Get();
-    if (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_Settled) && !SelfReviveText.IsEmpty())
+    /* 동료가 일으키는 중이면 셀프 소생을 막으므로 안내도 숨긴다 */
+    const bool bBeingRevived = ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_BeingRevived);
+    if (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed_Settled) && !bBeingRevived && !SelfReviveText.IsEmpty())
     {
         InteractionViewModel->SetInteractionText(Decorate(SelfReviveText, ROPGameplayTags::Input_Ability_SelfRevive));
         InteractionViewModel->SetHasTarget(true);

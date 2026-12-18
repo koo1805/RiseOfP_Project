@@ -22,6 +22,7 @@
 #include <Player/HUD/ROPHUD.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 #include <Character/Components/ROPHeadTagComponent.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -335,16 +336,27 @@ void AROPPlayerController::OnNativeActionInput_Canceled(const FInputActionValue&
 
 void AROPPlayerController::OnAbilityInput_Started(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
+    /* 측정 로그 (ROP.Debug.ComboNet) : 입력이 컨트롤러까지 왔는지, 받아 줄 ASC가 연결돼 있는지 */
+    ROP_COMBO_NET_LOG(GetPawn(), TEXT("Input STARTED %s (ascBound=%d)"), *InInputTag.ToString(), OnAbilityInputEvent_Started.IsBound() ? 1 : 0);
+
     OnAbilityInputEvent_Started.Broadcast(InputActionValue, InInputTag);
 }
 
 void AROPPlayerController::OnAbilityInput_Triggered(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
+    /* 측정 로그 : 락온은 Triggered로 발동한다 (누르고 있는 동안 매 프레임 오므로 락온만 찍는다) */
+    if (InInputTag == ROPGameplayTags::Input_Ability_TargetLock)
+    {
+        ROP_COMBO_NET_LOG(GetPawn(), TEXT("Input TRIGGERED %s (ascBound=%d)"), *InInputTag.ToString(), OnAbilityInputEvent_Triggered.IsBound() ? 1 : 0);
+    }
+
     OnAbilityInputEvent_Triggered.Broadcast(InputActionValue, InInputTag);
 }
 
 void AROPPlayerController::OnAbilityInput_Completed(const FInputActionValue& InputActionValue, FGameplayTag InInputTag)
 {
+    ROP_COMBO_NET_LOG(GetPawn(), TEXT("Input COMPLETED %s"), *InInputTag.ToString());
+
     OnAbilityInputEvent_Completed.Broadcast(InputActionValue, InInputTag);
 }
 

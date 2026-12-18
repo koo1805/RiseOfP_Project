@@ -107,7 +107,13 @@ void UROPWidgetStatSimple::SetData(const FROPStatSimpleData& InData)
         Text_Value->SetText(InData.Value);
     }
 
-    ROPStatRow::SetShown(Text_Value, !InData.bShowMotionIcon);
-    ROPStatRow::SetShown(Img_Motion, InData.bShowMotionIcon);
+    const bool bShowMotion = InData.HasMotionIcon();
+    if (Img_Motion && bShowMotion)
+    {
+        Img_Motion->SetBrushFromSoftTexture(InData.MotionIcon);
+    }
+
+    ROPStatRow::SetShown(Text_Value, !bShowMotion);
+    ROPStatRow::SetShown(Img_Motion, bShowMotion);
 }
 #pragma endregion

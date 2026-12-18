@@ -224,6 +224,11 @@ private:
 
     /* 위 상태에 맞춰 입력 모드(UI 전용 / 게임)와 마우스 커서를 맞춘다 (바뀔 때만) */
     void RefreshUIInputMode();
+
+    /* 게임 입력 모드 : 숨긴 커서를 게임 화면에 잡아 둔다.
+       엔진 기본(LockOnCapture)은 뷰포트가 마우스를 캡처한 뒤에만 커서를 가두는데, 맵 이동·UI 닫기 뒤에는 클릭 전까지 캡처가 없어
+       시점을 돌리다 숨은 커서가 화면 끝에 걸리고 그 자리 클릭이 게임에 안 들어갔다 (공격·락온이 들어왔다 안 들어왔다 함) */
+    void ApplyGameInputMode();
 #pragma endregion
 
 #pragma region [PlayerState Binding]
@@ -458,6 +463,9 @@ private:
 
     /* State.Downed.Settled 태그 이벤트 핸들 */
     FDelegateHandle DownedSettledTagHandle;
+
+    /* State.Downed.BeingRevived 태그 이벤트 핸들 (동료가 일으키는 동안 셀프 소생 안내를 숨긴다) */
+    FDelegateHandle BeingRevivedTagHandle;
 
     /* State.Downed / State.Dead 태그 이벤트 핸들 */
     FDelegateHandle DownedTagHandle;
