@@ -12,6 +12,14 @@ struct RISEOFP_API FROPSkillHitRow : public FTableRowBase
 {
     GENERATED_BODY()
 
+#pragma region[Target]
+public:
+    // 맞힐 수 있는 대상
+    // 히트 태스크는 상대 팀을 맞힐 수 있는 종류(Enemy/All/AllAndSelf)만 판정 -> 나머지는 구간만 열고 판정 안 함
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Target")
+    EROPHitHostileType HostileType = EROPHitHostileType::Enemy;
+#pragma endregion
+
 #pragma region[Damage]
 public:
     // 물리 데미지 타입

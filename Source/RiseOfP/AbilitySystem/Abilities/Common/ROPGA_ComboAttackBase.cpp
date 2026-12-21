@@ -422,18 +422,17 @@ void UROPGA_ComboAttackBase::HandleHitTrace(const FROPHitResult& HitResult, cons
 
 void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
+    // 빈 스펙 = HP 데미지 없음 (데미지 0 등) -> 맞음 처리(강인도/피격 리액션)는 그대로 한다
+    // 원작에 데미지 0인 밀쳐내기/잡기 시작/놓기/당기기 히트가 있음
     const FGameplayEffectSpecHandle SpecHandle = MakeHitDamageSpec(HitResult, SkillHitRow);
 
-    // 데미지가 없으면(GE 미지정 등) 리액션도 없음
-    if (false == SpecHandle.IsValid())
+    if (SpecHandle.IsValid())
     {
-        return;
+        ApplyHitDamageSpec(SpecHandle, HitResult.Target.Get());
+
+        // 자식 처리 (플레이어 : 페이블 충전). 데미지가 실제로 들어간 타격만
+        OnHitDamageApplied(HitResult, SkillHitRow);
     }
-
-    ApplyHitDamageSpec(SpecHandle, HitResult.Target.Get());
-
-    // 자식 처리 (플레이어 : 페이블 충전). 데미지가 실제로 들어간 타격만
-    OnHitDamageApplied(HitResult, SkillHitRow);
 
     // 피격 리액션 (데미지 적용 뒤 > 쓰러지는 히트는 기절/사망이 먼저 막음)
     UROPGA_HitReact::SendHitReactEvent(HitResult, SkillHitRow);
@@ -477,6 +476,7 @@ FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHi
     }
 
     // 예외 처리
+    // 데미지 0 : 스펙을 만들지 않음 (HP 데미지 없음, 맞음 처리는 부르는 쪽에서 계속)
     if (Damage <= 0.f)
     {
         return FGameplayEffectSpecHandle();

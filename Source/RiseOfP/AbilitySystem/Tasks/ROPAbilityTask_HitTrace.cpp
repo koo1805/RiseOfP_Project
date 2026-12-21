@@ -97,6 +97,26 @@ namespace
         Result.PointB = FMath::Lerp(From.PointB, To.PointB, Alpha);
         return Result;
     }
+
+    // 상대 팀을 맞힐 수 있는 히트인지 : 행이 없으면 맞힘 (지금까지와 같음)
+    // 처형 전용(FatalOnly)/아군(Friend)/자기 자신(Self)은 판정 안 함 -> 같은 그룹의 진짜 공격 기록을 차지하지 않게
+    bool CanHitOpponent(const FROPSkillHitRow* SkillHitRow)
+    {
+        if (nullptr == SkillHitRow)
+        {
+            return true;
+        }
+
+        switch (SkillHitRow->HostileType)
+        {
+        case EROPHitHostileType::Enemy:
+        case EROPHitHostileType::All:
+        case EROPHitHostileType::AllAndSelf:
+            return true;
+        default:
+            return false;
+        }
+    }
 }
 
 UROPAbilityTask_HitTrace::UROPAbilityTask_HitTrace(const FObjectInitializer& ObjectInitializer)
@@ -188,6 +208,13 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
         FActiveWindow& Window = ActiveWindows[WindowIndex];
         const UROPAnimNotifyState_HitCheckBase* Notify = Window.Notify.Get();
         const USkeletalMeshComponent* Mesh = Window.Mesh.Get();
+
+        // 상대 팀을 맞히지 않는 히트 : 도형 계산/판정 안 함
+        if (false == Window.bHitsOpponent)
+        {
+            Window.PrevShapes.Reset();
+            continue;
+        }
 
         if (nullptr == Notify || nullptr == Mesh || false == Notify->BuildWorldShapes(Mesh, AttackShapes))
         {
@@ -552,6 +579,15 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     {
         UE_LOG(LogROPAbility, Warning, TEXT("HitTrace : skill hit row not found (%s, Montage : %s)"),
             *Notify->SkillHitRowName.ToString(), *GetNameSafe(NotifyMontage));
+    }
+
+    // 상대 팀을 맞히지 않는 히트(자기 판정 등) : 구간은 열되 판정하지 않음 (스태미나용 알림은 그대로)
+    Window.bHitsOpponent = CanHitOpponent(Window.SkillHitRow);
+    if (false == Window.bHitsOpponent && CVarROPHitTraceDebug.GetValueOnGameThread() >= 1)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitTrace Window Skip : %s (Row : %s, HostileType : %s)"),
+            *GetNameSafe(GetAvatarActor()), *Notify->SkillHitRowName.ToString(),
+            *StaticEnum<EROPHitHostileType>()->GetNameStringByValue(static_cast<int64>(Window.SkillHitRow->HostileType)));
     }
 
     /* Hit감지 구간이 열렸음을 알림(ComboAbility에서 이를 수신받아 스태미너 Cost 실행) */

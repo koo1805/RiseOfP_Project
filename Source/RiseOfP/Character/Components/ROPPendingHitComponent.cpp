@@ -99,7 +99,8 @@ void UROPPendingHitComponent::TickComponent(float DeltaTime, ELevelTick TickType
 void UROPPendingHitComponent::AddPendingHit(const FGameplayEffectSpecHandle& SpecHandle, const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
     const UWorld* World = GetWorld();
-    if (false == SpecHandle.IsValid() || nullptr == World || nullptr == GetOwner() || false == GetOwner()->HasAuthority())
+    // 빈 스펙(데미지 0)도 보류 -> 회피/가드 판정과 피격 리액션은 같이, HP 데미지만 없음 (확정 때 ApplyHitDamageSpec이 무시)
+    if (nullptr == World || nullptr == GetOwner() || false == GetOwner()->HasAuthority())
     {
         return;
     }

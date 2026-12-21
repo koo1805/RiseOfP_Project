@@ -67,7 +67,7 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 public:
-    // Hit를 보류 목록에 넣음 -> 무효 Spec은 무시함 (데미지 0 등등...)
+    // Hit를 보류 목록에 넣음 -> 빈 Spec(데미지 0)도 넣음 : 확정 때 HP 데미지만 건너뛰고 피격 리액션은 그대로
     void AddPendingHit(const FGameplayEffectSpecHandle& SpecHandle, const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
 private:

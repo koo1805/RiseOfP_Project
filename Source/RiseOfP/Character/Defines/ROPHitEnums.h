@@ -60,3 +60,26 @@ enum class EROPHitMotionType : uint8
     // 와이어로 끌어당김
     WirePulling,
 };
+
+// 히트가 맞힐 수 있는 대상 (원작 _hostile_type)
+UENUM(BlueprintType)
+enum class EROPHitHostileType : uint8
+{
+    // 상대 팀
+    Enemy,
+
+    // 모두 (화살/폭발 등, 아군 피해는 아직 없음 -> 상대 팀만)
+    All,
+
+    // 모두 + 자기 자신
+    AllAndSelf,
+
+    // 처형(페이탈) 대상만
+    FatalOnly,
+
+    // 아군 (버프/회복 등)
+    Friend,
+
+    // 자기 자신 (Dash_Fall_Col 등 데미지 0인 자기 판정)
+    Self,
+};

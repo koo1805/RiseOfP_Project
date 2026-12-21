@@ -97,6 +97,9 @@ private:
         // 히트 데이터 행 (구간 시작 때 한 번 찾음, 없으면 nullptr)
         const FROPSkillHitRow* SkillHitRow = nullptr;
 
+        // 상대 팀을 맞힐 수 있는 히트인지 (히트 데이터 HostileType) -> false면 구간만 열고 판정/기록 안 함 (Dash_Fall_Col 등)
+        bool bHitsOpponent = true;
+
         // 이전 틱의 공격 도형 (Sweep용)
         TArray<FROPHitCheckWorldShape> PrevShapes;
     };

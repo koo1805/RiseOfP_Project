@@ -119,6 +119,28 @@ namespace ROPSkillHitImport
             return EROPHitMotionType::Hit;
         }
 
+        EROPHitHostileType ToHostileType(const FString& OriginalValue, FImportIssues& Issues)
+        {
+            static const TMap<FString, EROPHitHostileType> Map =
+            {
+                { TEXT("E_ENEMY"),          EROPHitHostileType::Enemy },
+                { TEXT("E_ALL"),            EROPHitHostileType::All },
+                { TEXT("E_ALL_AND_SELF"),   EROPHitHostileType::AllAndSelf },
+                { TEXT("E_FATAL_ONLY"),     EROPHitHostileType::FatalOnly },
+                { TEXT("E_FRIEND"),         EROPHitHostileType::Friend },
+                { TEXT("E_SELF"),           EROPHitHostileType::Self },
+            };
+
+            const FString Value = EnumValueName(OriginalValue);
+            if (const EROPHitHostileType* Found = Map.Find(Value))
+            {
+                return *Found;
+            }
+
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("_hostile_type = %s"), *Value))++;
+            return EROPHitHostileType::Enemy;
+        }
+
         /* One original row -> FROPSkillHitRow */
         FROPSkillHitRow MakeRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
         {
@@ -137,6 +159,9 @@ namespace ROPSkillHitImport
             };
 
             FROPSkillHitRow Row;
+
+            /* Target */
+            Row.HostileType = ToHostileType(GetString(Src, TEXT("_hostile_type")), Issues);
 
             /* Damage */
             Row.PhysicalDamageType = ToDamageTypeTag(GetString(Src, TEXT("_physical_damage_type")), PhysicalTags, TEXT("_physical_damage_type"), Issues);

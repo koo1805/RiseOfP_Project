@@ -113,6 +113,8 @@ void AROPAIController::BindReactionTags(APawn* InPawn)
         .AddUObject(this, &ThisClass::HandleReactionTagChanged);
     LandingTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Landing, EGameplayTagEventType::NewOrRemoved)
         .AddUObject(this, &ThisClass::HandleReactionTagChanged);
+    HitTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Hit, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleReactionTagChanged);
 
     /* 빙의한 시점에 이미 떨어지는 중일 수 있다 */
     RefreshReactionSuspend();
@@ -124,11 +126,13 @@ void AROPAIController::UnbindReactionTags()
     {
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Falling, EGameplayTagEventType::NewOrRemoved).Remove(FallingTagChangedHandle);
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Landing, EGameplayTagEventType::NewOrRemoved).Remove(LandingTagChangedHandle);
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Hit, EGameplayTagEventType::NewOrRemoved).Remove(HitTagChangedHandle);
     }
 
     ReactionAbilitySystemComponent.Reset();
     FallingTagChangedHandle.Reset();
     LandingTagChangedHandle.Reset();
+    HitTagChangedHandle.Reset();
     bTreeSuspendedByReaction = false;
 }
 
@@ -164,7 +168,7 @@ void AROPAIController::RefreshReactionSuspend()
     const bool bLog = FallingCVar && FallingCVar->GetInt() != 0;
 
     const bool bReacting = ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Falling)
-        || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Landing);
+        || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Landing) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Hit);
 
     UBehaviorTreeComponent* BTComponent = Cast<UBehaviorTreeComponent>(BrainComponent);
 
