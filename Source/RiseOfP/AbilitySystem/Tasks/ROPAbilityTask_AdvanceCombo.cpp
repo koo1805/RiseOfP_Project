@@ -164,6 +164,13 @@ const FROPComboData* UROPAbilityTask_AdvanceCombo::GetComboData() const
     return ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
 }
 
+void UROPAbilityTask_AdvanceCombo::FollowUpTo(FName NextAction, FName StartSection)
+{
+    CurrentAction = NextAction;
+    CurrentStartSection = StartSection;
+    ++AdvanceCount;
+}
+
 void UROPAbilityTask_AdvanceCombo::AdvanceTo(FName NextAction, FName StartSection)
 {
     CurrentAction = NextAction;

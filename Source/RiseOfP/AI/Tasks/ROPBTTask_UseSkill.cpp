@@ -54,10 +54,16 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     {
         return EBTNodeResult::Failed;
     }
-    
+    UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+    if (!MonsterSkillComponent)
+    {
+        return EBTNodeResult::Failed;
+    }
+
     /* 거리·각도가 맞는 후보가 없으면 실패 -> 트리가 다른 갈래(이동 등)로 간다 */
     /* 스킬 고르기 */
     const FROPSkillCandidate* Candidate = PickCandidate(OwnerComp);
+
     if (!Candidate)
     {
         return EBTNodeResult::Failed;
@@ -75,20 +81,32 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
     EventData.Instigator = Monster;
     if (!ASC->TriggerAbilityFromGameplayEvent(Handle, ASC->AbilityActorInfo.Get(), ROPGameplayTags::Event_Ability_MonsterSkill, &EventData, *ASC))
     {
+        /* 선선택 스킬 초기화. */
+        if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
+        {
+            MonsterSkillComponent->ClearChosenSkill();
+        }
         return EBTNodeResult::Failed;
     }
 
     /* 발동 직후 바로 끝났으면(몽타주 없음 등) 그대로 결과 반환 */
     if (!IsAbilityActive(ASC, Handle))
     {
+        /* 선선택 스킬 초기화. */
+        if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
+        {
+            MonsterSkillComponent->ClearChosenSkill();
+        }
         return EBTNodeResult::Failed;
     }
 
     /* 실제로 시작했으니 쓴 스킬의 쿨타임을 걸고 (스킬·그룹·전역 중 CooldownOptions에서 켠 것) 사용 횟수를 올린다 */
-    if (UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster))
+    MonsterSkillComponent->StartCooldown(Candidate->Skill, CooldownOptions);
+    MonsterSkillComponent->AddSkillUseCount();
+    /* 선선택 스킬 초기화. */
+    if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
     {
-        MonsterSkillComponent->StartCooldown(Candidate->Skill, CooldownOptions);
-        MonsterSkillComponent->AddSkillUseCount();
+        MonsterSkillComponent->ClearChosenSkill();
     }
 
     Memory->AbilityHandle = Handle;
@@ -158,6 +176,10 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
             Skill->DistanceMin, Skill->DistanceMax, Skill->AngleStart, Skill->AngleEnd);
     }
 
+    else if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
+    {
+        Desc += TEXT("\n선선택 스킬 사용");
+    }
     else
     {
         /* 후보는 실행할 때 몬스터의 스킬 세트에서 찾으므로 여기서는 목록 이름만 보인다 */
@@ -197,26 +219,49 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
         return nullptr;
     }
 
-    // 지정 스킬일 때
-    if (SelectionMode == EROPSkillSelectionMode::SpecifiedSkill)
+    switch (SelectionMode)
     {
-        if (!SpecifiedSkill.Skill || SpecifiedSkill.Skill->ActionName.IsNone())
+    /* 선선택 스킬*/
+    case EROPSkillSelectionMode::ChosenSkill:
+    {
+        const FROPSkillCandidate* Chosen =
+            MonsterSkillComponent->GetChosenSkill();
+
+        if (!Chosen || !MonsterSkillComponent->CanUseSkill(
+            Chosen, Target, 0.f, 0.f, CooldownOptions))
         {
             return nullptr;
         }
 
-        // 지정 스킬은 쿨타임만 검사.
-        if (!MonsterSkillComponent->IsSkillReady(SpecifiedSkill.Skill, CooldownOptions))
+        return Chosen;
+    }
+    /* 지정 스킬 */
+    case EROPSkillSelectionMode::SpecifiedSkill:
+    {
+        if (!SpecifiedSkill.Skill ||
+            SpecifiedSkill.Skill->ActionName.IsNone())
+        {
+            return nullptr;
+        }
+
+        if (!MonsterSkillComponent->IsSkillReady(
+            SpecifiedSkill.Skill, CooldownOptions))
         {
             return nullptr;
         }
 
         return &SpecifiedSkill;
     }
+    /* 가중치 스킬 */
+    case EROPSkillSelectionMode::WeightedCandidates:
+    {
+        return MonsterSkillComponent->PickFromList(
+            ListTag, Target, CooldownOptions);
+    }
 
-
-    // 가중치 스킬 : 몬스터 스킬 세트의 목록에서, 쓸 수 있는 후보 중 가중치로 하나 (몬스터 스킬 컴포넌트가 고른다)
-    return MonsterSkillComponent->PickFromList(ListTag, Target, CooldownOptions);
+    default:
+        return nullptr;
+    }
 }
 
 FGameplayAbilitySpecHandle UROPBTTask_UseSkill::FindAbilityHandle(UAbilitySystemComponent* ASC) const

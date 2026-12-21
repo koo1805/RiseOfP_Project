@@ -51,8 +51,18 @@ bool UROPBTDecorator_CanAttack::CalculateRawConditionValue(UBehaviorTreeComponen
         return false;
     }
 
+    FROPSkillUseOptions Options;
+    Options.bCheckGlobalCooldown = bIsCheckGlobalCooltime;
+
+    // 선선택 모드에서는 선택한 스킬만 검사한다.
+    if (bCheckChosenSkill)
+    {
+        const FROPSkillCandidate* Chosen = MonsterSkillComponent->GetChosenSkill();
+        return Chosen && MonsterSkillComponent->CanUseSkill(Chosen, TargetActor, 0.f, 0.f, Options);
+    }
+
     // 몬스터 스킬 세트의 목록에 지금 쓸 수 있는 스킬이 하나라도 있으면 true
-    return MonsterSkillComponent->HasUsableSkillInList(ListTag, TargetActor);
+    return MonsterSkillComponent->HasUsableSkillInList(ListTag, TargetActor, Options);
 }
 
 void UROPBTDecorator_CanAttack::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)

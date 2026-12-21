@@ -140,6 +140,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Guard, "InputWindow.Apply.Guard");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow_Move, "InputWindow.Allow.Move");
 #pragma endregion

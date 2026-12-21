@@ -10,7 +10,7 @@
 #include "ROPPlayerCharacter.generated.h"
 
 /* 전방 선언 */
-class USpringArmComponent;
+class UROPSpringArmComponent;
 class UCameraComponent;
 class UAbilitySystemComponent;
 class UROPTargetLockComponent;
@@ -81,6 +81,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Character|Component|TargetLock")
     UROPTargetLockComponent* GetTargetLockComponent() const { return TargetLockComponent; }
 
+    /* 카메라 스프링 암 반환 */
+    UFUNCTION(BlueprintPure, Category = "Character|Component|Camera")
+    UROPSpringArmComponent* GetSpringArmComponent() const { return CameraBoom; }
+
     /* 상호작용자 캡슐 반환 (다른 대상을 찾는 쪽) */
     UFUNCTION(BlueprintPure, Category = "Character|Component|Interaction")
     UROPInteractorComponent* GetInteractorComponent() const { return InteractorComponent; }
@@ -123,7 +127,7 @@ private:
 private:
     /* 카메라 컴포넌트 조작 SpringArm*/
     UPROPERTY(VisibleAnywhere, Category = Camera)
-    TObjectPtr<USpringArmComponent> CameraBoom;
+    TObjectPtr<UROPSpringArmComponent> CameraBoom;
 
     /* 캐릭터에 붙은 카메라 컴포넌트 */
     UPROPERTY(VisibleAnywhere, Category = Camera)

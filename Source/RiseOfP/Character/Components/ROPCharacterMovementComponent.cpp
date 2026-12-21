@@ -1229,6 +1229,7 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         && !bServerDrivenMotionLeniency
         && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack)
         && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Dodge)
+        && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_FableArt)
         && !HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_Landing))
     {
         return true;

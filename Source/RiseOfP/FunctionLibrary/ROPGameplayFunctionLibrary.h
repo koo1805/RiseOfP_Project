@@ -15,6 +15,8 @@ class UROPInventoryManagerComponent;
 class UMotionWarpingComponent;
 class UROPMoveMontageComponent;
 class UROPTargetLockComponent;
+class UROPSpringArmComponent;
+class UROPMaterialVaryingComponent;
 class UROPInputComponent;
 class UROPInteractorComponent;
 class UROPHeadTagComponent;
@@ -67,6 +69,14 @@ public:
     /* Pawn, Controller, PlayerState등의 참조관계에서 TargetLockComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static UROPTargetLockComponent* GetTargetLockComponent(const AActor* Actor);
+
+    /* Pawn, Controller, PlayerState등의 참조관계에서 플레이어 카메라 스프링 암을 찾아서 반환 */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPSpringArmComponent* GetSpringArmComponent(const AActor* Actor);
+
+    /* Pawn, Controller, PlayerState등의 참조관계에서 머티리얼 연출 컴포넌트를 찾아서 반환 */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static UROPMaterialVaryingComponent* GetMaterialVaryingComponent(const AActor* Actor);
 
     /* Pawn, Controller, PlayerState등의 참조관계에서 MonsterSkillComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
@@ -122,6 +132,13 @@ public:
      * (끊긴 재생의 구간 끝은 알리지 않는다. 받는 쪽은 어빌리티가 끝나거나 다음 동작으로 넘어갈 때 구간 상태를 스스로 비운다)
      */
     static bool IsNotifyMontageInstanceActive(const USkeletalMeshComponent* MeshComp, const FAnimNotifyEventReference& EventReference);
+
+    /**
+     * 노티파이를 낸 몽타주 인스턴스 ID. 몽타주가 낸 노티파이가 아니면(시퀀스 등) INDEX_NONE.
+     * 구간 노티파이의 시작·끝을 짝지을 때 쓴다 (노티파이 객체는 몽타주 에셋에 하나라 모든 캐릭터가 같이 쓰므로,
+     * 상태는 받는 쪽이 이 ID로 갖는다. 예: 충돌 끄기, 카메라 지연)
+     */
+    static int32 GetNotifyMontageInstanceId(const FAnimNotifyEventReference& EventReference);
 
     /* C++ 전용 : 원하는 GameState 타입으로 반환 (예: GetROPGameState<AROPGSInGame>(this)). 타입이 다르면 nullptr */
     template <typename T>

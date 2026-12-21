@@ -6,6 +6,8 @@
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
+#include <Character/Components/ROPMaterialVaryingComponent.h>
+#include <Materials/MaterialInstanceDynamic.h>
 #include <Item/Data/ROPItemData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <AbilitySystemComponent.h>
@@ -14,6 +16,8 @@
 #include <Components/CapsuleComponent.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Components/SkeletalMeshComponent.h>
+#include <Components/StaticMeshComponent.h>
+#include <Animation/AnimMontage.h>
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -30,6 +34,9 @@ AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer
 
     DefenseWindowComponent = CreateDefaultSubobject<UROPDefenseWindowComponent>(TEXT("DefenseWindowComponent"));
     checkf(DefenseWindowComponent, TEXT("Invalid DefenseWindowComponent"));
+
+    MaterialVaryingComponent = CreateDefaultSubobject<UROPMaterialVaryingComponent>(TEXT("MaterialVaryingComponent"));
+    checkf(MaterialVaryingComponent, TEXT("Invalid MaterialVaryingComponent"));
 
 	PrimaryActorTick.bCanEverTick = false;
 }
@@ -78,6 +85,11 @@ UROPEquipmentActorComponent* AROPCharacterBase::GetEquipmentActorComponent() con
     return EquipmentActorComponent;
 }
 
+UROPMaterialVaryingComponent* AROPCharacterBase::GetMaterialVaryingComponent() const
+{
+    return MaterialVaryingComponent;
+}
+
 float AROPCharacterBase::GetHealth() const
 {
     const UROPAttributeSetCommon* Common = GetCommonAttributeSet();
@@ -103,15 +115,41 @@ void AROPCharacterBase::SetIgnorePawnWhileDowned(bool bIgnore)
         return;
     }
 
+    bIgnoringPawnWhileDowned = bIgnore;
+    RefreshCapsulePawnIgnore();
+}
+
+void AROPCharacterBase::PushMoveCollisionDisable(int32 SourceId)
+{
+    MoveCollisionDisableSources.Add(SourceId);
+    RefreshCapsulePawnIgnore();
+}
+
+void AROPCharacterBase::PopMoveCollisionDisable(int32 SourceId)
+{
+    if (MoveCollisionDisableSources.RemoveSingle(SourceId) > 0)
+    {
+        RefreshCapsulePawnIgnore();
+    }
+}
+
+void AROPCharacterBase::RefreshCapsulePawnIgnore()
+{
+    const bool bShouldIgnore = bIgnoringPawnWhileDowned || MoveCollisionDisableSources.Num() > 0;
+    if (bCapsulePawnIgnored == bShouldIgnore)
+    {
+        return;
+    }
+
     UCapsuleComponent* CapsuleComp = GetCapsuleComponent();
     if (!CapsuleComp)
     {
         return;
     }
 
-    bIgnoringPawnWhileDowned = bIgnore;
+    bCapsulePawnIgnored = bShouldIgnore;
 
-    if (bIgnore)
+    if (bShouldIgnore)
     {
         /* 원래 응답을 기억했다가 되돌린다 (프로필이 바뀌어도 그 값 그대로 복구) */
         SavedCapsulePawnResponse = CapsuleComp->GetCollisionResponseToChannel(ECC_Pawn);
@@ -121,6 +159,251 @@ void AROPCharacterBase::SetIgnorePawnWhileDowned(bool bIgnore)
     {
         CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, SavedCapsulePawnResponse);
     }
+}
+
+void AROPCharacterBase::PushHideMesh(int32 SourceId)
+{
+    HideMeshSources.Add(SourceId);
+    RefreshMeshHidden();
+}
+
+void AROPCharacterBase::PopHideMesh(int32 SourceId)
+{
+    if (HideMeshSources.RemoveSingle(SourceId) > 0)
+    {
+        RefreshMeshHidden();
+    }
+}
+
+void AROPCharacterBase::RefreshMeshHidden()
+{
+    const bool bShouldHide = HideMeshSources.Num() > 0;
+
+    if (bShouldHide)
+    {
+        /* 몸 메시와 몸에 붙은 메시(머리카락·얼굴 등). 분신은 루트에 붙으므로 여기에 들어오지 않는다 */
+        if (MeshesHiddenByNotify.IsEmpty())
+        {
+            /* GetChildrenComponents는 배열을 먼저 비우므로 몸 메시는 뒤에 넣는다 */
+            TArray<USceneComponent*> Targets;
+            GetMesh()->GetChildrenComponents(true, Targets);
+            Targets.Add(GetMesh());
+
+            for (USceneComponent* Target : Targets)
+            {
+                /* 몸에 붙은 장비 액터의 컴포넌트는 아래 장비 숨김이 맡는다 */
+                UMeshComponent* MeshComp = Cast<UMeshComponent>(Target);
+                if (MeshComp && MeshComp->GetOwner() == this && !MeshComp->bHiddenInGame)
+                {
+                    MeshComp->SetHiddenInGame(true);
+                    MeshesHiddenByNotify.Add(MeshComp);
+                }
+            }
+        }
+
+        /* 장비 액터 (무기 등) : 장비 컴포넌트의 숨김 요청 횟수로 */
+        if (!bEquipmentHiddenByNotify && EquipmentActorComponent)
+        {
+            for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
+            {
+                EquipmentActorComponent->SetEquipmentActorHidden(Entry.SlotTag, true);
+            }
+            bEquipmentHiddenByNotify = true;
+        }
+        return;
+    }
+
+    for (const TWeakObjectPtr<UMeshComponent>& MeshComp : MeshesHiddenByNotify)
+    {
+        if (MeshComp.IsValid())
+        {
+            MeshComp->SetHiddenInGame(false);
+        }
+    }
+    MeshesHiddenByNotify.Reset();
+
+    if (bEquipmentHiddenByNotify && EquipmentActorComponent)
+    {
+        for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
+        {
+            EquipmentActorComponent->SetEquipmentActorHidden(Entry.SlotTag, false);
+        }
+    }
+    bEquipmentHiddenByNotify = false;
+}
+
+void AROPCharacterBase::BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Montage, UMaterialInterface* OverrideMaterial)
+{
+    /* 순수 연출 : 데디케이티드 서버는 그리지 않으므로 만들지 않는다 */
+    USkeletalMeshComponent* Body = GetMesh();
+    if (!Montage || !Body || IsNetMode(NM_DedicatedServer))
+    {
+        return;
+    }
+
+    FROPCopyMeshInstance& Instance = CopyMeshInstances.AddDefaulted_GetRef();
+    Instance.SourceId = SourceId;
+
+    /* 몸 복사본 : 루트에 붙여 캐릭터를 따라가게 하고, 지금 몸 메시와 같은 자리에서 시작 */
+    USkeletalMeshComponent* BodyCopy = Cast<USkeletalMeshComponent>(CreateCopyMeshComponent(Body, OverrideMaterial));
+    if (!BodyCopy)
+    {
+        return;
+    }
+
+    BodyCopy->SetWorldTransform(Body->GetComponentTransform());
+    BodyCopy->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
+    BodyCopy->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
+    BodyCopy->RegisterComponent();
+    Instance.Components.Add(BodyCopy);
+
+    /* 몸에 붙은 메시(머리카락·얼굴 등) : 같은 소켓·상대 위치로 분신에 붙이고 스켈레탈 메시는 분신 포즈를 따라가게 */
+    TArray<USceneComponent*> BodyChildren;
+    Body->GetChildrenComponents(false, BodyChildren);
+    for (USceneComponent* Child : BodyChildren)
+    {
+        /* 몸에 붙은 장비 액터의 컴포넌트는 아래 장비 복사가 맡는다 */
+        const UMeshComponent* SourceMesh = Cast<UMeshComponent>(Child);
+        if (!SourceMesh || SourceMesh->GetOwner() != this || !SourceMesh->GetVisibleFlag())
+        {
+            continue;
+        }
+
+        UMeshComponent* ChildCopy = CreateCopyMeshComponent(SourceMesh, OverrideMaterial);
+        if (!ChildCopy)
+        {
+            continue;
+        }
+        ChildCopy->SetRelativeTransform(SourceMesh->GetRelativeTransform());
+        ChildCopy->AttachToComponent(BodyCopy, FAttachmentTransformRules::KeepRelativeTransform, SourceMesh->GetAttachSocketName());
+        ChildCopy->RegisterComponent();
+        if (USkeletalMeshComponent* SkeletalChildCopy = Cast<USkeletalMeshComponent>(ChildCopy))
+        {
+            SkeletalChildCopy->SetLeaderPoseComponent(BodyCopy);
+        }
+        Instance.Components.Add(ChildCopy);
+    }
+
+    /* 장비 액터의 메시 (무기 등) : 지금 몸의 부착 소켓 기준 위치 그대로 분신의 같은 소켓에 붙인다 (포즈는 기본 자세) */
+    if (EquipmentActorComponent)
+    {
+        for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
+        {
+            const AActor* EquipmentActor = Entry.Actor;
+            if (!EquipmentActor || EquipmentActor->GetAttachParentActor() != this)
+            {
+                continue;
+            }
+
+            const FName AttachSocket = EquipmentActor->GetAttachParentSocketName();
+            const FTransform SocketTransform = Body->GetSocketTransform(AttachSocket);
+
+            TInlineComponentArray<UMeshComponent*> EquipmentMeshes(EquipmentActor);
+            for (const UMeshComponent* SourceMesh : EquipmentMeshes)
+            {
+                if (!SourceMesh || !SourceMesh->GetVisibleFlag() || SourceMesh->bHiddenInGame)
+                {
+                    continue;
+                }
+
+                UMeshComponent* EquipmentCopy = CreateCopyMeshComponent(SourceMesh, OverrideMaterial);
+                if (!EquipmentCopy)
+                {
+                    continue;
+                }
+                EquipmentCopy->SetRelativeTransform(SourceMesh->GetComponentTransform().GetRelativeTransform(SocketTransform));
+                EquipmentCopy->AttachToComponent(BodyCopy, FAttachmentTransformRules::KeepRelativeTransform, AttachSocket);
+                EquipmentCopy->RegisterComponent();
+                Instance.Components.Add(EquipmentCopy);
+            }
+        }
+    }
+
+    /* 분신 몽타주 재생 (단일 노드 재생 : 분신 노티파이는 분신 메시에서 불린다) */
+    BodyCopy->PlayAnimation(Montage, false);
+}
+
+void AROPCharacterBase::EndCopyMeshAnimation(int32 SourceId)
+{
+    const int32 Index = CopyMeshInstances.IndexOfByPredicate([SourceId](const FROPCopyMeshInstance& Instance)
+    {
+        return Instance.SourceId == SourceId;
+    });
+    if (Index == INDEX_NONE)
+    {
+        return;
+    }
+
+    for (UMeshComponent* Component : CopyMeshInstances[Index].Components)
+    {
+        if (Component)
+        {
+            Component->DestroyComponent();
+        }
+    }
+    CopyMeshInstances.RemoveAt(Index);
+}
+
+void AROPCharacterBase::GetCopyMeshComponents(TArray<UMeshComponent*>& OutComponents) const
+{
+    for (const FROPCopyMeshInstance& Instance : CopyMeshInstances)
+    {
+        for (UMeshComponent* Component : Instance.Components)
+        {
+            if (Component)
+            {
+                OutComponents.Add(Component);
+            }
+        }
+    }
+}
+
+UMeshComponent* AROPCharacterBase::CreateCopyMeshComponent(const UMeshComponent* Source, UMaterialInterface* OverrideMaterial)
+{
+    UMeshComponent* Copy = nullptr;
+
+    if (const USkeletalMeshComponent* SourceSkeletal = Cast<USkeletalMeshComponent>(Source))
+    {
+        if (!SourceSkeletal->GetSkeletalMeshAsset())
+        {
+            return nullptr;
+        }
+        USkeletalMeshComponent* SkeletalCopy = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
+        SkeletalCopy->SetSkeletalMeshAsset(SourceSkeletal->GetSkeletalMeshAsset());
+        Copy = SkeletalCopy;
+    }
+    else if (const UStaticMeshComponent* SourceStatic = Cast<UStaticMeshComponent>(Source))
+    {
+        if (!SourceStatic->GetStaticMesh())
+        {
+            return nullptr;
+        }
+        UStaticMeshComponent* StaticCopy = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+        StaticCopy->SetStaticMesh(SourceStatic->GetStaticMesh());
+        Copy = StaticCopy;
+    }
+
+    if (!Copy)
+    {
+        return nullptr;
+    }
+
+    for (int32 MaterialIndex = 0; MaterialIndex < Source->GetNumMaterials(); ++MaterialIndex)
+    {
+        /* 본체가 머티리얼 연출로 동적 인스턴스를 쓰고 있으면 그 부모를 쓴다 (분신과 본체가 같은 인스턴스를 나눠 쓰지 않게) */
+        UMaterialInterface* SourceMaterial = Source->GetMaterial(MaterialIndex);
+        if (const UMaterialInstanceDynamic* DynamicMaterial = Cast<UMaterialInstanceDynamic>(SourceMaterial))
+        {
+            SourceMaterial = DynamicMaterial->Parent;
+        }
+        Copy->SetMaterial(MaterialIndex, OverrideMaterial ? OverrideMaterial : SourceMaterial);
+    }
+    Copy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Copy->SetGenerateOverlapEvents(false);
+    Copy->SetCanEverAffectNavigation(false);
+    Copy->SetCastShadow(Source->CastShadow);
+    Copy->SetLightingChannels(Source->LightingChannels.bChannel0, Source->LightingChannels.bChannel1, Source->LightingChannels.bChannel2);
+    return Copy;
 }
 
 void AROPCharacterBase::ApplyServerBoneRefresh()

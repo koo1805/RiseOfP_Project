@@ -177,6 +177,12 @@ UROPActionGroupComponent* UROPGameplayFunctionLibrary::GetActionGroupComponent(c
     return nullptr;
 }
 
+int32 UROPGameplayFunctionLibrary::GetNotifyMontageInstanceId(const FAnimNotifyEventReference& EventReference)
+{
+    const UE::Anim::FAnimNotifyMontageInstanceContext* MontageContext = EventReference.GetContextData<UE::Anim::FAnimNotifyMontageInstanceContext>();
+    return MontageContext ? MontageContext->MontageInstanceID : INDEX_NONE;
+}
+
 bool UROPGameplayFunctionLibrary::IsNotifyMontageInstanceActive(const USkeletalMeshComponent* MeshComp, const FAnimNotifyEventReference& EventReference)
 {
     /* 몽타주가 낸 노티파이에만 몽타주 인스턴스 ID가 실려 온다 */
@@ -347,6 +353,74 @@ UROPTargetLockComponent* UROPGameplayFunctionLibrary::GetTargetLockComponent(con
         if (const AROPPlayerCharacter* PlayerCharacter = PlayerState->GetPawn<AROPPlayerCharacter>())
         {
             return PlayerCharacter->GetTargetLockComponent();
+        }
+    }
+
+    return nullptr;
+}
+
+UROPSpringArmComponent* UROPGameplayFunctionLibrary::GetSpringArmComponent(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPPlayerCharacter* PlayerCharacter = Cast<AROPPlayerCharacter>(Actor))
+    {
+        return PlayerCharacter->GetSpringArmComponent();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        if (const AROPPlayerCharacter* PlayerCharacter = Controller->GetPawn<AROPPlayerCharacter>())
+        {
+            return PlayerCharacter->GetSpringArmComponent();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const AROPPlayerCharacter* PlayerCharacter = PlayerState->GetPawn<AROPPlayerCharacter>())
+        {
+            return PlayerCharacter->GetSpringArmComponent();
+        }
+    }
+
+    return nullptr;
+}
+
+UROPMaterialVaryingComponent* UROPGameplayFunctionLibrary::GetMaterialVaryingComponent(const AActor* Actor)
+{
+    if (!Actor)
+    {
+        return nullptr;
+    }
+
+    // Character/Pawn을 전달한 경우
+    if (const AROPCharacterBase* Character = Cast<AROPCharacterBase>(Actor))
+    {
+        return Character->GetMaterialVaryingComponent();
+    }
+
+    // Controller를 전달한 경우
+    if (const AController* Controller = Cast<AController>(Actor))
+    {
+        if (const AROPCharacterBase* Character = Controller->GetPawn<AROPCharacterBase>())
+        {
+            return Character->GetMaterialVaryingComponent();
+        }
+    }
+
+    // PlayerState를 전달한 경우
+    if (const APlayerState* PlayerState = Cast<APlayerState>(Actor))
+    {
+        if (const AROPCharacterBase* Character = PlayerState->GetPawn<AROPCharacterBase>())
+        {
+            return Character->GetMaterialVaryingComponent();
         }
     }
 

@@ -15,4 +15,5 @@ namespace BBKey
     inline const FName IsReturningKey(TEXT("IsReturning"));
     inline const FName CanCounterKey(TEXT("CanCounter"));
     inline const FName RoamLocationKey(TEXT("RoamLocation"));
+    inline const FName SkillRangeFailKey = TEXT("SkillRangeFail");
 }

@@ -2,6 +2,7 @@
 
 
 #include "ROPMonsterSkillComponent.h"
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Engine/World.h>
 #include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
@@ -105,6 +106,83 @@ bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill, 
     }
 
     return true;
+}
+
+bool UROPMonsterSkillComponent::MatchesSkillRange(const UROPMonsterSkillData* Skill, const AActor* Target,
+    bool bCheckMin, bool bCheckMax, bool bCheckAngle) const
+{
+    const AActor* Owner = GetOwner();
+    return IsValid(Owner) && IsValid(Target) && IsValid(Skill)
+        && UROPGameplayFunctionLibrary::IsTargetInRange(
+            Owner->GetActorLocation(), Owner->GetActorRotation(), Target->GetActorLocation(),
+            bCheckMin ? Skill->DistanceMin : 0.f, bCheckMax ? Skill->DistanceMax : 0.f,
+            bCheckAngle ? Skill->AngleStart : 0.f, bCheckAngle ? Skill->AngleEnd : 0.f);
+}
+
+bool UROPMonsterSkillComponent::IsChosenSkillInRange(const AActor* Target,
+    bool bCheckMin, bool bCheckMax, bool bCheckAngle) const
+{
+    return HasChosenSkillFor(Target)
+        && MatchesSkillRange(ChosenSkill.Skill, Target, bCheckMin, bCheckMax, bCheckAngle);
+}
+
+bool UROPMonsterSkillComponent::ChooseSkill(const FGameplayTag& ListTag, const AActor* Target,
+    const FROPSkillUseOptions& Options, bool bCheckRange, bool bCheckAngle)
+{
+    const bool bReselect = bCheckRange || bCheckAngle;
+    if (!bReselect && HasChosenSkillFor(Target) && ChosenListTag == ListTag
+        && IsSkillReady(ChosenSkill.Skill, Options))
+    {
+        return true;
+    }
+
+    ClearChosenSkill();
+    const TArray<FROPSkillCandidate>* List = SkillSet ? SkillSet->FindList(ListTag) : nullptr;
+    if (!List || !IsValid(Target))
+    {
+        return false;
+    }
+
+    // 최초 선택은 접근 전에 유지하고, 재선택 시에만 지정한 조건으로 후보를 거른다.
+    TArray<const FROPSkillCandidate*, TInlineAllocator<8>> Candidates;
+    float TotalWeight = 0.f;
+    for (const FROPSkillCandidate& Candidate : *List)
+    {
+        if (Candidate.Skill && !Candidate.Skill->ActionName.IsNone() && Candidate.Weight > 0
+            && IsSkillReady(Candidate.Skill, Options)
+            && (!bReselect || MatchesSkillRange(Candidate.Skill, Target, bCheckRange, bCheckRange, bCheckAngle)))
+        {
+            Candidates.Add(&Candidate);
+            TotalWeight += Candidate.Weight;
+        }
+    }
+    if (Candidates.IsEmpty())
+    {
+        return false;
+    }
+
+    float Roll = FMath::FRandRange(0.f, TotalWeight);
+    ChosenSkill = *Candidates.Last();
+    for (const FROPSkillCandidate* Candidate : Candidates)
+    {
+        Roll -= Candidate->Weight;
+        if (Roll <= 0.f)
+        {
+            ChosenSkill = *Candidate;
+            break;
+        }
+    }
+    ChosenTarget = Target;
+    ChosenListTag = ListTag;
+    return true;
+}
+
+void UROPMonsterSkillComponent::ClearChosenSkill()
+{
+    ++ChoiceRevision;
+    ChosenSkill = FROPSkillCandidate{};
+    ChosenTarget.Reset();
+    ChosenListTag = FGameplayTag();
 }
 
 const FROPSkillCandidate* UROPMonsterSkillComponent::PickFromList(const FGameplayTag& ListTag, const AActor* Target, const FROPSkillUseOptions& Options) const
@@ -266,6 +344,7 @@ void UROPMonsterSkillComponent::BeginCombat()
 
 void UROPMonsterSkillComponent::EndCombat()
 {
+    ClearChosenSkill();
     ResetCooldowns();
     SkillUseCount = 0;
     bInCombat = false;

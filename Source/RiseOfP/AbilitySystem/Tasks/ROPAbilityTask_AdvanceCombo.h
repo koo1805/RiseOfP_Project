@@ -73,6 +73,11 @@ public:
     const TArray<FROPComboLink>* GetCurrentLinks() const;
 
 public:
+    /* 입력 없이 이어지는 다음 동작으로 바꾼다 (콤보 표의 몽타주 끝 연결 InputWindow.Apply.MontageEnd : 몽타주가 끝나면 이어 재생).
+       조작 중인 클라이언트와 서버가 각자 자기 몽타주 끝에서 부르므로 넘김 횟수도 같이 맞는다. OnAdvanced는 부르지 않는다 */
+    void FollowUpTo(FName NextAction, FName StartSection);
+
+public:
     FORCEINLINE const FName& GetCurrentAction() const { return CurrentAction; }
     FORCEINLINE int32 GetAdvanceCount() const { return AdvanceCount; }
     FORCEINLINE const FName& GetCurrentStartSection() const { return CurrentStartSection; }

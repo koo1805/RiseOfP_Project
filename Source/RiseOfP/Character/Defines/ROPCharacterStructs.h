@@ -8,6 +8,7 @@
 #include "ROPCharacterStructs.generated.h"
 
 class UAnimMontage;
+class UMeshComponent;
 
 /**
  * 이동 몽타주 복제 정보
@@ -50,4 +51,23 @@ public:
     /* 장착할 아이템 (ROPItemData) */
     UPROPERTY(EditAnywhere, Category = "Equipment", meta = (AllowedTypes = "ROPItem"))
     FPrimaryAssetId ItemId;
+};
+
+/**
+ * 분신(복사 메시) 하나 : 구간 노티파이 Play Copy Mesh Animation (ROP)이 만든 임시 메시 컴포넌트들
+ * (원작 LAnimNotifyState_PlayCopyMeshAnimation, 장미검 손잡이 페이블에서 숨긴 본체 대신 날아다니는 분신)
+ */
+USTRUCT()
+struct FROPCopyMeshInstance
+{
+    GENERATED_BODY()
+
+public:
+    /* 만든 구간의 몽타주 인스턴스 ID (끝에서 짝짓기) */
+    UPROPERTY()
+    int32 SourceId = INDEX_NONE;
+
+    /* 몸 복사본, 딸린 메시 복사본, 무기 복사본 (끝에서 전부 없앤다) */
+    UPROPERTY()
+    TArray<TObjectPtr<UMeshComponent>> Components;
 };

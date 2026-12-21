@@ -28,6 +28,8 @@ class RISEOFP_API UROPMonsterSkillComponent : public UActorComponent
 public:
     UROPMonsterSkillComponent();
 
+
+
 public:
     /* 글로벌 쿨타임 체크 */
     bool IsSkillGlobalReady() const;
@@ -140,4 +142,39 @@ private:
 
     /* 지금 쓰는 스킬의 대상 */
     TWeakObjectPtr<AActor> CurrentSkillTarget;
+
+#pragma region ChoseSkill
+
+public:
+    /* 접근 전 가중치 추첨. 같은 대상과 목록이면 유효한 선택을 유지한다. */
+    bool ChooseSkill(
+        const FGameplayTag& ListTag, 
+        const AActor* Target, 
+        const FROPSkillUseOptions& Options = FROPSkillUseOptions(),
+        bool bCheckRange = false, bool bCheckAngle = false);
+
+    bool HasChosenSkillFor(const AActor* Target) const { return HasChosenSkill() && ChosenTarget.Get() == Target; }
+    uint32 GetChoiceRevision() const { return ChoiceRevision; }
+    bool IsChosenSkillInRange(const AActor* Target, bool bCheckMin = true,
+        bool bCheckMax = true, bool bCheckAngle = true) const;
+
+    /* 선선택 스킬 초기화 */
+    void ClearChosenSkill();
+
+    const FROPSkillCandidate* GetChosenSkill() const { return ChosenTarget.IsValid() && ChosenSkill.Skill ? &ChosenSkill : nullptr; }
+    bool HasChosenSkill() const { return GetChosenSkill() != nullptr; }
+
+private:
+    /* 선선택 스킬 */
+    UPROPERTY(Transient)
+    FROPSkillCandidate ChosenSkill;
+
+    TWeakObjectPtr<const AActor> ChosenTarget;
+
+    FGameplayTag ChosenListTag;
+    uint32 ChoiceRevision = 0;
+
+    bool MatchesSkillRange(const UROPMonsterSkillData* Skill, const AActor* Target,
+        bool bCheckMin, bool bCheckMax, bool bCheckAngle) const;
+#pragma endregion
 };

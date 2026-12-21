@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 #include <GameFramework/Character.h>
 #include <AbilitySystemInterface.h>
+#include <Character/Defines/ROPCharacterStructs.h>
 #include "ROPCharacterBase.generated.h"
 
 class UROPAttributeSetCommon;
@@ -12,7 +13,11 @@ class UMotionWarpingComponent;
 class UROPEquipmentActorComponent;
 class UROPActionGroupComponent;
 class UROPDefenseWindowComponent;
+class UROPMaterialVaryingComponent;
+class UMaterialInterface;
 class UROPItemData;
+class UAnimMontage;
+class UMeshComponent;
 struct FGameplayTag;
 
 UCLASS(Abstract)
@@ -52,6 +57,10 @@ public:
     UFUNCTION(BlueprintPure, Category = "Character|Component|DefenseWindow")
     UROPDefenseWindowComponent* GetDefenseWindowComponent() const;
 
+    /* 머티리얼 연출(몸 윤곽 빛남 등) 재생 컴포넌트 반환 */
+    UFUNCTION(BlueprintPure, Category = "Character|Component|MaterialVarying")
+    UROPMaterialVaryingComponent* GetMaterialVaryingComponent() const;
+
     /* 현재 체력 / 최대 체력. 공통 AttributeSet이 없으면 0 */
     UFUNCTION(BlueprintPure, Category = "AbilitySystem|Attributes")
     float GetHealth() const;
@@ -86,15 +95,72 @@ protected:
      */
     void SetIgnorePawnWhileDowned(bool bIgnore);
 
+public:
+    /**
+     * 몽타주 구간 동안 캡슐이 Pawn 채널을 무시하게 한다 (원작 LAnimNotifyState_MoveCollisionDisable, 다른 캐릭터를 뚫고 지나감).
+     * 구간 노티파이(UROPAnimNotifyState_MoveCollisionDisable)가 시작에 Push, 끝에 Pop을 부른다.
+     * SourceId = 구간을 낸 몽타주 인스턴스 ID (몽타주가 아니면 INDEX_NONE). 겹친 구간은 목록에 하나씩 쌓인다.
+     * Pop은 그 ID가 목록에 있을 때만 하나 뺀다 (시작을 적용하지 않은 재생의 끝이 다른 재생의 구간을 닫지 않게).
+     * 몽타주가 재생되는 모든 머신(서버, 조작 중인 클라이언트, 다른 클라이언트)에서 각자 바뀐다.
+     * 캡슐 응답은 두 캡슐 중 약한 쪽을 따르므로 이쪽만 무시해도 상대 캡슐과 서로 통과한다.
+     */
+    void PushMoveCollisionDisable(int32 SourceId);
+    void PopMoveCollisionDisable(int32 SourceId);
+
+public:
+    /**
+     * 몽타주 구간 동안 캐릭터 메시(몸과 딸린 메시)와 장비 액터를 숨긴다 (원작 LAnimNotifyState_HideMesh).
+     * 구간 노티파이(UROPAnimNotifyState_HideMesh)가 시작에 Push, 끝에 Pop을 부른다. SourceId 짝짓기는 충돌 끄기와 같다.
+     * 각 머신에서 따로 숨긴다(복제하지 않음). 숨겨도 애니메이션은 계속 돈다(VisibilityBasedAnimTickOption).
+     */
+    void PushHideMesh(int32 SourceId);
+    void PopHideMesh(int32 SourceId);
+
+    /**
+     * 몸 메시를 복사한 분신을 만들어 몽타주를 재생한다 (원작 LAnimNotifyState_PlayCopyMeshAnimation).
+     * 딸린 메시(머리카락·얼굴 등)는 분신을 따라가게 복사하고, 장비 액터의 메시도 같은 소켓에 복사해 붙인다.
+     * 분신은 순수 연출이다 : 충돌 없음, 복제하지 않음, 데디케이티드 서버에서는 만들지 않는다.
+     * 분신 몽타주의 노티파이는 분신 메시에서 불린다 (나이아가라 노티파이는 분신에 붙은 무기 복사본의 소켓을 먼저 찾는다).
+     * OverrideMaterial을 주면 분신의 모든 슬롯을 그 머티리얼로 그린다 (원작 분신의 푸른 반투명 몸).
+     */
+    void BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Montage, UMaterialInterface* OverrideMaterial = nullptr);
+    void EndCopyMeshAnimation(int32 SourceId);
+
+    /* 지금 떠 있는 분신들의 메시 컴포넌트를 OutComponents에 더한다 */
+    void GetCopyMeshComponents(TArray<UMeshComponent*>& OutComponents) const;
+
+private:
+    /* 기절·사망 또는 충돌 끄기 구간이면 캡슐의 Pawn 응답을 Ignore로, 둘 다 아니면 원래 응답으로 */
+    void RefreshCapsulePawnIgnore();
+
+    /* 숨김 구간이 하나라도 있으면 메시·장비를 숨기고, 없으면 숨긴 것만 되돌린다 */
+    void RefreshMeshHidden();
+
+    /* Source 메시와 같은 모양(메시·머티리얼·그림자)의 임시 메시 컴포넌트를 만든다. 등록·부착은 부르는 쪽이 한다 */
+    UMeshComponent* CreateCopyMeshComponent(const UMeshComponent* Source, UMaterialInterface* OverrideMaterial);
+
 private:
     // bServerBoneRefresh가 true면 서버에서 Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO(Update Rate Optimization)를 끔
     void ApplyServerBoneRefresh();
 #pragma endregion
 
 private:
-    /* SetIgnorePawnWhileDowned : 지금 Pawn을 무시 중인지, 무시하기 전 캡슐의 Pawn 응답 */
+    /* Pawn 무시 이유 : 기절·사망 중인지, 열려 있는 충돌 끄기 구간들의 출처(몽타주 인스턴스 ID) */
     bool bIgnoringPawnWhileDowned = false;
+    TArray<int32> MoveCollisionDisableSources;
+
+    /* 지금 캡슐이 Pawn을 무시하게 바꿔 둔 상태인지, 바꾸기 전 캡슐의 Pawn 응답 */
+    bool bCapsulePawnIgnored = false;
     TEnumAsByte<ECollisionResponse> SavedCapsulePawnResponse = ECR_Block;
+
+    /* 메시 숨김 : 열려 있는 숨김 구간들의 출처, 숨김 구간이 숨긴 메시 컴포넌트들(원래 숨겨져 있던 것은 넣지 않아 되돌리지 않는다) */
+    TArray<int32> HideMeshSources;
+    TArray<TWeakObjectPtr<UMeshComponent>> MeshesHiddenByNotify;
+    bool bEquipmentHiddenByNotify = false;
+
+    /* 분신 (구간마다 하나) */
+    UPROPERTY(Transient)
+    TArray<FROPCopyMeshInstance> CopyMeshInstances;
 
 private:
     /* 모션워핑 컴포넌트 */
@@ -112,6 +178,10 @@ private:
     /* 방어 구간 기록 컴포넌트 (서버 전용 데이터, 피격 판정이 조회한다) */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPDefenseWindowComponent> DefenseWindowComponent;
+
+    /* 머티리얼 연출 재생 컴포넌트 (각 머신에서 따로 재생, 복제 없음) */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPMaterialVaryingComponent> MaterialVaryingComponent;
 
 protected:
     /* 서버 판정 대상 여부 플래그

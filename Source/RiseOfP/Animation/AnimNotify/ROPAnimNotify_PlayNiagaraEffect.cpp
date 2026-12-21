@@ -53,6 +53,18 @@ namespace ROPNiagaraNotify
         {
             return MeshComp;
         }
+        // ⓪ 재생 메시에 붙은 메시 컴포넌트 (분신 메시에 붙은 무기 복사본 : 숨겨 둔 본체 무기보다 먼저)
+        TArray<USceneComponent*> MeshChildren;
+        MeshComp->GetChildrenComponents(false, MeshChildren);
+        for (USceneComponent* Child : MeshChildren)
+        {
+            UMeshComponent* ChildMesh = Cast<UMeshComponent>(Child);
+            if (ChildMesh && ChildMesh->GetOwner() == MeshComp->GetOwner() && ChildMesh->DoesSocketExist(SocketName))
+            {
+                return ChildMesh;
+            }
+        }
+
         const AActor* Owner = MeshComp->GetOwner();
         if (!Owner)
         {

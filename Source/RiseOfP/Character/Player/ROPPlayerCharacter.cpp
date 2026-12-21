@@ -4,7 +4,7 @@
 #include "ROPPlayerCharacter.h"
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Components/CapsuleComponent.h>
-#include <GameFramework/SpringArmComponent.h>
+#include <Character/Components/ROPSpringArmComponent.h>
 #include <Camera/CameraComponent.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPTargetLockComponent.h>
@@ -31,7 +31,7 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     :AROPCharacterBase(ObjectInitializer)
 {
     /* 스프링 암 컴포넌트 생성 및 설정 */
-    CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+    CameraBoom = CreateDefaultSubobject<UROPSpringArmComponent>(TEXT("CameraBoom"));
     check(nullptr != CameraBoom);
     CameraBoom->SetupAttachment(RootComponent);
     CameraBoom->TargetArmLength = 500.0f;

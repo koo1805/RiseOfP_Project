@@ -191,6 +191,13 @@ private:
     UFUNCTION()
     void OnComboMontageCancelled();
 
+    /* 몽타주 블렌드 아웃 시작 (끝까지 재생됐을 때만) : 몽타주 끝 연결이 있으면 여기서 넘어간다 */
+    UFUNCTION()
+    void OnComboMontageBlendOut();
+
+    /* 현재 동작에 몽타주 끝 연결(콤보 표, ApplyWindowTag = InputWindow.Apply.MontageEnd)이 있으면 그 동작으로 넘어간다. 넘어갔으면 true */
+    bool TryPlayFollowUp();
+
 private:
     UPROPERTY(Transient)
     TObjectPtr<UROPAbilityTask_AdvanceCombo> AdvanceComboTask;

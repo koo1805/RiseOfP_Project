@@ -26,5 +26,6 @@ UENUM(BlueprintType)
 enum class EROPSkillSelectionMode : uint8
 {
     SpecifiedSkill      UMETA(DisplayName = "지정 스킬"),
-    WeightedCandidates  UMETA(DisplayName = "가중치 스킬")
+    WeightedCandidates  UMETA(DisplayName = "가중치 스킬"),
+    ChosenSkill         UMETA(DisplayName = "선선택 스킬")
 };
