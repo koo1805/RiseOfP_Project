@@ -23,6 +23,11 @@ static TAutoConsoleVariable<int32> CVarROPNetClientFacing(
     TEXT("ROP.Net.ClientFacing"), 1,
     TEXT("1 = server uses the client's facing (yaw) sent with each move for remote players, 0 = server computes facing itself"));
 
+/* 1 = 낙하 추적 로그 (FallStart / Landed / 이벤트 없이 끝난 짧은 낙하) */
+static TAutoConsoleVariable<int32> CVarROPDebugFalling(
+    TEXT("ROP.Debug.Falling"), 0,
+    TEXT("1 = log fall tracking of the character movement component (FallStart / Landed with height / short falls without events)"));
+
 float UROPCharacterMovementComponent::GetMaxSpeed() const
 {
     /* 행동 불능(기절·사망) : 걸어서 움직이지 않는다 (몽타주 루트 모션은 별도로 적용된다) */
@@ -87,7 +92,15 @@ void UROPCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const
 	if (ROLE_Authority == GetOwnerRole())
 	{
 		OnPostUpdateMoveStateFlags();
+		UpdateSafeGroundTracking();
 	}
+
+    /* 질주 공격 판정용 기록. 조작 중인 클라이언트와 서버만 (다른 클라이언트의 화면은 이동을 계산하지 않는다) */
+    if (CharacterOwner && !CharacterOwner->bClientUpdating && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy)
+    {
+        RecordSprintMove();
+        UpdateFallTracking(OldLocation);
+    }
 
     /* 임시 측정용 (2026-12-15, ROP.Debug.ComboNet 2) : 루트 모션 몽타주 재생 중 이동 하나마다
        몽타주 위치 / 재생 속도 / 루트 모션 배율 / 위치를 찍는다. 서버와 클라이언트 로그를 MT(이동 시각)로 나란히 놓고 비교한다.
@@ -176,6 +189,19 @@ void UROPCharacterMovementComponent::UpdateAnimRootMotionTranslationScale()
     }
 
     float NewScale = 1.f;
+
+    /* 제자리 기절 (State.Downed.InPlace, 낙사) : 쓰러짐 몽타주의 루트 이동을 쓰지 않는다.
+       안전 지점으로 되돌려진 자리가 좁은 길이면 쓰러지는 동작의 이동(1.3 ~ 1.7 m)에 밀려 다시 떨어진다
+       (2026-12-20 시험 : 폭 2 m 계단으로 되돌아간 뒤 기절한 채 12 m 낙하).
+       태그는 기절 Ability가 서버와 조작 중인 클라이언트에서 각각 붙인다 */
+    if (HasOwnerGameplayTag(ROPGameplayTags::State_Downed_InPlace))
+    {
+        if (!FMath::IsNearlyZero(CharacterOwner->GetAnimRootMotionTranslationScale()))
+        {
+            CharacterOwner->SetAnimRootMotionTranslationScale(0.f);
+        }
+        return;
+    }
 
     /* 지금 루트 모션을 내는 몽타주의 재생 위치가 배율 구간 안인지 본다.
        (끊겨서 블렌드 아웃 중인 이전 몽타주는 루트 모션을 내지 않으므로 여기에 잡히지 않는다) */
@@ -319,6 +345,8 @@ void UROPCharacterMovementComponent::BindAbilitySystem(UAbilitySystemComponent* 
     MovementInputTagBindings.Add({ ROPGameplayTags::State_Guard_InputPress, EROPMovementInputFlags::Guard });
     MovementInputTagBindings.Add({ ROPGameplayTags::State_Action, EROPMovementInputFlags::Action });
     MovementInputTagBindings.Add({ ROPGameplayTags::State_UseAbility, EROPMovementInputFlags::UseAbility });
+    /* 반응 중 (낙하·착지 등) : 가드·질주 상태를 끈다 (속도 제한은 없다) */
+    MovementInputTagBindings.Add({ ROPGameplayTags::State_Reaction, EROPMovementInputFlags::Reaction });
     MovementInputTagBindings.Add({ ROPGameplayTags::State_TargetLock, EROPMovementInputFlags::Focus });
     /* 행동 불능 : 두 태그가 같은 플래그를 켠다 (OnMovementInputTagChanged가 둘 중 하나라도 있으면 켜 둔다) */
     MovementInputTagBindings.Add({ ROPGameplayTags::State_Downed, EROPMovementInputFlags::Incapacitated });
@@ -483,6 +511,9 @@ void UROPCharacterMovementComponent::UnbindAbilitySystem()
         SetActiveMovementStateFlags(EROPMovementStateFlags::None);
     }
 
+    PendingMoveCancelExpireTime = -1.0;
+    MoveCancelLeniencyEndTime = -1.0;
+
     UAbilitySystemComponent* ASC = BoundAbilitySystemComponent.Get();
 
     for (const FMovementInputTagBinding& Binding : MovementInputTagBindings)
@@ -504,6 +535,222 @@ bool UROPCharacterMovementComponent::IsSprinting() const
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Sprint);
 }
 
+bool UROPCharacterMovementComponent::WasSprintMovingWithin(float WithinSeconds) const
+{
+    const UWorld* World = GetWorld();
+    if (!World || LastSprintMoveTime < 0.0)
+    {
+        return false;
+    }
+
+    return World->GetTimeSeconds() - LastSprintMoveTime <= FMath::Max(0.f, WithinSeconds);
+}
+
+bool UROPCharacterMovementComponent::IsSprintMoving() const
+{
+    return IsSprinting() &&
+        IsMovingOnGround() &&
+        !GetCurrentAcceleration().IsNearlyZero() &&
+        Velocity.SizeSquared2D() > FMath::Square(MinSprintDrainSpeed);
+}
+
+void UROPCharacterMovementComponent::RecordSprintMove()
+{
+    const UWorld* World = GetWorld();
+    if (!World)
+    {
+        return;
+    }
+
+    const bool bSprintMoving = IsSprintMoving();
+    if (bSprintMoving)
+    {
+        LastSprintMoveTime = World->GetTimeSeconds();
+    }
+
+    /* 확인용 (ROP.Debug.ComboNet) : 질주 이동이 시작 / 끝날 때만 찍는다 */
+    if (bSprintMoving != bWasSprintMoving && ROPComboNetDebug::IsEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | SprintMove %s t=%.3f"),
+            *ROPComboNetDebug::Describe(CharacterOwner), bSprintMoving ? TEXT("START") : TEXT("END"), World->GetTimeSeconds());
+    }
+
+    bWasSprintMoving = bSprintMoving;
+}
+
+FVector UROPCharacterMovementComponent::GetAirControl(float DeltaTime, float TickAirControl, const FVector& FallAcceleration)
+{
+    if (bBlockAirControlWhileFalling && MinFallingHeightFromFloor > 0.f)
+    {
+        /* 가만히 있다가 h만큼 떨어졌을 때의 속도 = sqrt(2 * g * h). 원작 값(중력 배율 1.6, 80 cm)이면 약 500 cm/s */
+        const float CutoffFallSpeed = FMath::Sqrt(2.f * FMath::Abs(GetGravityZ()) * MinFallingHeightFromFloor);
+        if (Velocity.Z < -CutoffFallSpeed)
+        {
+            return FVector::ZeroVector;
+        }
+    }
+
+    return Super::GetAirControl(DeltaTime, TickAirControl, FallAcceleration);
+}
+
+void UROPCharacterMovementComponent::UpdateFallTracking(const FVector& OldLocation)
+{
+    if (!UpdatedComponent)
+    {
+        return;
+    }
+
+    const double CurrentZ = UpdatedComponent->GetComponentLocation().Z;
+
+    if (IsFalling())
+    {
+        if (!bTrackingFall)
+        {
+            bTrackingFall = true;
+            bFallStartSent = false;
+            FallApexZ = FMath::Max(OldLocation.Z, CurrentZ);
+        }
+        else
+        {
+            FallApexZ = FMath::Max(FallApexZ, CurrentZ);
+        }
+
+        /* 바닥이 충분히 멀어진 이동에서 한 번만 알린다. 낮은 턱이면 끝까지 보내지 않는다 */
+        if (!bFallStartSent && !HasFloorWithin(MinFallingHeightFromFloor))
+        {
+            bFallStartSent = true;
+
+            if (CVarROPDebugFalling.GetValueOnGameThread() != 0)
+            {
+                UE_LOG(LogROPAbility, Log, TEXT("Falling %s | FallStart z=%.1f apex=%.1f"), *ROPComboNetDebug::Describe(CharacterOwner), CurrentZ, FallApexZ);
+            }
+
+            SendMovementGameplayEvent(ROPGameplayTags::Event_Character_Movement_FallStart, 0.f);
+        }
+
+        return;
+    }
+
+    if (!bTrackingFall)
+    {
+        return;
+    }
+
+    /* 낙하 모드가 끝났다 */
+    const bool bNotify = bFallStartSent;
+    const float FallHeight = static_cast<float>(FMath::Max(0.0, FallApexZ - CurrentZ));
+
+    bTrackingFall = false;
+    bFallStartSent = false;
+
+    if (CVarROPDebugFalling.GetValueOnGameThread() != 0)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Falling %s | %s height=%.1f mode=%d"), *ROPComboNetDebug::Describe(CharacterOwner),
+            bNotify ? TEXT("Landed") : TEXT("ShortFall (no event)"), FallHeight, static_cast<int32>(MovementMode.GetValue()));
+    }
+
+    if (bNotify)
+    {
+        SendMovementGameplayEvent(ROPGameplayTags::Event_Character_Movement_Landed, FallHeight);
+    }
+}
+
+bool UROPCharacterMovementComponent::HasFloorWithin(float Distance) const
+{
+    const UWorld* World = GetWorld();
+    if (!World || !UpdatedComponent || !CharacterOwner)
+    {
+        return false;
+    }
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPFallFloorCheck), false, CharacterOwner);
+    FCollisionResponseParams ResponseParams;
+    InitCollisionParams(QueryParams, ResponseParams);
+
+    /* 다른 캐릭터는 바닥으로 치지 않는다 (위치가 서버와 클라이언트에서 지연만큼 달라 판단이 갈린다) */
+    ResponseParams.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+
+    /* 캡슐 모양 그대로 아래로 쓸어 본다. 중심 아래로 선 하나만 쏘면 캡슐 가장자리가 걸칠 턱(계단 옆으로 내려설 때의 아래 칸)을 놓쳐
+       20~40 cm짜리 낙하에도 낙하 시작을 알렸다 (2026-12-19 로그). 반지름은 옆에 붙은 벽이 걸리지 않을 만큼만(2 cm) 줄인다.
+       (90%로 줄였을 때는 캡슐 테두리로 아래 칸 모서리에 걸치는 경우를 여전히 놓쳤다) */
+    const float FullRadius = CharacterOwner->GetSimpleCollisionRadius();
+    const float Radius = FMath::Max(FullRadius - 2.f, FullRadius * 0.5f);
+    const float HalfHeight = FMath::Max(CharacterOwner->GetSimpleCollisionHalfHeight(), Radius);
+    const FVector Start = UpdatedComponent->GetComponentLocation();
+    const FVector End = Start - FVector(0.0, 0.0, Distance);
+
+    FHitResult Hit;
+    return World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, UpdatedComponent->GetCollisionObjectType(),
+        FCollisionShape::MakeCapsule(Radius, HalfHeight), QueryParams, ResponseParams);
+}
+
+void UROPCharacterMovementComponent::UpdateSafeGroundTracking()
+{
+    const UWorld* World = GetWorld();
+    if (!World || !UpdatedComponent || !CharacterOwner || !CharacterOwner->IsPlayerControlled())
+    {
+        return;
+    }
+
+    const double Now = World->GetTimeSeconds();
+    if (LastSafeGroundRecordTime >= 0.0 && Now - LastSafeGroundRecordTime < SafeGroundRecordInterval)
+    {
+        return;
+    }
+
+    /* 걸을 수 있는 바닥에 서 있고, 쓰러져 있지 않을 때만 */
+    if (!IsMovingOnGround() || !CurrentFloor.IsWalkableFloor() || IsIncapacitated())
+    {
+        return;
+    }
+
+    /* 지금 움직이고 있는 바닥(승강기 등)은 나중에 그 자리에 없을 수 있다.
+       모빌리티가 Movable인지로 거르면 안 된다 : 고정된 바닥인데 Movable로 놓인 메시가 흔하다
+       (2026-12-20 시험 맵의 Floor가 Movable이라 평지에서는 기록이 하나도 안 됐다) */
+    const UPrimitiveComponent* FloorComponent = CurrentFloor.HitResult.GetComponent();
+    if (!FloorComponent || !FloorComponent->GetComponentVelocity().IsNearlyZero(1.f))
+    {
+        return;
+    }
+
+    SafeGroundRecords[1] = SafeGroundRecords[0];
+    SafeGroundRecords[0].Location = UpdatedComponent->GetComponentLocation();
+    SafeGroundRecords[0].Rotation = UpdatedComponent->GetComponentRotation();
+    SafeGroundRecords[0].bValid = true;
+    LastSafeGroundRecordTime = Now;
+}
+
+bool UROPCharacterMovementComponent::GetLastSafeGroundTransform(FVector& OutLocation, FRotator& OutRotation) const
+{
+    const FSafeGroundRecord& Record = SafeGroundRecords[1].bValid ? SafeGroundRecords[1] : SafeGroundRecords[0];
+    if (!Record.bValid)
+    {
+        return false;
+    }
+
+    OutLocation = Record.Location;
+    OutRotation = Record.Rotation;
+    return true;
+}
+
+void UROPCharacterMovementComponent::SendMovementGameplayEvent(const FGameplayTag& EventTag, float Magnitude) const
+{
+    IAbilitySystemInterface* AbilitySystemInterface = Cast<IAbilitySystemInterface>(CharacterOwner);
+    UAbilitySystemComponent* ASC = AbilitySystemInterface ? AbilitySystemInterface->GetAbilitySystemComponent() : nullptr;
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    FGameplayEventData Payload;
+    Payload.EventTag = EventTag;
+    Payload.Instigator = CharacterOwner;
+    Payload.Target = CharacterOwner;
+    Payload.EventMagnitude = Magnitude;
+
+    ASC->HandleGameplayEvent(EventTag, &Payload);
+}
+
 bool UROPCharacterMovementComponent::IsActionWalking() const
 {
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Action);
@@ -519,6 +766,11 @@ bool UROPCharacterMovementComponent::IsUsingAbility() const
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::UseAbility);
 }
 
+bool UROPCharacterMovementComponent::IsReacting() const
+{
+    return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Reaction);
+}
+
 bool UROPCharacterMovementComponent::IsIncapacitated() const
 {
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Incapacitated);
@@ -532,6 +784,22 @@ bool UROPCharacterMovementComponent::IsImmobile() const
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
 {
     MovementInputFlags = InNetworkMoveData.MovementInputFlags;
+
+    /* 서버 : 클라이언트의 Reaction 입력 플래그가 처음 실린 이동.
+       클라이언트는 낙하가 시작된 이동을 계산한 뒤에 하던 행동을 끊으므로, 이 플래그는 "행동을 끊은 뒤의 첫 이동"에 실린다.
+       서버의 낙하 Ability가 이 이동을 처리하기 직전에 행동을 끊으면 클라이언트와 같은 이동이 된다
+       (서버 자신의 낙하 감지는 턱 모서리에서 이동 한두 개 어긋날 수 있다 : 2026-12-19 지연 로그, 대시 중 낙하 40 cm) */
+    if (CharacterOwner && CharacterOwner->HasAuthority() && !CharacterOwner->bClientUpdating)
+    {
+        const bool bReactionInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Reaction);
+        const bool bStarted = bReactionInput && !bServerPrevReactionInput;
+        bServerPrevReactionInput = bReactionInput;
+
+        if (bStarted)
+        {
+            OnServerReactionInputStarted.Broadcast();
+        }
+    }
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_FacingUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
@@ -594,17 +862,56 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MoveCancel(const FVector& 
         return;
     }
 
-    if (!EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::MoveCancel) || NewAccel.IsNearlyZero())
+    const UWorld* World = GetWorld();
+    const double Now = World ? World->GetTimeSeconds() : 0.0;
+
+    /* 이번 이동에 실려 온 요청 / 앞선 이동의 요청을 아직 처리하지 못해 기다리는 중 */
+    const bool bRequested = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::MoveCancel) && !NewAccel.IsNearlyZero();
+    const bool bWaiting = PendingMoveCancelExpireTime >= 0.0 && Now <= PendingMoveCancelExpireTime;
+    if (!bRequested && !bWaiting)
     {
+        if (PendingMoveCancelExpireTime >= 0.0 && ROPComboNetDebug::IsEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveCancel IGNORED (move window did not open within the wait time)"), *ROPComboNetDebug::Describe(CharacterOwner));
+        }
+
+        PendingMoveCancelExpireTime = -1.0;
         return;
     }
 
     UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(BoundAbilitySystemComponent.Get());
     const bool bEnded = ASC && ASC->EndAbilitiesInMoveWindow();
 
-    if (!bEnded && ROPComboNetDebug::IsEnabled())
+    if (bEnded)
     {
-        UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveCancel IGNORED (no ability with the move window open)"), *ROPComboNetDebug::Describe(CharacterOwner));
+        if (!bRequested && ROPComboNetDebug::IsEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveCancel RESOLVED (window opened after wait)"), *ROPComboNetDebug::Describe(CharacterOwner));
+        }
+
+        /* 이동 입력으로 동작을 끝낸 직후에는 잠시 클라이언트 위치를 받아들인다.
+            - 기다렸다 끝낸 경우 : 서버가 이동 한두 개 늦게 걷기 시작해 가속 동안 2 ~ 7 cm 벌어진다
+            - 바로 끝낸 경우 : 서버의 몽타주가 클라이언트보다 이동 하나쯤 뒤에 있었다면(동작을 보관했다 시작한 경우 등)
+              같은 이동에서 끝내도 루트 모션이 그만큼 덜 재생돼 약 2 cm 남는다. 동작 중에는 위치 채택이 메우지만
+              끝나는 순간 태그가 빠져 보정이 났다 (2026-12-19 지연 로그 : 강착지 -> 선입력 대시 -> 이동으로 끝냄) */
+        MoveCancelLeniencyEndTime = Now + MoveCancelLeniencyTime;
+
+        PendingMoveCancelExpireTime = -1.0;
+        return;
+    }
+
+    /* 서버의 구간이 아직 열리지 않았다. 서버의 몽타주가 클라이언트보다 조금 뒤에 있을 수 있다
+       (이동 계산 도중에 시작한 루트 모션 몽타주는 클라이언트 쪽이 한 틱 앞선다 : 2026-12-19 강착지 지연 로그.
+        요청은 끝낸 이동 하나에만 실리므로 그대로 버리면 서버만 동작을 끝까지 재생해 위치가 크게 벌어진다).
+       잠시 기다렸다가 구간이 열리는 이동에서 끝낸다 */
+    if (bRequested)
+    {
+        PendingMoveCancelExpireTime = Now + MoveCancelWindowWaitTime;
+
+        if (ROPComboNetDebug::IsEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | MoveCancel HOLD (move window not open yet, wait %.2f s)"), *ROPComboNetDebug::Describe(CharacterOwner), MoveCancelWindowWaitTime);
+        }
     }
 }
 
@@ -612,12 +919,7 @@ void UROPCharacterMovementComponent::OnPostUpdateMoveStateFlags()
 {
 	EROPMovementStateFlags NewActiveFlags = EROPMovementStateFlags::None;
 
-	const bool bMoving =
-		IsMovingOnGround() &&
-		!GetCurrentAcceleration().IsNearlyZero() &&
-		Velocity.SizeSquared2D() > FMath::Square(MinSprintDrainSpeed);
-
-	if (IsSprinting() && bMoving)
+	if (IsSprintMoving())
 	{
 		NewActiveFlags |= EROPMovementStateFlags::Sprint;
 	}
@@ -728,11 +1030,21 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
         NewStateFlags |= EROPMovementStateFlags::UseAbility;
     }
 
+    /* Reaction : Action과 같은 방식. 반응 중 (낙하·착지 등).
+       속도 제한은 없지만 아래에서 가드·질주 상태를 끈다. */
+    const bool bReactionInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Reaction);
+    const bool bReactionForcedByServer = bIsAuthority && HasOwnerGameplayTag(ROPGameplayTags::State_Reaction);
+    const bool bReaction = bReactionInput || bReactionForcedByServer;
+    if (bReaction)
+    {
+        NewStateFlags |= EROPMovementStateFlags::Reaction;
+    }
+
     /* Guard : Action과 같은 방식. 입력 플래그를 따르되 서버는 자신의 태그로도 검사한다.
        행동 중이거나 전신 어빌리티 실행 중에는 가드 이동 상태가 되지 않는다. */
     const bool bGuardInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Guard);
     const bool bGuardForcedByServer = bIsAuthority && HasOwnerGameplayTag(ROPGameplayTags::State_Guard_InputPress);
-    const bool bGuard = (bGuardInput || bGuardForcedByServer) && !bAction && !bUseAbility && !bIncapacitated;
+    const bool bGuard = (bGuardInput || bGuardForcedByServer) && !bAction && !bUseAbility && !bReaction && !bIncapacitated;
     if (bGuard)
     {
         NewStateFlags |= EROPMovementStateFlags::Guard;
@@ -741,7 +1053,7 @@ EROPMovementStateFlags UROPCharacterMovementComponent::ResolveMovementStateFlags
     /* Sprint : 입력이 켜져 있고, 행동/전신 어빌리티/가드 중이 아니고, 질주 차단 태그가 없을 때만 실제 질주 상태가 된다.
        행동/전신 어빌리티/가드 중에는 질주 상태 자체가 꺼지므로 스태미나 소모 등 질주에 딸린 처리도 함께 멈춘다.
        질주 어빌리티는 끝나지 않으므로, 질주 키를 누른 채 가드를 풀면 바로 질주로 돌아간다. */
-    const bool bSprint = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Sprint) && !bAction && !bUseAbility && !bGuard && !bIncapacitated && !IsSprintBlocked();
+    const bool bSprint = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Sprint) && !bAction && !bUseAbility && !bReaction && !bGuard && !bIncapacitated && !IsSprintBlocked();
     if (bSprint)
     {
         NewStateFlags |= EROPMovementStateFlags::Sprint;
@@ -878,6 +1190,15 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     /* 누적은 시간이 지나면 줄어든다 */
     AttackClientPositionAccumulated = FMath::Max(0.f, AttackClientPositionAccumulated - AttackClientPositionBudgetRecoverRate * DeltaTime);
 
+    /* 서버가 먼저 시작하는 동작(기절, 일어나기) : 태그가 붙어 있던 마지막 시각을 기억한다 (태그가 빠진 뒤의 유예에 쓴다) */
+    const UWorld* World = GetWorld();
+    const double Now = World ? World->GetTimeSeconds() : 0.0;
+    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp);
+    if (bServerDrivenMotion)
+    {
+        LastServerDrivenMotionTime = Now;
+    }
+
     const bool bExceeds = Super::ServerExceedsAllowablePositionError(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation, ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
     if (!bExceeds)
     {
@@ -890,8 +1211,25 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         return true;
     }
 
-    /* 공격과 회피 : 둘 다 루트 모션으로 몬스터 캡슐에 밀고 들어갈 수 있다 */
-    if (!HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack) && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Dodge))
+    /* 공격과 회피 : 둘 다 루트 모션으로 몬스터 캡슐에 밀고 들어갈 수 있다.
+       착지 동작 : 이동 계산 도중에 시작하는 몽타주라 클라이언트가 한 틱 앞서고(강착지 루트 모션 약 10 cm),
+       이동 허용으로 끝낼 때 서버가 구간이 열리기를 기다리는 한두 이동 동안 클라이언트만 걷는다 */
+    /* 서버가 Move Cancel을 기다렸다 끝낸 직후 (OnMoveAutonomous_MoveCancel) */
+    const bool bAfterDelayedMoveCancel = World && MoveCancelLeniencyEndTime >= 0.0 && Now <= MoveCancelLeniencyEndTime;
+
+    /* 기절 / 일어나기 : 서버가 먼저 몽타주(루트 모션)를 시작하고 클라이언트는 그 통보가 올 때까지 하던 동작을 계속한다.
+       통보가 온 뒤에도 클라이언트의 몽타주는 지연만큼 늦게 시작해 지연만큼 늦게 끝나므로, 그동안 이동마다 위치가 어긋난다
+       (2026-12-20 지연 200ms : 낙하 기절 0.7초 동안 15 ~ 53 cm 보정 45번, 일어나기 1초 동안 10 ~ 20 cm 보정 54번).
+       쓰러져 있거나 일어나는 동안은 조작할 수 없으므로 한도 안에서 클라이언트 위치를 따른다.
+       서버에서 태그가 빠진 뒤에도 클라이언트의 몽타주가 끝날 때까지(ServerDrivenMotionLeniencyTailTime) 이어 간다 */
+    const bool bServerDrivenMotionLeniency = bServerDrivenMotion
+        || (World && LastServerDrivenMotionTime >= 0.0 && Now - LastServerDrivenMotionTime <= ServerDrivenMotionLeniencyTailTime);
+
+    if (!bAfterDelayedMoveCancel
+        && !bServerDrivenMotionLeniency
+        && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack)
+        && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Dodge)
+        && !HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_Landing))
     {
         return true;
     }

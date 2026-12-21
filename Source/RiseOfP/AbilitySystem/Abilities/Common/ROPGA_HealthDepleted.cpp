@@ -11,6 +11,8 @@
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <GlobalDefines/ROPLogDefines.h>
+#include <Animation/AnimMontage.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Player/Input/ROPInputComponent.h>
@@ -41,6 +43,15 @@ UROPGA_HealthDepleted::UROPGA_HealthDepleted()
     CancelAbilitiesWithTag.AppendTags(InterruptTags);
     BlockAbilitiesWithTag.AppendTags(InterruptTags);
 
+    /* 낙하 / 착지 동작도 끊는다 (낙하 피해로 쓰러지면 착지 몽타주 대신 쓰러짐 몽타주가 나와야 한다).
+       서버에서는 착지 Ability가 아직 서버의 착지를 기다리는 중일 수 있고, 조작 중인 클라이언트는 이미 착지 몽타주를 재생 중이다.
+       쓰러져 있는 동안의 발동은 두 Ability가 스스로 막는다 (ActivationBlockedTags State.Downed) */
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Falling);
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Land);
+
+    FallDownedLightDirection = ROPGameplayTags::State_FallDirection_Back;
+    FallDownedHeavyDirection = ROPGameplayTags::State_FallDirection_Front;
+
     /* 이미 죽었으면 발동하지 않는다 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
 }
@@ -61,6 +72,18 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
 
     /* 쓰러진 방향 : 이벤트 데이터는 서버와 조작 중인 클라이언트에 같이 오므로 양쪽이 같은 방향을 고른다 */
     FallDirection = UROPGameplayFunctionLibrary::ResolveFallDirection(GetAvatarActorFromActorInfo(), DepletedEventData.Instigator.Get());
+
+    /* 낙하 피해로 쓰러진 경우 : 전용 몽타주가 있으면 그것을 쓰고, 일어날 때의 방향은 그 몽타주의 누운 자세에 맞춘다.
+       피해 종류 태그는 이벤트 데이터(InstigatorTags)로 서버와 조작 중인 클라이언트에 같이 온다 */
+    const FName FallDownedActionName = ResolveFallDownedActionName();
+    if (!FallDownedActionName.IsNone())
+    {
+        const FGameplayTag& FallDownedDirection = IsHeavyFallDamage() ? FallDownedHeavyDirection : FallDownedLightDirection;
+        if (FallDownedDirection.IsValid())
+        {
+            FallDirection = FallDownedDirection;
+        }
+    }
 
     const bool bServer = HasAuthority(&ActivationInfo);
 
@@ -88,6 +111,14 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_FallDirection_Back);
     ASC->AddLooseGameplayTag(FallDirection);
 
+    /* 낙사 : 되돌려진 자리에서 제자리로 쓰러진다 (이동 컴포넌트가 이 태그 동안 쓰러짐 몽타주의 루트 이동을 0으로 둔다).
+       서버와 조작 중인 클라이언트가 각각 붙이고 Ability가 끝날 때 뗀다 */
+    if (DepletedEventData.InstigatorTags.HasTag(ROPGameplayTags::Damage_Type_Fall_OutOfWorld))
+    {
+        ASC->AddLooseGameplayTag(ROPGameplayTags::State_Downed_InPlace);
+        bAddedInPlaceTag = true;
+    }
+
     /* 셀프 소생 입력은 서버가 붙이는 State.Downed.Settled를 따른다 (조작 중인 머신) */
     if (IsLocallyControlled())
     {
@@ -105,7 +136,19 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     /* 기절 몽타주 : 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생한다.
        몽타주는 자동 블렌드 아웃이 꺼져 있어 마지막 자세로 멈춰 있다.
        끝나도 Ability는 계속 기절 상태로 남는다 (소생 Ability가 취소하거나 출혈 사망까지) */
-    if (UAnimMontage* DownedMontage = FindActionMontage(UROPGameplayFunctionLibrary::MakeDirectionalActionName(DownedActionName, FallDirection)))
+    const FName DownedMontageActionName = FallDownedActionName.IsNone()
+        ? UROPGameplayFunctionLibrary::MakeDirectionalActionName(DownedActionName, FallDirection)
+        : FallDownedActionName;
+
+    /* 확인용 (ROP.Debug.Falling) : 서버와 조작 중인 클라이언트가 같은 쓰러짐 몽타주를 고르는지 */
+    static const IConsoleVariable* FallingCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.Falling"));
+    if (FallingCVar && FallingCVar->GetInt() != 0)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Falling [%s] | Downed action=%s montage=%s direction=%s damageTags=%s"), bServer ? TEXT("S") : TEXT("C"),
+            *DownedMontageActionName.ToString(), *GetNameSafe(FindActionMontage(DownedMontageActionName)), *FallDirection.ToString(), *DepletedEventData.InstigatorTags.ToStringSimple());
+    }
+
+    if (UAnimMontage* DownedMontage = FindActionMontage(DownedMontageActionName))
     {
         UAbilityTask_PlayMontageAndWait* DownedMontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, DownedMontage);
         if (DownedMontageTask)
@@ -136,6 +179,27 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
             BleedOutTask->ReadyForActivation();
         }
     }
+}
+
+FName UROPGA_HealthDepleted::ResolveFallDownedActionName() const
+{
+    const FGameplayTagContainer& DamageTags = DepletedEventData.InstigatorTags;
+
+    /* 낙사는 안전 지점으로 되돌려진 뒤 쓰러지는 것이라 떨어져 부딪히는 몽타주가 맞지 않는다 -> 일반 쓰러짐 */
+    if (!DamageTags.HasTag(ROPGameplayTags::Damage_Type_Fall) || DamageTags.HasTag(ROPGameplayTags::Damage_Type_Fall_OutOfWorld))
+    {
+        return NAME_None;
+    }
+
+    const FName ActionName = IsHeavyFallDamage() ? FallDownedHeavyActionName : FallDownedLightActionName;
+
+    /* 몽타주가 없으면 일반 쓰러짐으로 */
+    return (!ActionName.IsNone() && FindActionMontage(ActionName)) ? ActionName : NAME_None;
+}
+
+bool UROPGA_HealthDepleted::IsHeavyFallDamage() const
+{
+    return DepletedEventData.InstigatorTags.HasTag(ROPGameplayTags::Damage_Type_Fall_Heavy);
 }
 
 void UROPGA_HealthDepleted::SendDeathEvent()
@@ -187,6 +251,15 @@ void UROPGA_HealthDepleted::EndAbility(const FGameplayAbilitySpecHandle Handle, 
             SettledEffectHandle.Invalidate();
         }
         bSettled = false;
+
+        if (bAddedInPlaceTag)
+        {
+            if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+            {
+                ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Downed_InPlace);
+            }
+            bAddedInPlaceTag = false;
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

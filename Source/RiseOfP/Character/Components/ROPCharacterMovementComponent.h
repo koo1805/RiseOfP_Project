@@ -100,6 +100,16 @@ private:
     /* 행동 불능(기절·사망) 상태면 회전하지 않는다 (컨트롤러 방향·이동 방향·잠금 대상 모두) */
     virtual void PhysicsRotation(float DeltaTime) override;
 
+    /**
+     * 공중 조작 (낙하 중 이동 입력이 속도를 바꾸는 정도).
+     * 떨어지는 속도가 "MinFallingHeightFromFloor만큼 떨어졌을 때의 속도"를 넘으면 조작을 0으로 한다.
+     *  - 낮은 턱·계단을 내려설 때는 평소처럼 조작된다 (AirControl 값 그대로).
+     *  - 그보다 높이 떨어지면 떨어지기 시작한 방향과 속도로만 움직이고 방향키는 먹지 않는다.
+     * 속도(Velocity)는 이동 기록에 실려 서버·조작 중인 클라이언트·보정 후 재실행이 모두 같은 값으로 계산하므로
+     * 입력 플래그나 태그 없이 같은 결과가 나온다. (낙하 Ability의 태그로 막으면 서버 발동이 이동 하나 늦는 만큼 어긋난다)
+     */
+    virtual FVector GetAirControl(float DeltaTime, float TickAirControl, const FVector& FallAcceleration) override;
+
 public:
     /**
      * 캐릭터가 자신의 ASC를 알게 된 시점에 호출한다. (플레이어: PlayerState 지정 시)
@@ -108,6 +118,7 @@ public:
      *  - State.Guard.InputPress         -> 입력 플래그 Guard
      *  - State.Action (및 하위 태그)  -> 입력 플래그 Action
      *  - State.UseAbility (및 하위 태그) -> 입력 플래그 UseAbility
+     *  - State.Reaction (및 하위 태그)   -> 입력 플래그 Reaction (낙하·착지 등)
      *  - State.TargetLock             -> 입력 플래그 Focus
      * 어빌리티는 태그만 붙이면 되고, 이동 컴포넌트를 직접 호출하지 않는다.
      * 이미 다른 ASC에 연결되어 있으면 먼저 해제한다.
@@ -129,6 +140,10 @@ public:
     UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
     bool IsUsingAbility() const;
 
+    /* 현재 반응 중(낙하·착지 등)인지 여부 반환 (이동 상태 플래그 기준) */
+    UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
+    bool IsReacting() const;
+
     /* 현재 행동 불능(기절·사망) 상태인지 여부 반환 (이동 상태 플래그 기준) */
     UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
     bool IsIncapacitated() const;
@@ -142,6 +157,13 @@ public:
     UFUNCTION(BlueprintCallable, Category = "ROP | Locomotion")
     bool IsSprinting() const;
 
+    /**
+     * 지금부터 WithinSeconds초 안에 실제로 질주 이동을 했는지 (질주 공격 판정용).
+     * 조작 중인 클라이언트와 서버가 각자 자기 이동으로 기록한 시각을 본다 (RecordSprintMove).
+     * 시각은 그 머신의 월드 시간이라 머신끼리 비교하지 않는다.
+     */
+    bool WasSprintMovingWithin(float WithinSeconds) const;
+
 public:
     /* 현재 이동 입력 플래그(입력 의도) 반환 */
     FORCEINLINE EROPMovementInputFlags GetMovementInputFlags() const { return MovementInputFlags; }
@@ -149,8 +171,22 @@ public:
     /* 현재 이동 상태 플래그(실제 상태) 반환 */
     FORCEINLINE EROPMovementStateFlags GetMovementStateFlags() const { return MovementStateFlags; }
 
+    /**
+     * 지금 진행 중인 낙하에서 이 머신이 낙하 시작(Event.Character.Movement.FallStart)을 이미 알렸는지.
+     * 낙하 모드에 들어간 이동과 낙하 시작을 알리는 이동은 다를 수 있다 (턱 모서리에 캡슐이 걸쳐 있는 동안은 알리지 않는다).
+     * 서버의 낙하 Ability가 "자기 쪽 낙하 시작을 기다릴지"를 정할 때 쓴다.
+     */
+    FORCEINLINE bool HasNotifiedFallStart() const { return bTrackingFall && bFallStartSent; }
+
     /* 현재 실제 수행중인 이동 상태 반환(Authority 전용) */
     FORCEINLINE EROPMovementStateFlags GetActiveMovementStateFlags() const { return ActiveMovementStateFlags; }
+
+    /**
+     * 서버 : 마지막 안전 지점 (낙사했을 때 되돌릴 자리). 기록이 없으면 false.
+     * 걸을 수 있는 고정된 바닥에 서 있을 때 SafeGroundRecordInterval마다 기록하고, 가장 최근 기록의 하나 앞 기록을 돌려준다
+     * (떨어지기 직전의 낭떠러지 끝이 아니라 조금 안쪽 자리가 되게).
+     */
+    bool GetLastSafeGroundTransform(FVector& OutLocation, FRotator& OutRotation) const;
 
     /**
      * 서버가 마지막으로 처리한(지금 처리 중인) 원격 플레이어 이동의 클라이언트 시각.
@@ -167,6 +203,15 @@ public:
 
     /* 서버 : 클라이언트 이동 시각이 되돌려짐 (GetServerClientMoveTimeStamp로 받은 시각을 기록해 둔 쪽이 연결한다) */
     FOnServerClientMoveTimeStampReset OnServerClientMoveTimeStampReset;
+
+    /**
+     * 서버 : 원격 플레이어의 이동 패킷에 Reaction 입력 플래그가 처음 실린 이동을 처리하기 직전.
+     * 낙하 Ability가 이때 하던 행동을 끊는다 (클라이언트가 행동을 끊은 뒤의 첫 이동과 같은 이동).
+     */
+    FSimpleMulticastDelegate OnServerReactionInputStarted;
+
+    /* 서버 : 지금 처리하는(마지막으로 처리한) 원격 플레이어 이동에 Reaction 입력 플래그가 실려 있는지 */
+    FORCEINLINE bool HasServerReactionInput() const { return bServerPrevReactionInput; }
 
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
@@ -200,6 +245,13 @@ private:
     /* OnMovementUpdated 후 상태 플래그 업데이트 (Authority 전용) */
     void OnPostUpdateMoveStateFlags();
 
+    /* 지금 이동이 실제 질주 이동인지 : 질주 상태 + 지면 + 이동 입력 + 최소 속도(MinSprintDrainSpeed) */
+    bool IsSprintMoving() const;
+
+    /* 실제 질주 이동이면 그 시각을 기록한다 (조작 중인 클라이언트와 서버, OnMovementUpdated.
+       보정 후 재실행은 과거 이동을 다시 계산하는 것이라 기록하지 않는다) */
+    void RecordSprintMove();
+
     /**
      * 실제 수행 중인 이동 상태 플래그 변경 (Authority 전용).
      * 값이 바뀌면 OnActiveMovementStateChanged를 알리고, 상태별 시작/종료 시 Owner의 ASC로 GameplayEvent를 보낸다.
@@ -218,6 +270,24 @@ private:
      * 다른 클라이언트의 화면(SimulatedProxy)은 엔진이 이 값을 복제해 주므로 건드리지 않는다.
      */
     void UpdateAnimRootMotionTranslationScale();
+
+    /**
+     * 낙하 추적 (이동 하나가 끝날 때마다, 조작 중인 머신과 서버. 보정 후 재실행과 다른 클라이언트의 화면은 제외).
+     * 낙하 모드(MOVE_Falling)에 들어가면 가장 높았던 지점을 기억하고, 발밑 MinFallingHeightFromFloor 안에 바닥이 없으면
+     * Event.Character.Movement.FallStart를 한 번 보낸다. (낮은 턱·계단을 내려갈 때는 보내지 않는다)
+     * 낙하 모드가 끝나면, FallStart를 보낸 낙하에 한해 Event.Character.Movement.Landed를 보낸다. (EventMagnitude = 떨어진 높이 cm)
+     * 어빌리티(낙하 / 착지)가 이 이벤트로 발동한다. 이동 컴포넌트는 몽타주나 어빌리티를 직접 건드리지 않는다.
+     */
+    void UpdateFallTracking(const FVector& OldLocation);
+
+    /* 발밑 Distance(cm) 안에 바닥이 있는지 (캡슐 모양을 아래로 쓸어 봄, 캡슐의 충돌 설정 기준, 다른 캐릭터는 바닥으로 치지 않는다) */
+    bool HasFloorWithin(float Distance) const;
+
+    /* 서버 : 안전 지점 기록 (이동 하나가 끝날 때마다. 조건이 맞고 기록 간격이 지났을 때만 기록한다) */
+    void UpdateSafeGroundTracking();
+
+    /* Owner의 ASC로 이동 이벤트를 보낸다 (Instigator / Target = Owner) */
+    void SendMovementGameplayEvent(const FGameplayTag& EventTag, float Magnitude) const;
 
     /* 질주 차단 태그(State.Sprint.Block 및 하위 태그) 보유 여부 */
     bool IsSprintBlocked() const;
@@ -269,6 +339,12 @@ private:
     UPROPERTY(Replicated)
     EROPMovementStateFlags MovementStateFlags = EROPMovementStateFlags::None;
 
+    /* 마지막으로 실제 질주 이동을 한 월드 시각 (조작 중인 클라이언트와 서버 각자, 음수 = 없음) */
+    double LastSprintMoveTime = -1.0;
+
+    /* 직전 이동이 질주 이동이었는지 (확인용 로그가 시작 / 끝을 찍을 때만 쓴다) */
+    bool bWasSprintMoving = false;
+
 private:
     /* Sprint 이동 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
@@ -289,6 +365,40 @@ private:
     /* 질주 상태를 판단하는 최소 수평 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
     float MinSprintDrainSpeed = 200.f;
+
+    /* 낙하로 치는 최소 높이(cm). 발밑 이 거리 안에 바닥이 있으면 낙하 동작을 시작하지 않는다.
+       원작 값 80 (캐릭터 BP MinFallingHeightFromFloor, FallingMotionTransitionInfo _least_landing_height) */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Falling", meta = (ClampMin = "0.0"))
+    float MinFallingHeightFromFloor = 80.f;
+
+    /* 켜면 MinFallingHeightFromFloor만큼 떨어진 뒤부터 공중 조작을 막는다 (GetAirControl). 끄면 AirControl 값 그대로 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Falling")
+    bool bBlockAirControlWhileFalling = true;
+
+private:
+    /* 낙하 추적 상태 (UpdateFallTracking, 각 머신이 따로 가진다) */
+    bool bTrackingFall = false;      /* 낙하 모드에 들어와 있다 */
+    bool bFallStartSent = false;     /* 이번 낙하에서 FallStart를 보냈다 */
+    double FallApexZ = 0.0;          /* 이번 낙하에서 가장 높았던 캡슐 중심 높이 */
+
+private:
+    /* 안전 지점을 기록하는 간격 (초). 되돌릴 때는 하나 앞 기록을 쓰므로 떨어지기 1 ~ 2 간격 전의 자리로 돌아간다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Falling", meta = (ClampMin = "0.1"))
+    float SafeGroundRecordInterval = 1.f;
+
+    /* 안전 지점 기록 한 칸 (서버) */
+    struct FSafeGroundRecord
+    {
+        FVector Location = FVector::ZeroVector;
+        FRotator Rotation = FRotator::ZeroRotator;
+        bool bValid = false;
+    };
+
+    /* [0] = 가장 최근, [1] = 그 앞 */
+    FSafeGroundRecord SafeGroundRecords[2];
+
+    /* 마지막으로 기록한 월드 시각 (음수 = 없음) */
+    double LastSafeGroundRecordTime = -1.0;
 
 private:
     /**
@@ -314,6 +424,39 @@ private:
 
     /* 이번 이동에서 받아들이기로 한 차이. ServerExceedsAllowablePositionError가 정하고 ServerShouldUseAuthoritativePosition이 쓴다 */
     float PendingAcceptedClientError = -1.f;
+
+private:
+    /**
+     * Move Cancel 요청이 왔는데 서버의 이동 허용 구간이 아직 열리지 않았을 때 기다리는 시간(초, 서버).
+     * 이 시간 안에 구간이 열리는 이동에서 동작을 끝낸다. 지나면 요청을 버린다. 0이면 기다리지 않는다.
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Move Cancel", meta = (ClampMin = "0.0"))
+    float MoveCancelWindowWaitTime = 0.2f;
+
+    /* 기다리는 Move Cancel 요청의 만료 시각 (서버 월드 시간, 음수 = 없음) */
+    double PendingMoveCancelExpireTime = -1.0;
+
+    /* 서버가 Move Cancel을 기다렸다 끝낸 뒤, 클라이언트 위치를 받아들이는 시간(초). 한도는 공격 중 위치 채택과 같다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Move Cancel", meta = (ClampMin = "0.0"))
+    float MoveCancelLeniencyTime = 0.3f;
+
+    /* 위 시간이 끝나는 시각 (서버 월드 시간, 음수 = 없음) */
+    double MoveCancelLeniencyEndTime = -1.0;
+
+    /**
+     * 서버가 먼저 시작하는 동작(기절, 일어나기)의 상태 태그가 빠진 뒤에도 클라이언트 위치를 받아들이는 시간(초).
+     * 그런 동작은 클라이언트의 몽타주가 지연만큼 늦게 시작해 지연만큼 늦게 끝난다. 서버에서 태그가 빠진 뒤에도
+     * 클라이언트는 그동안 몽타주의 남은 루트 모션으로 움직인다. 왕복 지연보다 길게 둔다
+     * (2026-12-20 : 0.4초로 뒀더니 편도 지연 200ms(왕복 0.4초)에서 유예가 끝난 직후 일어나기 끝부분에 2 ~ 6 cm 보정이 남았다)
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float ServerDrivenMotionLeniencyTailTime = 0.75f;
+
+    /* 위 상태 태그가 마지막으로 붙어 있던 시각 (서버 월드 시간, 음수 = 없음). ServerExceedsAllowablePositionError가 갱신한다 */
+    double LastServerDrivenMotionTime = -1.0;
+
+    /* 서버 : 직전에 처리한 원격 플레이어 이동의 Reaction 입력 플래그 */
+    bool bServerPrevReactionInput = false;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

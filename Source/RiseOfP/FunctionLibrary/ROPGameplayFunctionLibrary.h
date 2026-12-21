@@ -126,6 +126,18 @@ public:
         return Cast<T>(GetROPGameState(WorldContextObject));
     }
 
+    /*
+     * C++ 전용 : 소생 비용(공유 소생 게이지)을 낼 수 있는지. 어빌리티 발동 검사용 (모든 머신, 클라이언트는 복제된 값 기준).
+     * bSelfRevive : true = 셀프 소생 비용, false = 동료 소생 비용
+     *
+     * 인게임 GameState(AROPGSInGame)가 있으면 소생 가능한 단계인지와 게이지를 본다.
+     * 인게임 GameState가 없는 맵(개발용 맵 등 소생 게이지 체계가 없는 곳)에서는 비용 없이 통과시킨다 (출시 빌드 제외).
+     */
+    static bool CanPayReviveCost(const UObject* WorldContextObject, bool bSelfRevive);
+
+    /* C++ 전용 : 소생 비용을 실제로 낸다 (서버 전용). 낼 수 없으면 차감하지 않고 false. 규칙은 CanPayReviveCost와 같다 */
+    static bool TryPayReviveCost(const UObject* WorldContextObject, bool bSelfRevive);
+
 public:
     /*
      * 대상이 거리·각도 범위 안에 있는지 (몬스터 스킬 사용 범위, 몬스터 콤보 연결 조건이 같이 쓴다).

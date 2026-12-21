@@ -37,8 +37,7 @@ void UROPGA_SelfRevive::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
         /* 소생되는 쪽 Ability가 처리한다 (기절 Ability를 취소하므로 State.Downed·Settled가 빠지고 전용 입력도 해제된다) */
         AActor* Owner = GetOwningActorFromActorInfo();
 
-        AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(this);
-        if (InGameState && InGameState->IsRevivePhase() && InGameState->TryConsumeReviveGauge(InGameState->GetCoopRules()->SelfReviveCost))
+        if (UROPGameplayFunctionLibrary::TryPayReviveCost(this, true))
         {
             FGameplayEventData EventData;
             EventData.EventTag = ROPGameplayTags::Event_Character_Revive;
@@ -66,6 +65,5 @@ bool UROPGA_SelfRevive::CheckCost(const FGameplayAbilitySpecHandle Handle, const
     }
 
     const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
-    const AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(Avatar);
-    return InGameState && InGameState->IsRevivePhase() && InGameState->CanAffordRevive(InGameState->GetCoopRules()->SelfReviveCost);
+    return UROPGameplayFunctionLibrary::CanPayReviveCost(Avatar, true);
 }

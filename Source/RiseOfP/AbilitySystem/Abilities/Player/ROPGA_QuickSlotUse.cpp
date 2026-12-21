@@ -35,6 +35,7 @@ UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
     /* Owner가 특정 상태일 때 어빌리티 실행되지 않도록 막기 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
 

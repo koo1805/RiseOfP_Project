@@ -52,6 +52,9 @@ private:
     /* Owner의 루트모션 재생 여부 */
     bool bIsPlayingRootMotion = false;
 
+    /* Owner가 공중(낙하 이동 모드)인지 여부 */
+    bool bIsFalling = false;
+
     /* 이동 상태 플래그(Sprinting, Guarding, Focus 등 실제 상태) */
     EROPMovementStateFlags MovementStateFlag = EROPMovementStateFlags::None;
 

@@ -6,7 +6,7 @@
 
 UROPSurfaceSettings::UROPSurfaceSettings()
 {
-    SurfaceSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/DataPackage/DataTable/PhysicalSurfaceSDTable.PhysicalSurfaceSDTable")));
+    SurfaceSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/PhysicalSurfaceSDTable.PhysicalSurfaceSDTable")));
 }
 
 uint64 UROPSurfaceSettings::MakeKey(FName EventName, EPhysicalSurface Surface, EROPSurfaceFXCondition Condition, EROPCharacterSoundType CharacterType)

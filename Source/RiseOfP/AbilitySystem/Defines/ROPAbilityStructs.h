@@ -208,6 +208,29 @@ struct FROPComboStart
 };
 
 /**
+ * 낙하 공격 (원작 E_FALLING_ATTACK, 몽타주 MT_<무기>_FA).
+ * 낙하 중(State.Reaction.Falling)에 공격 입력이 오면 Starts를 보지 않고 FallAction으로 시작한다 (약 / 강 공통, 원작도 같다).
+ * 몽타주는 낙하 루프 섹션이 반복되다가, 착지하면 LandSection으로 넘어가 내려찍는다.
+ * FallAction을 비워 두면 낙하 공격이 없는 무기다 (낙하 중에는 공격하지 못한다).
+ */
+USTRUCT(BlueprintType)
+struct FROPComboFallAttack
+{
+    GENERATED_BODY()
+
+    /* 낙하 중 공격 입력으로 시작할 동작 (ActionMontages의 동작 이름). 비우면 낙하 공격 없음 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    FName FallAction;
+
+    /* 착지하면 넘어갈 몽타주 섹션 (원작 _end_section_by_landing, 원작 몽타주는 End) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    FName LandSection = TEXT("End");
+
+    /* 낙하 공격이 지정돼 있는지 */
+    bool IsSet() const { return !FallAction.IsNone(); }
+};
+
+/**
  * 콤보 연결 데이터. 몽타주는 갖지 않고 동작 이름만 다룬다.
  * 서버와 클라이언트가 같은 함수로 다음 동작을 구하므로 동작 이름을 네트워크로 주고받을 필요가 없다.
  */
@@ -219,6 +242,10 @@ struct FROPComboData
     /* 시작 동작 목록. 위에서부터 검사하므로 조건(RequiredTag)이 있는 항목을 위에 둔다 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     TArray<FROPComboStart> Starts;
+
+    /* 낙하 공격. 낙하 중에는 Starts 대신 이것으로 시작한다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    FROPComboFallAttack FallAttack;
 
     /* 동작 이름 → 그 동작에서 이어질 수 있는 연결 목록 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
@@ -323,6 +350,50 @@ public:
 
 template<>
 struct TStructOpsTypeTraits<FROPGameplayAbilityTargetData_Dodge> : public TStructOpsTypeTraitsBase2<FROPGameplayAbilityTargetData_Dodge>
+{
+    enum
+    {
+        WithNetSerializer = true
+    };
+};
+
+/**
+ * 플레이어 콤보 공격 발동 요청에 실어 보내는 내용 (UROPGA_PlayerComboAttack).
+ * 공격 키를 누른 순간 조작 중인 클라이언트가 판정한 값을 서버에 알린다.
+ * (네트워크 전달 조건은 FROPGameplayAbilityTargetData_Dodge 설명과 같다)
+ */
+USTRUCT()
+struct FROPGameplayAbilityTargetData_ComboStart : public FGameplayAbilityTargetData
+{
+    GENERATED_BODY()
+
+    /* 질주 중(또는 질주를 막 놓은 직후)에 누른 공격인지 */
+    UPROPERTY()
+    bool bSprinting = false;
+
+public:
+    virtual UScriptStruct* GetScriptStruct() const override
+    {
+        return FROPGameplayAbilityTargetData_ComboStart::StaticStruct();
+    }
+
+    bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess)
+    {
+        uint8 Flags = bSprinting ? 1 : 0;
+        Ar << Flags;
+
+        if (Ar.IsLoading())
+        {
+            bSprinting = (Flags & 1) != 0;
+        }
+
+        bOutSuccess = true;
+        return true;
+    }
+};
+
+template<>
+struct TStructOpsTypeTraits<FROPGameplayAbilityTargetData_ComboStart> : public TStructOpsTypeTraitsBase2<FROPGameplayAbilityTargetData_ComboStart>
 {
     enum
     {

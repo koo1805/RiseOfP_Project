@@ -4,9 +4,11 @@
 
 #include <CoreMinimal.h>
 #include <AIController.h>
+#include <GameplayTagContainer.h>
 #include "ROPAIController.generated.h"
 
 class UAIPerceptionComponent;
+class UAbilitySystemComponent;
 class UBehaviorTree;
 class AROPCharacterBase;
 
@@ -44,6 +46,30 @@ private:
     // 시야에 액터 감지되었을 경우 실행되는 델리게이트용 함수. 
     UFUNCTION()
     void PerceptionUpdated(const TArray<AActor*>& Actor);
+
+private:
+    /**
+     * 낙하 / 착지 중 트리 중단 (서버).
+     * 폰의 ASC에 State.Reaction.Falling 또는 State.Reaction.Landing이 붙어 있는 동안 BehaviorTree를 멈추고,
+     * 둘 다 빠지면 루트부터 다시 돌린다. 트리가 그대로 돌면 이동 태스크의 이동 몽타주가 낙하·착지 몽타주를 덮어쓴다.
+     * 트리 에셋에 조건을 붙이지 않고 여기서 한 번에 처리한다 (몬스터 종류와 무관).
+     *  - 감시하는 태그는 이 둘뿐이다. State.Reaction 가지 전체가 아니다 (피격 등 다른 반응에는 관여하지 않는다)
+     *  - 이미 멈춰 있는 트리(사망 등)는 건드리지 않고, 쓰러졌거나 죽은 상태면 다시 돌리지 않는다
+     *  - 확인 로그 : ROP.Debug.Falling 1 -> "AI tree SUSPEND / RESUME"
+     */
+    void BindReactionTags(APawn* InPawn);
+    void UnbindReactionTags();
+    void HandleReactionTagChanged(const FGameplayTag Tag, int32 NewCount);
+    void RefreshReactionSuspend();
+
+private:
+    // 낙하 / 착지 태그를 감시 중인 ASC와 연결 핸들
+    TWeakObjectPtr<UAbilitySystemComponent> ReactionAbilitySystemComponent;
+    FDelegateHandle FallingTagChangedHandle;
+    FDelegateHandle LandingTagChangedHandle;
+
+    // 낙하 / 착지 때문에 이 컨트롤러가 트리를 멈춘 상태인지
+    bool bTreeSuspendedByReaction = false;
 
 private:
     // Perception컴포넌트에 의해 감지된 타겟 캐릭터 후보

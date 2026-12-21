@@ -5,6 +5,8 @@
 #include <Data/Surface/ROPSurfaceStructs.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <GameFramework/Pawn.h>
+#include <GameFramework/Character.h>
+#include <GameFramework/CharacterMovementComponent.h>
 #include <GameFramework/PhysicsVolume.h>
 #include <PhysicalMaterials/PhysicalMaterial.h>
 #include <Kismet/GameplayStatics.h>
@@ -35,6 +37,17 @@ void UROPAnimNotify_FootStep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequ
     if (World == nullptr)
     {
         return;
+    }
+
+    /* 공중(낙하 모드)에서는 발소리를 내지 않는다.
+       낙하 몽타주 아래에서 이동 블렌드 스페이스가 계속 돌아 그 발소리 노티파이가 울린다 (2026-12-19, 바닥이 안 맞으면 기본 표면 소리가 났다) */
+    if (const ACharacter* Character = Cast<ACharacter>(MeshComp->GetOwner()))
+    {
+        const UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
+        if (Movement && Movement->IsFalling())
+        {
+            return;
+        }
     }
 
     const FVector FootLocation = (BoneName.IsNone() || MeshComp->GetBoneIndex(BoneName) == INDEX_NONE)

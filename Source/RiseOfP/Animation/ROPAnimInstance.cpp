@@ -74,8 +74,13 @@ void UROPAnimInstance::NativeThreadSafeUpdateAnimation(float DeltaSeconds)
             MoveDirection = FMath::RadiansToDegrees(FMath::Atan2(RightSpeed, ForwardSpeed));
         }
 
-        /* FullBody 몽타주 재생 조건 : 이동중이 아니거나 루트모션 재생중일 때 */
-        bUseFullBody = !IsMoving || ROPAnimInstanceProxy.bIsPlayingRootMotion;
+        /* FullBody 몽타주 재생 조건 : 이동중이 아니거나 루트모션 재생중일 때.
+           반응 중(낙하·착지)에도 전신 : 낙하 몽타주는 루트 모션이 없어서, 수평 속도가 남아 있으면 하체만 이동 애니로 돌았다 (2026-12-19) */
+        const bool bIsReacting = EnumHasAnyFlags(ROPAnimInstanceProxy.MovementStateFlag, EROPMovementStateFlags::Reaction);
+
+        /* 공중에서도 전신 : 낙하 공격은 낙하 Ability를 끊고 시작해서 반응 상태가 아니다.
+           공중에서 재생되는 몽타주의 하체에 걷기 · 달리기를 섞으면 허공을 달리는 모양이 된다 (2026-12-20) */
+        bUseFullBody = !IsMoving || ROPAnimInstanceProxy.bIsPlayingRootMotion || bIsReacting || ROPAnimInstanceProxy.bIsFalling;
 
         /* TODO : LookAt은 이후 플레이어, 몬스터 타겟포커스 기능 구성이후 적용 필요 */
         /*LookAtType = 0;

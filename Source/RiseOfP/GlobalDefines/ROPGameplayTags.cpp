@@ -66,6 +66,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Death, "Ability.Reaction.Death");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_SelfRevive, "Ability.Reaction.SelfRevive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Hit, "Ability.Reaction.Hit");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Falling, "Ability.Reaction.Falling");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Land, "Ability.Reaction.Land");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_FallDamage, "Ability.Reaction.FallDamage");
 #pragma endregion
 
 #pragma region [State]
@@ -75,6 +78,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Block, "State.Sprint.Block");
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Block_Exhausted, "State.Sprint.Block.Exhausted");
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Sprinting, "State.Sprint.Sprinting");
+    UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Recent, "State.Sprint.Recent");
     UE_DEFINE_GAMEPLAY_TAG(State_Stamina, "State.Stamina");
     UE_DEFINE_GAMEPLAY_TAG(State_Stamina_RegenBlock, "State.Stamina.RegenBlock");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard, "State.Guard");
@@ -89,12 +93,17 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility, "State.UseAbility");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Attack, "State.UseAbility.Attack");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Dodge, "State.UseAbility.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction, "State.Reaction");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Falling, "State.Reaction.Falling");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Landing, "State.Reaction.Landing");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_GettingUp, "State.Reaction.GettingUp");
     UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable, "State.Invulnerable");
     UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable_Dodge, "State.Invulnerable.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Back, "State.Dodge.Back");
     UE_DEFINE_GAMEPLAY_TAG(State_TargetLock, "State.TargetLock");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
+    UE_DEFINE_GAMEPLAY_TAG(State_Downed_InPlace, "State.Downed.InPlace");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_BeingRevived, "State.Downed.BeingRevived");
     UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
     UE_DEFINE_GAMEPLAY_TAG(State_Opening, "State.Opening");
@@ -160,6 +169,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_SprintEnd, "Event.Character.Movement.SprintEnd");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_GuardStart, "Event.Character.Movement.GuardStart");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_GuardEnd, "Event.Character.Movement.GuardEnd");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_FallStart, "Event.Character.Movement.FallStart");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_Landed, "Event.Character.Movement.Landed");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Movement_FellOut, "Event.Character.Movement.FellOut");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Health, "Event.Character.Health");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Health_Depleted, "Event.Character.Health.Depleted");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Death, "Event.Character.Death");
@@ -249,6 +261,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Fire, "Damage.Type.Element.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Electric, "Damage.Type.Element.Electric");
     UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Element_Acid, "Damage.Type.Element.Acid");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Fall, "Damage.Type.Fall");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Fall_Heavy, "Damage.Type.Fall.Heavy");
+    UE_DEFINE_GAMEPLAY_TAG(Damage_Type_Fall_OutOfWorld, "Damage.Type.Fall.OutOfWorld");
 #pragma endregion
 
 #pragma region [UI]

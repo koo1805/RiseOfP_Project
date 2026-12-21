@@ -26,6 +26,7 @@ UROPGA_SwitchWeapon::UROPGA_SwitchWeapon()
     /* Owner가 특정 상태일 때 어빌리티 실행이 되지 않도록 막음 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction);
    
     /* 조작 중인 클라이언트에서 바로 몽타주를 재생하고 서버가 확정한다 */
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;

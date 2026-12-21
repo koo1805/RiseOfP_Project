@@ -32,6 +32,7 @@ public:
 #pragma region[Parent Functions Override]
 public:
     virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
 #pragma endregion
 
 #pragma region[Member Functions]
@@ -46,6 +47,9 @@ public:
 protected:
     /* 손잡이 / 날 메시를 소켓 기준으로 조립 (OnConstruction에서 호출) */
     void SnapMeshAttachment();
+
+    /* 손잡이 메시의 장식 본(줄 등)을 피직스 에셋으로 물리 시뮬레이션 시작 (BeginPlay에서 호출, 데디케이티드 서버 제외) */
+    void StartHandleDecorationPhysics();
 #pragma endregion
 
 protected:
@@ -68,6 +72,15 @@ protected:
     /* 날 메시가 손잡이 메시의 포즈를 따라갈지 여부 (손잡이와 날이 같은 스켈레톤일 때. 켜면 날은 소켓 맞춤 없이 손잡이 원점에 붙는다) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attachment")
     bool bBladeFollowsHandlePose = false;
+
+    /*
+     * 손잡이 메시에서 물리로 늘어지는 장식의 시작 본 (예: 장미검 줄 BN_Rope_01). 비우면 물리 시뮬레이션을 하지 않는다.
+     * 이 본과 그 아래 본의 피직스 에셋 바디만 시뮬레이션하고, 나머지 바디(손잡이)는 그대로 손을 따라간다.
+     * 원작은 손잡이 메시의 피직스 에셋(손잡이 Kinematic + 장식 Simulated)으로 처리한다.
+     * 보이는 연출 전용이라 각 머신이 따로 계산하고 복제하지 않는다.
+     */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Physics")
+    FName HandleDecorationPhysicsBoneName = NAME_None;
 
 protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Component")

@@ -47,6 +47,12 @@ public:
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
+    /* 낙하 피해(Damage.Type.Fall)로 쓰러졌고 전용 몽타주가 있으면 그 동작 이름, 아니면 None (일반 쓰러짐 Downed_F / Downed_B) */
+    FName ResolveFallDownedActionName() const;
+
+    /* 낙하 피해가 강착지 높이 이상이었는지 (Damage.Type.Fall.Heavy) */
+    bool IsHeavyFallDamage() const;
+
     /* 서버 : 자기 ASC에 Event.Character.Death를 보낸다 (사망 Ability가 이 Ability를 취소할 수 있다) */
     void SendDeathEvent();
 
@@ -96,6 +102,23 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
     FName DownedActionName = TEXT("Downed");
 
+    /* 낙하 피해로 쓰러질 때의 동작 이름 (원작 Land_Die_Light / Land_Die_Heavy). 방향 접미사는 붙이지 않는다.
+       강착지 높이 이상이면 Heavy. 몽타주가 없으면 일반 쓰러짐(DownedActionName)을 쓴다.
+       몽타주는 일반 쓰러짐과 같은 조건이어야 한다 : 자동 블렌드 아웃 끔 + 끝에 Event.Character.Downed.Settled 노티파이 */
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
+    FName FallDownedLightActionName = TEXT("Land_Die_Light");
+
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive"))
+    FName FallDownedHeavyActionName = TEXT("Land_Die_Heavy");
+
+    /* 낙하 쓰러짐 몽타주의 마지막 자세에 맞는 방향. 일어나는 몽타주(GetUp_F / GetUp_B)를 이 값으로 고른다.
+       원작 애니의 마지막 자세를 기절 애니와 비교한 값 (2026-12-20) : Land_Die_Light = Downed_B 자세, Land_Die_Heavy = Downed_F 자세 */
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive", Categories = "State.FallDirection"))
+    FGameplayTag FallDownedLightDirection;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Health Depleted|Downed", meta = (EditCondition = "bWaitForRevive", Categories = "State.FallDirection"))
+    FGameplayTag FallDownedHeavyDirection;
+
     /**
      * 기절 몽타주가 끝난 뒤 조작 중인 클라이언트에 추가하는 입력 설정 (매핑 컨텍스트 + Ability 입력 Input.Ability.SelfRevive).
      * 매핑 우선순위를 높게 두고 상호작용과 같은 키(E)를 쓰면 기절해 있는 동안 그 키가 셀프 소생이 된다.
@@ -121,6 +144,9 @@ private:
 
     /* 기절 몽타주가 끝나 자리 잡음 처리를 했는지 */
     bool bSettled = false;
+
+    /* 제자리 기절 태그(State.Downed.InPlace)를 이 Ability가 붙였는지 */
+    bool bAddedInPlaceTag = false;
 
     /* 서버 : 적용한 자리 잡음 효과 */
     FActiveGameplayEffectHandle SettledEffectHandle;

@@ -87,6 +87,9 @@ protected:
        다음 동작으로 넘어가 구간 목록이 비워지는 경우에는 호출되지 않는다 (그때는 OnComboAdvanced) */
     virtual void OnInputWindowClosed(const FGameplayTag& WindowTag) {}
 
+    /* 낙하 공격이 착지해서 착지 섹션으로 넘어간 직후 호출된다 (조작 중인 머신과 서버 각자) */
+    virtual void OnFallAttackLanded() {}
+
     /* 현재 동작의 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
     virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
 
@@ -134,6 +137,25 @@ public:
     static void ApplyHitDamageSpec(const FGameplayEffectSpecHandle& SpecHandle, AActor* Target);
 
 private:
+    /* 지금 액션 그룹에 낙하 공격(ComboData.FallAttack)이 지정돼 있고 그 몽타주가 있는지. 발동 전(CDO)에도 불리므로 ActorInfo만 쓴다 */
+    bool HasFallAttack(const FGameplayAbilityActorInfo* ActorInfo) const;
+
+    /*
+     * 낙하 공격의 착지 처리.
+     * 낙하 루프 섹션이 반복되는 동안 착지를 기다렸다가(WaitFallAttackLanding) 착지 섹션으로 넘긴다(StartFallAttackLanding).
+     * 조작 중인 클라이언트와 서버가 각자 자기 착지 이벤트에 넘긴다 (같은 이동에서 넘어간다).
+     */
+    void WaitFallAttackLanding();
+    void StartFallAttackLanding();
+    void CheckFallAttackLanded();
+    bool IsAvatarFalling() const;
+
+    /* 내려찍기 동안 걷지 못하게 한다 (State.Movement.Immobile). 착지 섹션으로 넘어갈 때 붙이고, 다음 동작으로 넘어가거나 끝날 때 뗀다 */
+    void SetFallAttackImmobile(bool bImmobile);
+
+    UFUNCTION()
+    void OnFallAttackLandedEvent(FGameplayEventData Payload);
+
     /* 동작 몽타주 재생 (StartSection부터, NAME_None이면 처음부터). 이전 몽타주의 대기를 끝내고 새 몽타주로 넘어간다. 몽타주가 없으면 false */
     bool PlayComboMontage(const FName& ActionName, const FName& StartSection = NAME_None);
 
@@ -184,6 +206,18 @@ private:
     /* 현재 동작에서 이미 스태미나를 소모한 타격 번호들 (서버). 동작이 바뀌면 비운다 */
     TSet<int32> StaminaConsumedHitIndices;
 
+    /* 이번 발동이 낙하 공격으로 시작했는지 (ActivateAbility에서 정한다) */
+    bool bFallAttack = false;
+
+    /* 낙하 공격이 이미 착지 섹션으로 넘어갔는지 (한 번만 넘긴다) */
+    bool bFallAttackLanded = false;
+
+    /* 내려찍기 동안 붙인 State.Movement.Immobile을 떼야 하는지 */
+    bool bAddedFallAttackImmobileTag = false;
+
+    /* 착지 이벤트가 오지 않을 때를 대비한 확인 타이머 */
+    FTimerHandle FallAttackLandCheckTimerHandle;
+
 protected:
     /* 맞았을 때 적용할 데미지 GE (SetByCaller Data.Damage) */
     UPROPERTY(EditDefaultsOnly, Category = "Combo|Hit")
@@ -202,4 +236,8 @@ protected:
     /* 몽타주 재생 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (ClampMin = "0.1"))
     float ComboMontagePlayRate = 1.f;
+
+    /* 낙하 공격 : 착지 이벤트가 오지 않을 때 낙하 모드가 끝났는지 확인하는 간격 (초) */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Fall Attack", meta = (ClampMin = "0.01"))
+    float FallAttackLandCheckInterval = 0.05f;
 };

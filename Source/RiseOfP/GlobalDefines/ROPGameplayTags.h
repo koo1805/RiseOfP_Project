@@ -78,6 +78,12 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_SelfRevive);
     /* 피격 리액션 : 공격에 맞아 경직·넉백 등 (기절·사망 중에는 발동하지 않음) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Hit);
+    /* 낙하 : 바닥이 없어져 떨어지는 동안 (UROPGA_Falling) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Falling);
+    /* 착지 : 낙하 뒤 바닥에 닿았을 때의 착지 동작 (UROPGA_Land) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Land);
+    /* 낙하 피해 : 착지·낙사 때 서버가 피해를 계산해 적용 (UROPGA_FallDamage, 서버 전용) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_FallDamage);
 #pragma endregion
 
 #pragma region [State]
@@ -87,6 +93,9 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Block);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Block_Exhausted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Sprinting);
+    /* 방금까지 질주 중이었음 (질주 공격 시작 조건). ASC에는 붙지 않는다 —
+       플레이어 콤보 공격이 시작 동작을 고를 때만 캐릭터 태그 사본에 더한다 (UROPGA_PlayerComboAttack::ResolveStartAction) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sprint_Recent);
     /* 스태미나 자연 회복 정지 (몽타주의 "Stamina Regen Block (ROP)" 구간 동안 콤보 어빌리티가 적용하는 GE_StaminaRegenBlock이 부여한다. GE_StaminaRegen이 이 태그가 있으면 멈춘다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina_RegenBlock);
@@ -105,6 +114,15 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Attack);
     /* 회피 중 (UROPGA_Dodge 실행 중, ActivationOwnedTags). State.UseAbility 아래라 가드 / 질주 상태가 꺼진다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Dodge);
+    /* 반응 중 : 의지와 무관하게 몸에 일어나는 일을 겪는 동안 (Ability.Reaction 어빌리티가 붙임).
+       State.Action(걸으며 하는 행동)·State.UseAbility(직접 쓴 전신 동작)와 구분되는 가지. 행동 어빌리티는 이 가지를 발동 차단에 넣는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction);
+    /* 낙하 중 (UROPGA_Falling 실행 중, ActivationOwnedTags) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Falling);
+    /* 착지 동작 중 (UROPGA_Land 실행 중, ActivationOwnedTags) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Landing);
+    /* 일어나는 중 : 소생되어 일어나는 몽타주 동안 (UROPGA_Revived) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_GettingUp);
     /* 무적 (서버가 GE로 부여, 모든 클라이언트에 복제). 피격 판정이 맞는 순간에 본다.
        종류별 하위 태그 : Dodge = 회피 몽타주의 무적 구간 (타격 데이터의 bIgnoreDodge가 무시할 수 있는 무적).
        임시 이름 : 판정 담당과 합의되면 바꾼다 */
@@ -116,6 +134,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
+    /* 제자리 기절 : 쓰러짐 몽타주의 루트 이동을 쓰지 않는다 (낙사로 되돌려진 자리에서 쓰러질 때. 이동 컴포넌트가 배율 0으로 둔다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_InPlace);
     /* 동료가 일으키는 중 (서버가 소생 Ability 동안 기절한 쪽 ASC에 붙이고 모두에게 복제). 셀프 소생·다른 동료의 소생을 막는다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_BeingRevived);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
@@ -201,6 +221,12 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_SprintEnd);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_GuardStart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_GuardEnd);
+    /* 낙하 시작 : 바닥까지 일정 높이 이상인 낙하가 시작됨 (이동 컴포넌트가 보냄) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_FallStart);
+    /* 착지 : 낙하 뒤 바닥에 닿음. EventMagnitude = 떨어진 높이(cm) (이동 컴포넌트가 보냄) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_Landed);
+    /* 낙사 : 맵 밖(KillZ / KillZVolume)으로 떨어져 마지막 안전 지점으로 되돌려짐 (플레이어 캐릭터가 서버에서 보냄) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Movement_FellOut);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
@@ -308,6 +334,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Fire);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Electric);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Element_Acid);
+    /* 낙하 피해 (피해 GE Spec에 동적으로 붙는다). Heavy = 강착지 높이 이상, OutOfWorld = 낙사 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Fall);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Fall_Heavy);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage_Type_Fall_OutOfWorld);
 #pragma endregion
 
 #pragma region [UI]

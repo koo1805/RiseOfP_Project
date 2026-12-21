@@ -43,14 +43,34 @@ public:
     /* 기억해 둔 다음 타 입력을 버린다 (공격 중에 다른 입력이 예약됐을 때 ASC가 부른다) */
     virtual void ClearReservedInput() override;
 
+    /* 공격 키를 누른 순간의 질주 여부를 조작 중인 클라이언트가 판정해 발동 요청에 싣는다 (FROPGameplayAbilityTargetData_ComboStart) */
+    virtual void FillActivationEventData(const FGameplayAbilityActorInfo* ActorInfo, FGameplayEventData& EventData) const override;
+
 protected:
     virtual FGameplayTag GetStartInputTag(const FGameplayEventData* TriggerEventData) const override;
+
+    /* 질주 공격 조건이 받아들여지면(AcceptSprintStart) 캐릭터 태그 사본에 State.Sprint.Recent를 더해 시작 동작을 고른다 */
+    virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const override;
+
     virtual void OnComboAdvanced(const FName& NewAction) override;
+
+    /* 낙하 공격 착지 : 내려찍기의 회전 구간이 쓸 방향을 착지 순간 기준으로 다시 정한다 */
+    virtual void OnFallAttackLanded() override;
 
     /* 입력 구간이 열림. 차지 구간이면 차지 취소를 검사하고, 기억해 둔 입력의 적용 구간이면 넘긴다 */
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) override;
 
 private:
+    /* 발동 요청에 실린 질주 여부 (FROPGameplayAbilityTargetData_ComboStart). 없으면 false */
+    static bool ReadSprintingFromEventData(const FGameplayEventData* TriggerEventData);
+
+    /**
+     * 발동 요청의 질주 여부를 받아들일지.
+     *  - 직접 판정한 머신(조작 중인 클라이언트, 리슨 서버 호스트) : 받은 값 그대로
+     *  - 서버(원격 플레이어의 요청) : 서버 기록상 ServerSprintAttackTolerance초 안에 질주 이동이 있었을 때만
+     */
+    bool AcceptSprintStart(bool bClientSprinting) const;
+
     /* 키를 눌렀을 때의 처리 (바로 넘김 / 예약 / 무시) */
     void HandleInputPressed(const FGameplayTag& InputTag);
 
@@ -77,6 +97,15 @@ protected:
     /* 몽타주 회전 구간 노티파이의 워핑 대상 이름 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing")
     FName AttackFacingWarpTargetName = TEXT("AttackFacing");
+
+    /* 질주를 놓은 뒤에도 이 시간(초) 안에 누른 공격은 질주 중에 누른 것으로 본다 (조작 중인 클라이언트의 판정. 원작 값 없음, 추정) */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Sprint", meta = (ClampMin = "0.0"))
+    float SprintAttackGraceTime = 0.15f;
+
+    /* 서버 검증 허용 시간(초). 발동 요청과 이동 패킷의 도착 순서·간격 차이를 덮도록 SprintAttackGraceTime보다 넉넉하게 둔다.
+       넘으면 서버는 일반 공격으로 시작한다 (클라이언트와 시작 동작이 갈림) */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Sprint", meta = (ClampMin = "0.0"))
+    float ServerSprintAttackTolerance = 0.5f;
 
     /* 잠금이 아닐 때 입력 방향으로 놓는 목표점까지의 거리 (멀수록 루트 모션 이동에 방향이 덜 흔들린다) */
     UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing", meta = (ClampMin = "100.0"))

@@ -18,6 +18,7 @@ UROPGA_InteractInput::UROPGA_InteractInput()
     /* 상호작용할 수 없는 상태 (실제 상호작용 Ability도 같은 조건으로 막는다) */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
 }

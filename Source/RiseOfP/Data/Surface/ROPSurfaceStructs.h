@@ -11,7 +11,7 @@
 class USoundBase;
 
 /*
- * 표면별 사운드 테이블 행. 원작 LPhysicalSurfaceSoundRow 대응(/Game/DataPackage/DataTable/PhysicalSurfaceSDTable).
+ * 표면별 사운드 테이블 행. 원작 LPhysicalSurfaceSoundRow 대응(테이블 /Game/Data/Table/PhysicalSurfaceSDTable, 원작 경로는 /Game/DataPackage/DataTable).
  * 이벤트 이름(발소리 fs_pinocchio, Pino_Dash 등) + 밟은 표면 + 조건 + 캐릭터 사운드 타입으로 재생할 사운드를 고른다.
  * 원작 표면 enum(E_STONE 등)은 엔진 EPhysicalSurface(SurfaceType1~31, DefaultEngine.ini에 같은 이름)로 바꿨다. 원작 E_NONE = SurfaceType_Default.
  */

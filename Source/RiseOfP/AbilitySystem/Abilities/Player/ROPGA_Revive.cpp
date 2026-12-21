@@ -85,8 +85,7 @@ bool UROPGA_Revive::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGa
     }
 
     const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
-    const AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(Avatar);
-    return InGameState && InGameState->IsRevivePhase() && InGameState->CanAffordRevive(InGameState->GetCoopRules()->AllyReviveCost);
+    return UROPGameplayFunctionLibrary::CanPayReviveCost(Avatar, false);
 }
 
 void UROPGA_Revive::OnReviveMontageInterrupted()
@@ -113,8 +112,7 @@ void UROPGA_Revive::SendReviveEvent()
     }
 
     /* 그 사이 다른 소생으로 게이지가 모자라졌으면 소생하지 않는다 */
-    AROPGSInGame* InGameState = UROPGameplayFunctionLibrary::GetROPGameState<AROPGSInGame>(this);
-    if (!InGameState || !InGameState->IsRevivePhase() || !InGameState->TryConsumeReviveGauge(InGameState->GetCoopRules()->AllyReviveCost))
+    if (!UROPGameplayFunctionLibrary::TryPayReviveCost(this, false))
     {
         UE_LOG(LogROPAbility, Log, TEXT("Revive skipped : not revive phase or not enough revive gauge [%s]"), *GetNameSafe(GetInteractTarget()));
         return;

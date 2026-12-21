@@ -14,6 +14,12 @@
 #include <GlobalDefines/ROPGlobalEnums.h>
 #include <AI/Defines/ROPAIConsts.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <TimerManager.h>
+#include <Engine/World.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <Character/Components/ROPMoveMontageComponent.h>
 
 AROPAIController::AROPAIController()
 {
@@ -33,10 +39,12 @@ void AROPAIController::OnPossess(APawn* InPawn)
 {
     Super::OnPossess(InPawn);
     RunAI();
+    BindReactionTags(InPawn);
 }
 
 void AROPAIController::OnUnPossess()
 {
+    UnbindReactionTags();
     StopAI();
     CandidateCharacter.Reset();
     Super::OnUnPossess();
@@ -87,6 +95,126 @@ void AROPAIController::StopAI()
     if (BTComponent)
     {
         BTComponent->StopTree();
+    }
+}
+
+void AROPAIController::BindReactionTags(APawn* InPawn)
+{
+    UnbindReactionTags();
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(InPawn);
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    ReactionAbilitySystemComponent = ASC;
+    FallingTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Falling, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleReactionTagChanged);
+    LandingTagChangedHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Landing, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::HandleReactionTagChanged);
+
+    /* 빙의한 시점에 이미 떨어지는 중일 수 있다 */
+    RefreshReactionSuspend();
+}
+
+void AROPAIController::UnbindReactionTags()
+{
+    if (UAbilitySystemComponent* ASC = ReactionAbilitySystemComponent.Get())
+    {
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Falling, EGameplayTagEventType::NewOrRemoved).Remove(FallingTagChangedHandle);
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Landing, EGameplayTagEventType::NewOrRemoved).Remove(LandingTagChangedHandle);
+    }
+
+    ReactionAbilitySystemComponent.Reset();
+    FallingTagChangedHandle.Reset();
+    LandingTagChangedHandle.Reset();
+    bTreeSuspendedByReaction = false;
+}
+
+void AROPAIController::HandleReactionTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    if (NewCount > 0)
+    {
+        /* 붙는 순간 바로 멈춘다 (어빌리티가 낙하·착지 몽타주를 재생하기 전에 이동 몽타주를 끊어 둔다) */
+        RefreshReactionSuspend();
+        return;
+    }
+
+    /* 빠질 때는 다음 틱에 판단한다 : 낙하가 끝나는 이동에서 착지가 바로 시작되면 두 태그가 한 프레임 안에서 바뀐다.
+       그 사이에 트리를 다시 돌렸다 멈추지 않게 한다 */
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]()
+        {
+            RefreshReactionSuspend();
+        }));
+    }
+}
+
+void AROPAIController::RefreshReactionSuspend()
+{
+    const UAbilitySystemComponent* ASC = ReactionAbilitySystemComponent.Get();
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    static const IConsoleVariable* FallingCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.Falling"));
+    const bool bLog = FallingCVar && FallingCVar->GetInt() != 0;
+
+    const bool bReacting = ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Falling)
+        || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Landing);
+
+    UBehaviorTreeComponent* BTComponent = Cast<UBehaviorTreeComponent>(BrainComponent);
+
+    if (bReacting)
+    {
+        /* 이미 이 이유로 멈췄거나, 다른 이유(사망 등)로 멈춰 있는 트리는 건드리지 않는다 */
+        if (bTreeSuspendedByReaction || nullptr == BTComponent || !BTComponent->IsRunning())
+        {
+            return;
+        }
+
+        /* 하던 이동과 이동·턴 몽타주를 끊고 트리를 멈춘다 */
+        StopMovement();
+        if (const AROPMonsterBase* Monster = Cast<AROPMonsterBase>(GetPawn()))
+        {
+            if (UROPMoveMontageComponent* MoveMontageComponent = Monster->GetMoveMontageComponent())
+            {
+                MoveMontageComponent->StopMoveMontage();
+                MoveMontageComponent->StopTurnMontage();
+            }
+        }
+
+        BTComponent->StopLogic(TEXT("Falling"));
+        bTreeSuspendedByReaction = true;
+
+        if (bLog)
+        {
+            UE_LOG(LogROPCharacter, Log, TEXT("Falling [%s] | AI tree SUSPEND"), *GetNameSafe(GetPawn()));
+        }
+
+        return;
+    }
+
+    if (!bTreeSuspendedByReaction)
+    {
+        return;
+    }
+    bTreeSuspendedByReaction = false;
+
+    /* 떨어져 죽었으면 다시 돌리지 않는다 (사망 Ability가 트리를 멈춘 상태 그대로 둔다) */
+    const AROPCharacterBase* PawnCharacter = Cast<AROPCharacterBase>(GetPawn());
+    const bool bCanResume = PawnCharacter && !PawnCharacter->IsDownedOrDead() && BTComponent;
+    if (bCanResume)
+    {
+        BTComponent->RestartLogic();
+    }
+
+    if (bLog)
+    {
+        UE_LOG(LogROPCharacter, Log, TEXT("Falling [%s] | AI tree %s"), *GetNameSafe(GetPawn()), bCanResume ? TEXT("RESUME") : TEXT("NOT RESUMED (downed or dead)"));
     }
 }
 

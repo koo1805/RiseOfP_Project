@@ -4,6 +4,7 @@
 #include "ROPPlayerController.h"
 #include <AbilitySystemInterface.h>
 #include <GameFramework/PlayerState.h>
+#include <GameFramework/DamageType.h>
 #include <Kismet/KismetMathLibrary.h>
 #include <Player/Input/ROPInputComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -464,6 +465,21 @@ void AROPPlayerController::ROPKillSelf()
     {
         /* 방어력 등 계산이 생겨도 확실히 0이 되도록 넉넉히 */
         ApplyTestDamage(GetPawn(), FMath::Max(MyCharacter->GetMaxHealth(), 1.f) * 10.f);
+    }
+#endif
+}
+
+void AROPPlayerController::ROPFellOutSelf()
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(TEXT("ROPFellOutSelf")))
+    {
+        return;
+    }
+
+    if (APawn* MyPawn = GetPawn())
+    {
+        MyPawn->FellOutOfWorld(*GetDefault<UDamageType>());
     }
 #endif
 }

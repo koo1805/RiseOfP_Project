@@ -4,6 +4,11 @@
 #include "ROPGA_ComboAttackBase.h"
 #include <AbilitySystemComponent.h>
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
+#include <Abilities/Tasks/AbilityTask_WaitGameplayEvent.h>
+#include <GameFramework/Character.h>
+#include <Character/Components/ROPCharacterMovementComponent.h>
+#include <TimerManager.h>
+#include <Engine/World.h>
 #include <Animation/AnimInstance.h>
 #include <Animation/AnimMontage.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_AdvanceCombo.h>
@@ -38,15 +43,27 @@ UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
     /* 행동(무기 교체 등) 중이거나 다른 전신 어빌리티 실행 중에는 발동하지 않는다 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    /* 당하는 중(State.Reaction)에는 발동하지 않는다. 단, 낙하(State.Reaction.Falling)는 여기서 막지 않는다 :
+       낙하 중 공격 = 낙하 공격이고, 받을지 여부는 ShouldAbilityRespondToEvent가 정한다 (액션 그룹에 낙하 공격이 있을 때만).
+       State.Reaction 아래에 새 태그를 만들면 여기에도 추가할 것 */
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction_GettingUp);
 
     /* 회피 중이라도 그 회피 몽타주의 공격 구간이 열려 있으면 발동한다 (회피 -> 공격 캔슬).
        발동하면서 회피 어빌리티를 취소한다. 어느 입력이 어느 구간에서 되는지는 ShouldAbilityRespondToEvent가 확인한다 */
     FGameplayTagContainer CancelWindows;
     CancelWindows.AddTag(ROPGameplayTags::InputWindow_Apply_Attack_Light);
     CancelWindows.AddTag(ROPGameplayTags::InputWindow_Apply_Attack_Heavy);
-    SetActivationCancelWindow(CancelWindows, FGameplayTagContainer(ROPGameplayTags::State_UseAbility_Dodge));
+    /* 착지 동작 중에도 같다 : 강착지 몽타주의 공격 구간(1.5초 이후)이 열려 있으면 착지를 끊고 발동한다 */
+    FGameplayTagContainer LandingBypassTags;
+    LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_Dodge);
+    LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
+    SetActivationCancelWindow(CancelWindows, LandingBypassTags);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Dodge);
-
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Land);
+    /* 낙하 공격은 낙하 Ability(낙하 몽타주)를 끊고 시작한다 */
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Falling);
+        
     /* 회피의 예약 구간에서 미리 누른 공격은 공격 구간이 열릴 때 발동한다 */
     SetReserveInputWhenBlocked(true);
 
@@ -78,6 +95,13 @@ bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityA
     }
 
     const UROPAbilitySystemComponent* ASC = ActorInfo ? Cast<UROPAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()) : nullptr;
+
+    /* 낙하 중에 온 공격 요청 : 지금 액션 그룹에 낙하 공격(ComboData.FallAttack)이 있을 때만 받는다 (없으면 예전처럼 낙하 중 공격 불가) */
+    if (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Falling))
+    {
+        return HasFallAttack(ActorInfo);
+    }
+
     if (!ASC || !Payload || !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_UseAbility_Dodge))
     {
         return true;
@@ -98,6 +122,20 @@ bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityA
     return true;
 }
 
+bool UROPGA_ComboAttackBase::HasFallAttack(const FGameplayAbilityActorInfo* ActorInfo) const
+{
+    /* 발동 전에는 CDO에서 불린다. 넘겨받은 ActorInfo만 쓴다 (GetComboData는 발동한 인스턴스용) */
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    if (!ActionGroup || !ActionGroup->ComboData.FallAttack.IsSet())
+    {
+        return false;
+    }
+
+    /* 데이터가 지정돼 있어도 몽타주가 없으면 시작하지 못한다 */
+    return ActionGroupComponent->GetMontage(ActionGroup->ComboData.FallAttack.FallAction) != nullptr;
+}
+
 void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
@@ -106,7 +144,22 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     const FROPComboData* ComboData = GetComboData();
 
     /* 캐릭터 태그는 발동 직전(회피를 끊기 전)에 기억해 둔 것을 쓴다 (PreActivate) */
-    const FName StartAction = ComboData ? ResolveStartAction(TriggerEventData, *ComboData, ActivationOwnerTags) : NAME_None;
+    /* 낙하 중에 시작했으면 낙하 공격 (입력 종류와 무관. 원작도 약 / 강 모두 같은 낙하 공격).
+       낙하 Ability는 이 발동이 끊었으므로(CancelAbilitiesWithTag) 끊기 전 태그로 판단한다 */
+    bFallAttack = ActivationOwnerTags.HasTag(ROPGameplayTags::State_Reaction_Falling) && HasFallAttack(ActorInfo);
+
+    FName StartAction = NAME_None;
+    if (bFallAttack && ComboData)
+    {
+        StartAction = ComboData->FallAttack.FallAction;
+    }
+    else if (ComboData)
+    {
+        StartAction = ResolveStartAction(TriggerEventData, *ComboData, ActivationOwnerTags);
+    }
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("ComboActivate fallAttack=%d start=%s"), bFallAttack ? 1 : 0, *StartAction.ToString());
+
     if (StartAction.IsNone())
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -134,10 +187,24 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     InputWindowTask->OnInputWindowClosed.AddUObject(this, &ThisClass::HandleInputWindowClosed);
     InputWindowTask->ReadyForActivation();
 
-    if (!PlayComboMontage(StartAction))
+    /* 낙하 공격인데 이미 땅이면 착지 섹션부터 재생한다 (서버 : 요청이 착지 이동보다 늦게 도착한 경우) */
+    bFallAttackLanded = bFallAttack && !IsAvatarFalling();
+    const FName StartSection = bFallAttackLanded ? ComboData->FallAttack.LandSection : NAME_None;
+
+    if (!PlayComboMontage(StartAction, StartSection))
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
+    }
+
+    /* 낙하 공격 : 낙하 루프 섹션이 반복되는 동안 착지를 기다린다 (이미 땅이면 바로 내려찍기 = 이동 정지) */
+    if (bFallAttack && !bFallAttackLanded)
+    {
+        WaitFallAttackLanding();
+    }
+    else if (bFallAttack)
+    {
+        SetFallAttackImmobile(true);
     }
 
     /* 넘김 태스크. 서버에서는 활성화 시 먼저 도착해 있던 넘김 요청을 바로 처리할 수 있으므로 몽타주 재생 뒤에 만든다 */
@@ -167,10 +234,118 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     }
 }
 
+bool UROPGA_ComboAttackBase::IsAvatarFalling() const
+{
+    const UROPCharacterMovementComponent* Movement = UROPGameplayFunctionLibrary::GetCharacterMovementComponent(GetAvatarActorFromActorInfo());
+    return Movement && Movement->IsFalling();
+}
+
+void UROPGA_ComboAttackBase::WaitFallAttackLanding()
+{
+    /*
+     * 착지 이벤트는 이동 컴포넌트가 조작 중인 머신과 서버에서 각자 보낸다 (UpdateFallTracking).
+     * 클라이언트는 자기 착지에, 서버는 서버 자신의 착지에 섹션을 넘긴다 -> 착지는 같은 이동에서 일어나므로 같은 이동에서 넘어간다.
+     * (클라이언트가 넘겼다고 서버에 알리는 방식은 쓰지 않는다 : 알림과 이동 패킷의 도착 순서가 보장되지 않는다. 착지 Ability와 같은 원칙)
+     */
+    if (UAbilityTask_WaitGameplayEvent* LandedTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ROPGameplayTags::Event_Character_Movement_Landed, nullptr, true, true))
+    {
+        LandedTask->EventReceived.AddDynamic(this, &ThisClass::OnFallAttackLandedEvent);
+        LandedTask->ReadyForActivation();
+    }
+
+    /* 착지 이벤트가 오지 않는 경우의 안전장치 (낙하 시작으로 치지 않은 낙하 등) : 낙하 모드가 끝났는지 주기적으로 확인한다 */
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimer(FallAttackLandCheckTimerHandle, this, &ThisClass::CheckFallAttackLanded, FallAttackLandCheckInterval, true);
+    }
+}
+
+void UROPGA_ComboAttackBase::OnFallAttackLandedEvent(FGameplayEventData Payload)
+{
+    StartFallAttackLanding();
+}
+
+void UROPGA_ComboAttackBase::CheckFallAttackLanded()
+{
+    if (IsActive() && !IsAvatarFalling())
+    {
+        StartFallAttackLanding();
+    }
+}
+
+void UROPGA_ComboAttackBase::StartFallAttackLanding()
+{
+    if (!IsActive() || !bFallAttack || bFallAttackLanded)
+    {
+        return;
+    }
+    bFallAttackLanded = true;
+
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(FallAttackLandCheckTimerHandle);
+    }
+
+    const FROPComboData* ComboData = GetComboData();
+    const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo();
+    UAnimInstance* AnimInstance = ActorInfo ? ActorInfo->GetAnimInstance() : nullptr;
+    UAnimMontage* Montage = ComboData ? FindActionMontage(ComboData->FallAttack.FallAction) : nullptr;
+
+    /* 낙하 공격 몽타주가 재생 중일 때만 넘긴다 (다른 몽타주에 끊겼으면 어빌리티가 곧 취소된다) */
+    const bool bJump = AnimInstance && Montage && AnimInstance->Montage_IsPlaying(Montage);
+    if (bJump)
+    {
+        /* ASC의 CurrentMontageJumpToSection은 쓰지 않는다 : 클라이언트에서 부르면 서버로 RPC를 보내 서버 몽타주를 도착 시점에 넘긴다.
+           여기서는 각 머신이 자기 착지 시점에 직접 넘긴다 (다른 클라이언트 화면은 서버가 복제하는 몽타주 위치로 따라온다) */
+        AnimInstance->Montage_JumpToSection(ComboData->FallAttack.LandSection, Montage);
+    }
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FallAttack LAND section=%s jumped=%d"),
+        ComboData ? *ComboData->FallAttack.LandSection.ToString() : TEXT("None"), bJump ? 1 : 0);
+
+    if (bJump)
+    {
+        SetFallAttackImmobile(true);
+        OnFallAttackLanded();
+    }
+}
+
+void UROPGA_ComboAttackBase::SetFallAttackImmobile(bool bImmobile)
+{
+    if (bImmobile == bAddedFallAttackImmobileTag)
+    {
+        return;
+    }
+
+    /* 내려찍기 애니는 루트 모션이 없어서, 막지 않으면 이동 입력으로 미끄러지듯 걸으며 공격한다 (착지 Ability와 같은 처리).
+       이동 컴포넌트가 이 태그를 감시한다. 조작 중인 머신과 서버가 각자 붙이고 뗀다 (둘 다 자기 착지 이동에서 붙인다) */
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        if (bImmobile)
+        {
+            ASC->AddLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+        }
+        else
+        {
+            ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+        }
+    }
+
+    bAddedFallAttackImmobileTag = bImmobile;
+}
+
 void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
+        if (UWorld* World = GetWorld())
+        {
+            World->GetTimerManager().ClearTimer(FallAttackLandCheckTimerHandle);
+        }
+        SetFallAttackImmobile(false);
+        bFallAttack = false;
+        bFallAttackLanded = false;
+
         ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("EndAbility cancelled=%d"), bWasCancelled ? 1 : 0);
 
         /* 태스크는 어빌리티 종료와 함께 끝난다. InstancedPerActor라 다음 발동에 이전 태스크를 가리키지 않게 비운다 */
@@ -495,6 +670,9 @@ void UROPGA_ComboAttackBase::HandleComboAdvanced(const FName& NextAction)
     /* 이전 동작의 회복 정지 구간은 여기서 끝낸다 (이전 몽타주가 뒤늦게 보내는 닫힘은 받지 않으므로).
        새 동작의 구간은 새 몽타주의 노티파이가 다시 연다 */
     RemoveStaminaRegenBlock();
+
+    /* 낙하 공격에서 다음 동작으로 넘어갔다 : 이동 정지를 푼다 (다음 동작은 평소 공격과 같다) */
+    SetFallAttackImmobile(false);
 
     /* 새 동작이다. 이전 동작에서 소모한 타격 기록을 비운다 */
     StaminaConsumedHitIndices.Reset();

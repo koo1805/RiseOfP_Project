@@ -27,6 +27,7 @@ UROPGA_InteractBase::UROPGA_InteractBase()
     /* 상호작용할 수 없는 상태 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
 }

@@ -53,6 +53,7 @@ void FROPAnimInstanceProxy::UpdateOwnerInfo()
         Rotation = OwnerCharacter->GetActorRotation();
         Acceleration = OwnerMovementComponent->GetCurrentAcceleration();
         bIsPlayingRootMotion = OwnerCharacter->IsPlayingRootMotion();
+        bIsFalling = OwnerMovementComponent->IsFalling();
         MovementStateFlag = OwnerMovementComponent->GetMovementStateFlags();
     }
     else
@@ -61,6 +62,7 @@ void FROPAnimInstanceProxy::UpdateOwnerInfo()
         Rotation = FRotator::ZeroRotator;
         Acceleration = FVector::ZeroVector;
         bIsPlayingRootMotion = false;
+        bIsFalling = false;
         MovementStateFlag = EROPMovementStateFlags::None;
     }
 }

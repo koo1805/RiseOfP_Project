@@ -14,6 +14,8 @@
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Game/State/ROPGameStateBase.h>
+#include <Game/State/InGame/ROPGSInGame.h>
+#include <Data/Coop/ROPCoopRules.h>
 #include <Engine/Engine.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <Animation/AnimInstance.h>
@@ -573,6 +575,40 @@ AROPGameStateBase* UROPGameplayFunctionLibrary::GetROPGameState(const UObject* W
 {
     const UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
     return World ? World->GetGameState<AROPGameStateBase>() : nullptr;
+}
+
+bool UROPGameplayFunctionLibrary::CanPayReviveCost(const UObject* WorldContextObject, bool bSelfRevive)
+{
+    const AROPGSInGame* InGameState = GetROPGameState<AROPGSInGame>(WorldContextObject);
+    if (!InGameState)
+    {
+        /* 소생 게이지 체계가 없는 맵(개발용 맵 등) : 비용 없이 소생할 수 있다. 출시 빌드에서는 허용하지 않는다 */
+#if UE_BUILD_SHIPPING
+        return false;
+#else
+        return true;
+#endif
+    }
+
+    const UROPCoopRules* Rules = InGameState->GetCoopRules();
+    return InGameState->IsRevivePhase() && InGameState->CanAffordRevive(bSelfRevive ? Rules->SelfReviveCost : Rules->AllyReviveCost);
+}
+
+bool UROPGameplayFunctionLibrary::TryPayReviveCost(const UObject* WorldContextObject, bool bSelfRevive)
+{
+    AROPGSInGame* InGameState = GetROPGameState<AROPGSInGame>(WorldContextObject);
+    if (!InGameState)
+    {
+        /* CanPayReviveCost와 같은 규칙 : 낼 게이지가 없는 맵에서는 그냥 통과 */
+#if UE_BUILD_SHIPPING
+        return false;
+#else
+        return true;
+#endif
+    }
+
+    const UROPCoopRules* Rules = InGameState->GetCoopRules();
+    return InGameState->IsRevivePhase() && InGameState->TryConsumeReviveGauge(bSelfRevive ? Rules->SelfReviveCost : Rules->AllyReviveCost);
 }
 
 bool UROPGameplayFunctionLibrary::IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation,

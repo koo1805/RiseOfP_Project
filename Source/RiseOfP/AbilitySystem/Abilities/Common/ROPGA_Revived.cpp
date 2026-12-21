@@ -29,6 +29,11 @@ UROPGA_Revived::UROPGA_Revived()
 
     /* 일어나는 동안 행동을 막는다 */
     BlockAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action);
+
+    /* 일어나는 중 상태 태그 (실행 중에만 붙는다).
+       이동 컴포넌트가 이 태그가 붙어 있는 동안 + 빠진 직후 잠깐 클라이언트 위치를 한도 안에서 받아들인다 :
+       서버가 먼저 일어나는 몽타주(루트 모션)를 시작하고 클라이언트는 지연만큼 늦게 시작해 이동마다 위치가 어긋나기 때문이다 */
+    ActivationOwnedTags.AddTag(ROPGameplayTags::State_Reaction_GettingUp);
 }
 
 void UROPGA_Revived::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)

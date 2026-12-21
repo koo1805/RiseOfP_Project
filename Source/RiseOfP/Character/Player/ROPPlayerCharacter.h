@@ -54,6 +54,15 @@ protected:
     /* 컴포넌트 델리게이트 연결 (상호작용 대상 변경) */
     virtual void PostInitializeComponents() override;
 
+public:
+    /**
+     * 낙사 : 맵 밖으로 떨어졌을 때 (월드 세팅의 KillZ 아래, 또는 KillZVolume에 들어감. 엔진이 서버와 클라이언트에서 각각 부른다).
+     * 엔진 기본 동작은 액터 파괴다. 플레이어는 파괴하지 않고, 서버가 마지막 안전 지점(이동 컴포넌트 기록)으로 되돌린 뒤
+     * Event.Character.Movement.FellOut을 보낸다 -> 낙하 피해 Ability가 기절시킨다 (되돌린 자리에서 동료가 일으킬 수 있다).
+     * 클라이언트에서는 아무것도 하지 않는다 (서버의 위치 보정으로 따라간다).
+     */
+    virtual void FellOutOfWorld(const class UDamageType& DmgType) override;
+
 private:
     /* Pawn과 연동되는 PlayerState가 변경될때 호출, 여기서 AbilitySystem 초기화 */
     virtual void OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState) override;

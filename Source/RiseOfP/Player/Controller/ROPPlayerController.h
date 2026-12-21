@@ -153,6 +153,10 @@ public:
     UFUNCTION(Exec)
     void ROPReviveSelf();
 
+    /* 내 캐릭터를 낙사 처리한다 (맵 밖으로 떨어진 것과 같은 처리 : 마지막 안전 지점으로 되돌리고 기절) */
+    UFUNCTION(Exec)
+    void ROPFellOutSelf();
+
 private:
     /* 클라이언트면 명령을 서버로 넘기고 true를 반환한다 */
     bool ForwardTestCommandToServer(const FString& Command);

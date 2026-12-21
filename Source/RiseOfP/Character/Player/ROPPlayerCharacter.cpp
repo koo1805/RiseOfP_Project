@@ -11,6 +11,7 @@
 #include <Character/Components/ROPInteractorComponent.h>
 #include <Character/Components/ROPInteractableComponent.h>
 #include <GameFramework/PlayerState.h>
+#include <GameFramework/GameModeBase.h>
 #include <AbilitySystemComponent.h>
 #include <GlobalDefines/ROPGlobalEnums.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -137,6 +138,61 @@ void AROPPlayerCharacter::PostInitializeComponents()
         {
             InteractorComponent->OnInteractionTargetChanged.AddDynamic(this, &ThisClass::HandleInteractionTargetChanged);
         }
+    }
+}
+
+void AROPPlayerCharacter::FellOutOfWorld(const UDamageType& DmgType)
+{
+    /* 엔진 기본 동작(액터 파괴)을 하지 않는다. 클라이언트는 서버의 위치 보정을 기다린다 */
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    UROPCharacterMovementComponent* ROPMovementComponent = GetCharacterMovement<UROPCharacterMovementComponent>();
+
+    /* 되돌릴 자리 : 마지막 안전 지점 -> 없으면 플레이어 시작 지점 */
+    FVector SafeLocation = FVector::ZeroVector;
+    FRotator SafeRotation = FRotator::ZeroRotator;
+    bool bHasSafeTransform = ROPMovementComponent && ROPMovementComponent->GetLastSafeGroundTransform(SafeLocation, SafeRotation);
+
+    if (!bHasSafeTransform)
+    {
+        const UWorld* World = GetWorld();
+        AGameModeBase* GameMode = World ? World->GetAuthGameMode() : nullptr;
+        if (const AActor* PlayerStart = GameMode ? GameMode->FindPlayerStart(GetController()) : nullptr)
+        {
+            SafeLocation = PlayerStart->GetActorLocation();
+            SafeRotation = PlayerStart->GetActorRotation();
+            bHasSafeTransform = true;
+        }
+    }
+
+    if (!bHasSafeTransform)
+    {
+        ROP_LOG(LogROPCharacter, Warning, TEXT("FellOutOfWorld : no safe ground record and no player start (%s)"), *GetName());
+        return;
+    }
+
+    ROP_LOG(LogROPCharacter, Log, TEXT("FellOutOfWorld : %s (%s) -> safe ground (%s)"), *GetName(), *GetActorLocation().ToCompactString(), *SafeLocation.ToCompactString());
+
+    if (ROPMovementComponent)
+    {
+        ROPMovementComponent->StopMovementImmediately();
+    }
+
+    /* 서버가 옮기면 조작 중인 클라이언트는 다음 이동에서 위치 보정을 받아 따라온다 */
+    TeleportTo(SafeLocation, FRotator(0.0, SafeRotation.Yaw, 0.0), false, false);
+
+    /* 낙사 피해 (낙하 피해 Ability가 받는다. 이미 쓰러져 있으면 그 Ability가 발동하지 않아 자리만 옮겨진다) */
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+    {
+        FGameplayEventData Payload;
+        Payload.EventTag = ROPGameplayTags::Event_Character_Movement_FellOut;
+        Payload.Instigator = this;
+        Payload.Target = this;
+
+        ASC->HandleGameplayEvent(ROPGameplayTags::Event_Character_Movement_FellOut, &Payload);
     }
 }
 
