@@ -5,6 +5,8 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Defines/ROPHitResult.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -75,6 +77,9 @@ namespace
         default:                                    return FGameplayTag();
         }
     }
+
+    // 몬스터가 때리면 항상 깨짐 (팀 결정 전 임시)
+    constexpr float AlwaysBreakToughDamage = 1000000.f;
 }
 
 UROPGA_HitReact::UROPGA_HitReact()
@@ -155,7 +160,7 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
     OutHitDirection = HitResult.HitDirection;
 
     const AActor* Target = HitResult.Target.Get();
-    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
     if (nullptr == TargetASC
         || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead)
         || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed))
@@ -187,7 +192,16 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
         return EROPHitReactDecision::Immune;
     }
 
-    // 3. 강인도 : 남아 있으면 몽타주 없음
+    // 3. 강인도 : 면역이면 깨지지 않음 / 깎고 남으면 몽타주 없음 / 0 이하면 깨짐(다시 채움) -> 몽타주
+    if (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Immune_Tough))
+    {
+        return EROPHitReactDecision::ToughImmune;
+    }
+
+    if (false == ApplyToughDamage(TargetASC, CalculateToughDamage(HitResult, SkillHitRow)))
+    {
+        return EROPHitReactDecision::ToughHeld;
+    }
 
     // 4. 몽타주
     FName ActionName;
@@ -209,6 +223,57 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
     }
 
     return EROPHitReactDecision::NoMontage;
+}
+
+float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    const float Ratio = (nullptr != SkillHitRow) ? SkillHitRow->ToughDamageRatio : 1.f;
+    if (Ratio <= 0.f)
+    {
+        return 0.f;
+    }
+
+    // 공격자 강인도 공격력 : 몬스터는 항상 깨짐 / 플레이어는 1
+    const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Attacker.Get());
+    if (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>())
+    {
+        return AlwaysBreakToughDamage;
+    }
+
+    constexpr float AttackerToughPower = 1.f;
+    return Ratio * AttackerToughPower;
+}
+
+bool UROPGA_HitReact::ApplyToughDamage(UAbilitySystemComponent* TargetASC, float ToughDamage)
+{
+    // GetSet은 const라서, 생성된 AttributeSet 목록에서 찾는다
+    UROPAttributeSetCommon* CommonSet = nullptr;
+    for (UAttributeSet* AttributeSet : TargetASC->GetSpawnedAttributes())
+    {
+        CommonSet = Cast<UROPAttributeSetCommon>(AttributeSet);
+        if (nullptr != CommonSet)
+        {
+            break;
+        }
+    }
+
+    if (nullptr == CommonSet)
+    {
+        // 강인도 속성이 없으면 매번 깨짐
+        return true;
+    }
+
+    const float ToughBefore = CommonSet->GetTough();
+    const bool bBroken = CommonSet->ApplyToughDamage(ToughDamage);
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Tough : %s %.1f -> %.1f (Damage %.2f%s)"),
+            *GetNameSafe(TargetASC->GetAvatarActor()), ToughBefore, CommonSet->GetTough(),
+            ToughDamage, bBroken ? TEXT(", Broken") : TEXT(""));
+    }
+
+    return bBroken;
 }
 
 UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROPHitMotionType HitMotion, ELOPDirection HitDirection, FName& OutActionName)

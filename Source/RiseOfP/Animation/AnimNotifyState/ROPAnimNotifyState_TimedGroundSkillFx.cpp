@@ -117,9 +117,34 @@ void UROPAnimNotifyState_TimedGroundSkillFx::NotifyBegin(USkeletalMeshComponent*
     {
         return;
     }
+    auto HasSurfaceEntry = [this](EPhysicalSurface S) -> bool
+    {
+        return FXList.ContainsByPredicate([S](const FROPGroundSkillFx& Item)
+        {
+            return Item.PhysicalSurface == S;
+        });
+    };
+
+    // 원작 FXList의 E_NONE(SurfaceType_Default)은 다른 표면에 해당하지 않을 때 쓰는 기본 항목이다.
+    // 또한 E_DEEPSNOW(24)인데 목록에 E_SNOW(7)만 있는 몬스터(식인곰 등)는 E_SNOW로 폴백한다.
+    EPhysicalSurface TargetSurface = Surface;
+    if (!HasSurfaceEntry(TargetSurface))
+    {
+        constexpr EPhysicalSurface SnowSurface = SurfaceType7;
+        constexpr EPhysicalSurface DeepSnowSurface = SurfaceType24;
+        if (TargetSurface == DeepSnowSurface && HasSurfaceEntry(SnowSurface))
+        {
+            TargetSurface = SnowSurface;
+        }
+        else
+        {
+            TargetSurface = SurfaceType_Default;
+        }
+    }
+
     for (const FROPGroundSkillFx& Fx : FXList)
     {
-        if (Fx.PhysicalSurface != Surface || !Fx.Niagara)
+        if (Fx.PhysicalSurface != TargetSurface || !Fx.Niagara)
         {
             continue;
         }
@@ -183,7 +208,11 @@ void UROPAnimNotifyState_TimedGroundSkillFx::NotifyEnd(USkeletalMeshComponent* M
         {
             if (C.IsValid())
             {
-                C->Deactivate();
+                // 단발 지면 FX(원작 LAnimNotify_PlayGroundSkillFx → 짧은 구간으로 변환)는 버스트 생성이 끊기지 않게 루프 시스템만 종료 시 끈다
+                if (const UNiagaraSystem* Asset = C->GetAsset(); !Asset || Asset->IsLooping())
+                {
+                    C->Deactivate();
+                }
             }
         }
         Active.Remove(MeshComp);

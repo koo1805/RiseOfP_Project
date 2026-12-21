@@ -16,6 +16,7 @@
 #include "NiagaraMeshRendererProperties.h"
 #include "NiagaraRendererProperties.h"
 #include "NiagaraRibbonRendererProperties.h"
+#include "NiagaraScript.h"
 #include "NiagaraSpriteRendererProperties.h"
 #include "NiagaraSystem.h"
 #include "NiagaraTypes.h"
@@ -1059,14 +1060,31 @@ namespace ROPNiagaraBuilder
 			}
 		}
 
-		// Single compile + wait per system!
-		System->RequestCompile(false);
-		System->WaitForCompilationComplete(/*bIncludingGPUShaders=*/false, /*bShowProgress=*/false);
+		// Force full compile + wait per system so EmitterCompiledData and SystemSpawn/Update VM attributes are synchronized
+		System->RequestCompile(/*bForce=*/true);
+		System->WaitForCompilationComplete(/*bIncludingGPUShaders=*/true, /*bShowProgress=*/false);
 
 		FNiagaraExt_SystemCompileState CompileState;
 		{
 			FNiagaraExternalEditContext DiagCtx(System);
 			UNiagaraExternalEditUtilities::GetSystemCompileState(System, CompileState, DiagCtx);
+		}
+		// DiagCtx teardown creates/destroys a transient ViewModel which can queue an async compile request; drain it before saving!
+		if (System->HasOutstandingCompilationRequests(true))
+		{
+			System->WaitForCompilationComplete(/*bIncludingGPUShaders=*/true, /*bShowProgress=*/false);
+		}
+
+		Report->SetBoolField(TEXT("is_ready_to_run"), System->IsReadyToRun());
+		Report->SetBoolField(TEXT("has_outstanding_compiles"), System->HasOutstandingCompilationRequests(true));
+		Report->SetNumberField(TEXT("num_emitter_handles"), System->GetEmitterHandles().Num());
+		Report->SetNumberField(TEXT("num_emitter_compiled_data"), System->GetEmitterCompiledData().Num());
+		if (System->GetSystemSpawnScript() && System->GetSystemUpdateScript())
+		{
+			Report->SetBoolField(TEXT("sys_spawn_pending"), System->GetSystemSpawnScript()->IsScriptCompilationPending(false));
+			Report->SetBoolField(TEXT("sys_update_pending"), System->GetSystemUpdateScript()->IsScriptCompilationPending(false));
+			Report->SetBoolField(TEXT("sys_attrs_match"),
+				System->GetSystemSpawnScript()->GetVMExecutableData().Attributes == System->GetSystemUpdateScript()->GetVMExecutableData().Attributes);
 		}
 
 		TArray<TSharedPtr<FJsonValue>> ErrList;

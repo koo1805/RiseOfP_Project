@@ -25,6 +25,8 @@ enum class EROPHitReactDecision : uint8
     Endure,         // 히트 모션 Endure (움찔만, 4-5)
     SuperArmor,     // State.SuperArmor (히트 데이터 bIgnoreSuperArmor 아님)
     Immune,         // 모션 종류별 면역 State.Immune.HitAction.*
+    ToughHeld,      // 강인도가 남음
+    ToughImmune,    // State.Immune.Tough (강인도 안 깎임 -> 깨지지 않음)
     NoMontage,      // 맞는 몽타주 없음
 };
 
@@ -61,6 +63,12 @@ private:
     // 순서 : 사망·기절 -> 모션(None·DisableMotion·Wire / Endure) -> 슈퍼아머 -> 모션 종류별 면역 -> 강인도 -> 몽타주 찾기
     // 정면인데 F 몽타주가 없으면 HitDirectionLocal.Y 부호로 Right(+, 0 포함) / Left
     static EROPHitReactDecision ResolveHitReact(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection);
+
+    // 강인도 깎는 양 (임시 계산식 : 히트 ToughDamageRatio x 공격자 강인도 공격력) > 팀 결정 후 이 함수만 바꾼다
+    static float CalculateToughDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    // 강인도 피해 적용 (서버, 메타 Attribute IncomingTough) > 깨지면 true
+    static bool ApplyToughDamage(UAbilitySystemComponent* TargetASC, float ToughDamage);
 
     // 캐릭터의 액션 그룹에서 피격 몽타주 찾기 (서버 판정/어빌리티 공용) > 찾은 동작 이름은 OutActionName, 없으면 nullptr
     // 순서 : 모션 4방향 -> 모션 앞/뒤 -> (넉백 계열) 약한 넉백 -> 기본 피격 Hit

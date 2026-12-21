@@ -438,8 +438,14 @@ FString UROPAnimNotifyEditorLibrary::InspectMontageFxFull(const FString& Montage
 								Detail += TEXT(" (World/Detached)");
 							}
 							const TSharedPtr<FJsonObject>* TRef = nullptr;
-							if (Pr->TryGetObjectField(TEXT("Template"), TRef))
+							if (Pr->TryGetObjectField(TEXT("Template"), TRef) || Pr->TryGetObjectField(TEXT("PSTemplate"), TRef))
 							{
+								FString FirstSock, SecondSock;
+								if (Pr->TryGetStringField(TEXT("FirstSocketName"), FirstSock) && !FirstSock.IsEmpty())
+								{
+									Pr->TryGetStringField(TEXT("SecondSocketName"), SecondSock);
+									Detail += TEXT(" @") + FirstSock + (SecondSock.IsEmpty() ? TEXT("") : (TEXT("~") + SecondSock));
+								}
 								const FString Pkg = JGamePkgOf(*TRef);
 								if (!Pkg.IsEmpty())
 								{
@@ -483,7 +489,7 @@ FString UROPAnimNotifyEditorLibrary::InspectMontageFxFull(const FString& Montage
 							}
 							// Projectile CodeName extraction
 							FString ProjCode;
-							if (Pr->TryGetStringField(TEXT("ProjectileCodeName"), ProjCode) || Pr->TryGetStringField(TEXT("CodeName"), ProjCode))
+							if (Pr->TryGetStringField(TEXT("ProjectileCodeName"), ProjCode) || Pr->TryGetStringField(TEXT("ProjectileID"), ProjCode) || Pr->TryGetStringField(TEXT("CodeName"), ProjCode))
 							{
 								Detail += TEXT(" Code=") + ProjCode;
 								MapKnownProjectileFx(ProjCode, ReferencedNiagaraPkgs);

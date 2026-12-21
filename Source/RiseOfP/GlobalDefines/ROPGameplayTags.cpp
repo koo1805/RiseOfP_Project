@@ -150,6 +150,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_Health, "Data.Stat.Common.Health");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_AttackPower, "Data.Stat.Common.AttackPower");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_Defense, "Data.Stat.Common.Defense");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_Tough, "Data.Stat.Common.Tough");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_ToughRestore, "Data.Stat.Common.ToughRestore");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Common_ToughRecoveryDelay, "Data.Stat.Common.ToughRecoveryDelay");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player, "Data.Stat.Player");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player_Stamina, "Data.Stat.Player.Stamina");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player_Fable, "Data.Stat.Player.Fable");

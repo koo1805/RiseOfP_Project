@@ -113,6 +113,14 @@ public:
     float ConsumeStaminaPoint = 0.0f;
 #pragma endregion
 
+#pragma region[Fable]
+public:
+    // 공격 적중 시 페이블 획득 배율 (원작 _attack_gain_frenzy_point_ratio / 1000)
+    // 0 = 페이블을 채우지 않음. 플레이어 공격(Hit_PC_*)과 동료 NPC만 값이 있음 (예: 세이버 NA1 0.5, 페이블 아츠 3.0)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fable", meta = (ClampMin = "0.0"))
+    float FableGainRatio = 0.0f;
+#pragma endregion
+
 #pragma region[Ignore]
 public:
     // 회피 중이어도 적중

@@ -3,7 +3,7 @@
 
 #include "AbilitySystem/GameplayCue/ROPGameplayCueNotify_HitAdditive.h"
 #include <Animation/ROPAnimInstance.h>
-#include <GlobalDefines/ROPGameplayTags.h>
+//#include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
 #include <GameFramework/Character.h>
@@ -22,7 +22,9 @@ namespace
 
 UROPGameplayCueNotify_HitAdditive::UROPGameplayCueNotify_HitAdditive()
 {
-    GameplayCueTag = ROPGameplayTags::GameplayCue_Character_HitAdditive;
+    // 큐 태그는 BP 자식(BP_GC_Character_HitAdditive)에서 지정
+    // 부모에 넣으면 BP 값이 부모와 같아 저장되지 않고, 에디터가 물려받은 태그를 비워서 큐를 못 찾음
+    //GameplayCueTag = ROPGameplayTags::GameplayCue_Character_HitAdditive;
 }
 
 bool UROPGameplayCueNotify_HitAdditive::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const

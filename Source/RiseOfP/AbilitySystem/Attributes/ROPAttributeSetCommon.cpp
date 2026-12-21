@@ -4,6 +4,7 @@
 #include "ROPAttributeSetCommon.h"
 #include <Net/UnrealNetwork.h>
 #include <GameplayEffectExtension.h>
+#include <TimerManager.h>
 #include <AbilitySystemBlueprintLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
@@ -16,6 +17,11 @@ UROPAttributeSetCommon::UROPAttributeSetCommon()
     InitAttackPower(0.f);
     InitDefense(0.f);
     InitIncomingDamage(0.f);
+    InitTough(0.f);
+    InitMaxTough(0.f);
+    InitToughRestore(0.f);
+    InitToughRecoveryDelay(0.f);
+    InitIncomingTough(0.f);
 }
 
 #pragma region[Parent Functions Override]
@@ -27,6 +33,8 @@ void UROPAttributeSetCommon::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetCommon, MaxHealth, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetCommon, AttackPower, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetCommon, Defense, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetCommon, Tough, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetCommon, MaxTough, COND_None, REPNOTIFY_Always);
 }
 
 void UROPAttributeSetCommon::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -41,6 +49,17 @@ void UROPAttributeSetCommon::PreAttributeChange(const FGameplayAttribute& Attrib
     {
         NewValue = FMath::Max(NewValue, 1.f);
     }
+    else if (Attribute == GetToughAttribute())
+    {
+        NewValue = FMath::Clamp(NewValue, 0.f, GetMaxTough());
+    }
+    else if (Attribute == GetMaxToughAttribute()
+        || Attribute == GetToughRestoreAttribute()
+        || Attribute == GetToughRecoveryDelayAttribute())
+    {
+        /* MaxTough 0 = 강인도 없음 */
+        NewValue = FMath::Max(NewValue, 0.f);
+    }
 }
 
 void UROPAttributeSetCommon::PostAttributeChange(const FGameplayAttribute& Attribute, float OldValue, float NewValue)
@@ -51,6 +70,10 @@ void UROPAttributeSetCommon::PostAttributeChange(const FGameplayAttribute& Attri
     if (Attribute == GetMaxHealthAttribute())
     {
         ClampCurrentToMax(GetHealthAttribute(), NewValue);
+    }
+    else if(Attribute == GetMaxToughAttribute())
+    {
+        ClampCurrentToMax(GetToughAttribute(), NewValue);
     }
 }
 
@@ -74,6 +97,17 @@ void UROPAttributeSetCommon::PostGameplayEffectExecute(const FGameplayEffectModC
             {
                 SendHealthDepletedEvent(Data, Damage);
             }
+        }
+    }
+    else if (Data.EvaluatedData.Attribute == GetIncomingToughAttribute())
+    {
+        /* 받은 강인도 피해를 반영하고 메타 Attribute는 비운다 */
+        const float ToughDamage = GetIncomingTough();
+        SetIncomingTough(0.f);
+
+        if (ToughDamage > 0.f && !IsDownedOrDead())
+        {
+            ApplyToughDamage(ToughDamage);
         }
     }
     else if (Data.EvaluatedData.Attribute == GetHealthAttribute())
@@ -141,6 +175,16 @@ void UROPAttributeSetCommon::OnRep_Defense(const FGameplayAttributeData& OldValu
 {
     GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetCommon, Defense, OldValue);
 }
+
+void UROPAttributeSetCommon::OnRep_Tough(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetCommon, Tough, OldValue);
+}
+
+void UROPAttributeSetCommon::OnRep_MaxTough(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetCommon, MaxTough, OldValue);
+}
 #pragma endregion
 
 #pragma region[Damage Event]
@@ -163,5 +207,81 @@ void UROPAttributeSetCommon::BroadcastDamageApplied(const FGameplayEffectModCall
     DamageEvent.EffectContext = Context;
 
     DamageEventSubsystem->BroadcastDamageApplied(DamageEvent);
+}
+#pragma endregion
+
+#pragma region[Tough]
+bool UROPAttributeSetCommon::ApplyToughDamage(float ToughDamage)
+{
+    /* 깎는 양이 없으면 강인도 0(강인도 없음)일 때만 깨짐 */
+    if (ToughDamage <= 0.f)
+    {
+        return GetTough() <= 0.f;
+    }
+
+    const float NewTough = GetTough() - ToughDamage;
+    if (NewTough <= 0.f)
+    {
+        /* 깨짐 : 최대치로 다시 채움 (깨진 횟수에 따른 최대치 증가는 추후) */
+        SetTough(GetMaxTough());
+        StopToughRecovery();
+        return true;
+    }
+
+    SetTough(NewTough);
+    StartToughRecovery();
+    return false;
+}
+
+void UROPAttributeSetCommon::StartToughRecovery()
+{
+    UWorld* World = GetWorld();
+    if (nullptr == World || GetToughRestore() <= 0.f)
+    {
+        return;
+    }
+
+    /* 맞을 때마다 지연부터 다시 */
+    FTimerManager& TimerManager = World->GetTimerManager();
+    TimerManager.ClearTimer(ToughRecoveryTickHandle);
+
+    const float Delay = GetToughRecoveryDelay();
+    if (Delay > 0.f)
+    {
+        TimerManager.SetTimer(ToughRecoveryDelayHandle, this, &UROPAttributeSetCommon::BeginToughRecovery, Delay, false);
+    }
+    else
+    {
+        TimerManager.ClearTimer(ToughRecoveryDelayHandle);
+        BeginToughRecovery();
+    }
+}
+
+void UROPAttributeSetCommon::BeginToughRecovery()
+{
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().SetTimer(ToughRecoveryTickHandle, this, &UROPAttributeSetCommon::TickToughRecovery, ToughRecoveryInterval, true);
+    }
+}
+
+void UROPAttributeSetCommon::TickToughRecovery()
+{
+    if (IsDownedOrDead() || GetTough() >= GetMaxTough())
+    {
+        StopToughRecovery();
+        return;
+    }
+
+    SetTough(FMath::Min(GetTough() + GetToughRestore() * ToughRecoveryInterval, GetMaxTough()));
+}
+
+void UROPAttributeSetCommon::StopToughRecovery()
+{
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(ToughRecoveryDelayHandle);
+        World->GetTimerManager().ClearTimer(ToughRecoveryTickHandle);
+    }
 }
 #pragma endregion

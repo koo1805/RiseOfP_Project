@@ -99,6 +99,56 @@ namespace ROPNiagaraImport
 		return (O.IsValid() && O->TryGetBoolField(F, B)) ? B : Def;
 	}
 
+	bool IsEnabledInOrig(const TSharedPtr<FJsonObject>& O)
+	{
+		return Bool(O, TEXT("Enabled"), true) && Bool(O, TEXT("bEnabled"), true);
+	}
+
+	// 원작 트랙 이름 목록이 우리 트랙 안에 같은 순서로 이어져 있는 시작 위치(OutOffset)를 찾는다 (앞뒤 추가 트랙 MotionWarping/Combo 등 허용)
+	bool FindOriginalTrackOffset(const UAnimSequenceBase* Anim, const TSharedPtr<FJsonObject>& Props, int32& OutOffset, FString& InOutReport)
+	{
+		TArray<FName> OrigTracks;
+		const TArray<TSharedPtr<FJsonValue>>* TA = nullptr;
+		if (Props.IsValid() && Props->TryGetArrayField(TEXT("AnimNotifyTracks"), TA))
+		{
+			for (const TSharedPtr<FJsonValue>& T : *TA)
+			{
+				FString N;
+				if (T->AsObject().IsValid())
+				{
+					T->AsObject()->TryGetStringField(TEXT("TrackName"), N);
+				}
+				OrigTracks.Add(FName(*N));
+			}
+		}
+		OutOffset = INDEX_NONE;
+		for (int32 Offset = 0; Offset + OrigTracks.Num() <= Anim->AnimNotifyTracks.Num(); ++Offset)
+		{
+			bool bSame = true;
+			for (int32 i = 0; bSame && i < OrigTracks.Num(); ++i)
+			{
+				bSame = Anim->AnimNotifyTracks[Offset + i].TrackName == OrigTracks[i];
+			}
+			if (bSame)
+			{
+				OutOffset = Offset;
+				break;
+			}
+		}
+		if (OutOffset == INDEX_NONE)
+		{
+			InOutReport += FString::Printf(TEXT("  SKIP: original %d tracks not found in order in our %d tracks - run SyncNotifiesWithFModel first\n"),
+				OrigTracks.Num(), Anim->AnimNotifyTracks.Num());
+			return false;
+		}
+		if (OutOffset > 0 || OrigTracks.Num() != Anim->AnimNotifyTracks.Num())
+		{
+			InOutReport += FString::Printf(TEXT("  tracks: original %d at our %d..%d (ours %d)\n"),
+				OrigTracks.Num(), OutOffset, OutOffset + OrigTracks.Num() - 1, Anim->AnimNotifyTracks.Num());
+		}
+		return true;
+	}
+
 	void FloatMap(const TSharedPtr<FJsonObject>& O, TMap<FName, float>& Out)
 	{
 		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
@@ -183,16 +233,15 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 	{
 		return TEXT("no animation export in ") + JsonPath;
 	}
-	const TArray<TSharedPtr<FJsonValue>>* TA = nullptr;
-	const int32 OrigTracks = (*PP)->TryGetArrayField(TEXT("AnimNotifyTracks"), TA) ? TA->Num() : 0;
 	FString R = FString::Printf(TEXT("%s%s\n"), *Anim->GetName(), bApply ? TEXT(" (apply)") : TEXT(" (dry)"));
-	if (OrigTracks != Anim->AnimNotifyTracks.Num())
+	int32 TrackOffset = 0;
+	if (!FindOriginalTrackOffset(Anim, *PP, TrackOffset, R))
 	{
-		return R + FString::Printf(TEXT("  SKIP: %d tracks vs original %d - run SyncNotifiesWithFModel first\n"), Anim->AnimNotifyTracks.Num(), OrigTracks);
+		return R;
 	}
 
 	TArray<FNew> News;
-	int32 Missing = 0;
+	int32 Missing = 0, Disabled = 0;
 	const TArray<TSharedPtr<FJsonValue>>* NA = nullptr;
 	if ((*PP)->TryGetArrayField(TEXT("Notifies"), NA))
 	{
@@ -208,7 +257,9 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 				}
 			}
 			const FString Type = TypeOfRef(*Ref);
-			const bool bState = Type == TEXT("LAnimNotifyState_TimedNiagaraEffect") || Type == TEXT("AnimNotifyState_TimedNiagaraEffect");
+			const bool bState = Type == TEXT("LAnimNotifyState_TimedNiagaraEffect")
+				|| Type == TEXT("AnimNotifyState_TimedNiagaraEffect")
+				|| Type == TEXT("LAnimNotifyState_NiagaraTrailEffect");
 			if (!bState && Type != TEXT("LAnimNotify_PlayNiagaraEffect") && Type != TEXT("AnimNotify_PlayNiagaraEffect"))
 			{
 				continue;
@@ -220,17 +271,26 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 				continue;
 			}
 			const TSharedPtr<FJsonObject> Pr = *EP;
-			const TSharedPtr<FJsonObject>* TRef = nullptr;
-			const FString SysPath = Pr->TryGetObjectField(TEXT("Template"), TRef) ? GamePathOf(*TRef) : FString();
-			UNiagaraSystem* Sys = SysPath.IsEmpty() ? nullptr : LoadObject<UNiagaraSystem>(nullptr, *SysPath);
 			FNew N;
 			N.bState = bState;
-			N.Track = (int32)Num(NO, TEXT("TrackIndex"));
+			N.Track = TrackOffset + (int32)Num(NO, TEXT("TrackIndex"));
 			N.Slot = (int32)Num(NO, TEXT("SlotIndex"));
 			N.T = Num(NO, TEXT("LinkValue"));
 			N.D = Num(NO, TEXT("Duration"));
 			N.TO = Num(NO, TEXT("TriggerTimeOffset"));
 			N.ETO = Num(NO, TEXT("EndTriggerTimeOffset"));
+			if (!IsEnabledInOrig(Pr))
+			{
+				Disabled++;
+				continue;
+			}
+			const TSharedPtr<FJsonObject>* TRef = nullptr;
+			const FString SysPath = Pr->TryGetObjectField(TEXT("Template"), TRef) ? GamePathOf(*TRef) : FString();
+			if (SysPath.IsEmpty())
+			{
+				continue;
+			}
+			UNiagaraSystem* Sys = LoadObject<UNiagaraSystem>(nullptr, *SysPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!Sys)
 			{
 				Missing++;
@@ -286,7 +346,12 @@ FString UROPAnimNotifyEditorLibrary::ImportNiagaraNotifiesFromFModel(UAnimSequen
 	}
 
 	int32 Removed = 0;
-	if (bApply)
+	const bool bHasOld = Anim->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& E)
+	{
+		const UObject* O = E.Notify ? static_cast<const UObject*>(E.Notify) : static_cast<const UObject*>(E.NotifyStateClass);
+		return O && (O->IsA<UAnimNotify_PlayNiagaraEffect>() || O->IsA<UAnimNotifyState_TimedNiagaraEffect>());
+	});
+	if (bApply && (News.Num() > 0 || bHasOld))
 	{
 		Anim->Modify();
 		for (int32 i = Anim->Notifies.Num() - 1; i >= 0; --i)
@@ -391,16 +456,16 @@ FString UROPAnimNotifyEditorLibrary::ImportGroundFxNotifiesFromFModel(UAnimSeque
 	{
 		return TEXT("no animation export in ") + JsonPath;
 	}
-	const TArray<TSharedPtr<FJsonValue>>* TA = nullptr;
-	const int32 OrigTracks = (*PP)->TryGetArrayField(TEXT("AnimNotifyTracks"), TA) ? TA->Num() : 0;
 	FString R = FString::Printf(TEXT("%s%s\n"), *Anim->GetName(), bApply ? TEXT(" (apply)") : TEXT(" (dry)"));
-	if (OrigTracks != Anim->AnimNotifyTracks.Num())
+	int32 TrackOffset = 0;
+	if (!FindOriginalTrackOffset(Anim, *PP, TrackOffset, R))
 	{
-		return R + FString::Printf(TEXT("  SKIP: %d tracks vs original %d - run SyncNotifiesWithFModel first\n"), Anim->AnimNotifyTracks.Num(), OrigTracks);
+		return R;
 	}
 
 	TArray<FNew> News;
 	int32 Skipped = 0;
+	const double AnimLen = Anim->GetPlayLength();
 	const TArray<TSharedPtr<FJsonValue>>* NA = nullptr;
 	if ((*PP)->TryGetArrayField(TEXT("Notifies"), NA))
 	{
@@ -408,7 +473,17 @@ FString UROPAnimNotifyEditorLibrary::ImportGroundFxNotifiesFromFModel(UAnimSeque
 		{
 			const TSharedPtr<FJsonObject> NO = NV->AsObject();
 			const TSharedPtr<FJsonObject>* Ref = nullptr;
-			if (!NO->TryGetObjectField(TEXT("NotifyStateClass"), Ref) || TypeOfRef(*Ref) != TEXT("LAnimNotify_PlayTimedGroundSkillFx"))
+			if (!NO->TryGetObjectField(TEXT("NotifyStateClass"), Ref) || TypeOfRef(*Ref).IsEmpty())
+			{
+				if (!NO->TryGetObjectField(TEXT("Notify"), Ref))
+				{
+					continue;
+				}
+			}
+			const FString Type = TypeOfRef(*Ref);
+			const bool bTimedGround = Type == TEXT("LAnimNotify_PlayTimedGroundSkillFx") || Type == TEXT("LAnimNotifyState_PlayTimedGroundSkillFx");
+			const bool bInstantGround = Type == TEXT("LAnimNotify_PlayGroundSkillFx");
+			if (!bTimedGround && !bInstantGround)
 			{
 				continue;
 			}
@@ -419,31 +494,45 @@ FString UROPAnimNotifyEditorLibrary::ImportGroundFxNotifiesFromFModel(UAnimSeque
 				continue;
 			}
 			const TSharedPtr<FJsonObject> Pr = *EP;
+			if (!IsEnabledInOrig(Pr))
+			{
+				continue;
+			}
 			FNew N;
 			N.bState = true;
-			N.Track = (int32)Num(NO, TEXT("TrackIndex"));
+			N.Track = TrackOffset + (int32)Num(NO, TEXT("TrackIndex"));
 			N.Slot = (int32)Num(NO, TEXT("SlotIndex"));
 			N.T = Num(NO, TEXT("LinkValue"));
 			N.D = Num(NO, TEXT("Duration"));
+			if (bInstantGround && N.D <= 0.0)
+			{
+				const double MaxDur = FMath::Max(0.01, AnimLen - N.T);
+				N.D = FMath::Min(1.0 / 30.0, MaxDur);
+			}
 			N.TO = Num(NO, TEXT("TriggerTimeOffset"));
 			N.ETO = Num(NO, TEXT("EndTriggerTimeOffset"));
 
 			TArray<FROPGroundSkillFx> List;
 			FString Desc;
-			int32 Have = 0;
+			int32 Have = 0, TotalItems = 0;
 			const TArray<TSharedPtr<FJsonValue>>* FA = nullptr;
 			if (Pr->TryGetArrayField(TEXT("FXList"), FA))
 			{
 				for (const TSharedPtr<FJsonValue>& FV : *FA)
 				{
 					const TSharedPtr<FJsonObject> FO = FV->AsObject();
+					const TSharedPtr<FJsonObject>* SRef = nullptr;
+					const FString SysPath = FO->TryGetObjectField(TEXT("Niagara"), SRef) ? GamePathOf(*SRef) : FString();
+					if (SysPath.IsEmpty())
+					{
+						continue;
+					}
+					TotalItems++;
 					FROPGroundSkillFx Fx;
 					FString SurfaceText;
 					FO->TryGetStringField(TEXT("PhysicalSurface"), SurfaceText);
 					Fx.PhysicalSurface = SurfaceOf(SurfaceText);
-					const TSharedPtr<FJsonObject>* SRef = nullptr;
-					const FString SysPath = FO->TryGetObjectField(TEXT("Niagara"), SRef) ? GamePathOf(*SRef) : FString();
-					Fx.Niagara = SysPath.IsEmpty() ? nullptr : LoadObject<UNiagaraSystem>(nullptr, *SysPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+					Fx.Niagara = LoadObject<UNiagaraSystem>(nullptr, *SysPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
 					Have += Fx.Niagara ? 1 : 0;
 					const TArray<TSharedPtr<FJsonValue>>* PA = nullptr;
 					if (FO->TryGetArrayField(TEXT("ScalarParameters"), PA))
@@ -480,6 +569,10 @@ FString UROPAnimNotifyEditorLibrary::ImportGroundFxNotifiesFromFModel(UAnimSeque
 			}
 			FString Sock;
 			Pr->TryGetStringField(TEXT("SocketName"), Sock);
+			if (TotalItems == 0)
+			{
+				continue;
+			}
 			if (Have == 0)
 			{
 				Skipped++;
@@ -518,7 +611,11 @@ FString UROPAnimNotifyEditorLibrary::ImportGroundFxNotifiesFromFModel(UAnimSeque
 	}
 
 	int32 Removed = 0;
-	if (bApply)
+	const bool bHasOld = Anim->Notifies.ContainsByPredicate([](const FAnimNotifyEvent& E)
+	{
+		return E.NotifyStateClass && E.NotifyStateClass->IsA<UROPAnimNotifyState_TimedGroundSkillFx>();
+	});
+	if (bApply && (News.Num() > 0 || bHasOld))
 	{
 		Anim->Modify();
 		for (int32 i = Anim->Notifies.Num() - 1; i >= 0; --i)
@@ -624,12 +721,11 @@ FString UROPAnimNotifyEditorLibrary::ImportTrailAndLoopSoundNotifiesFromFModel(U
 	{
 		return TEXT("no animation export in ") + JsonPath;
 	}
-	const TArray<TSharedPtr<FJsonValue>>* TA = nullptr;
-	const int32 OrigTracks = (*PP)->TryGetArrayField(TEXT("AnimNotifyTracks"), TA) ? TA->Num() : 0;
 	FString R = FString::Printf(TEXT("%s%s\n"), *Anim->GetName(), bApply ? TEXT(" (apply)") : TEXT(" (dry)"));
-	if (OrigTracks != Anim->AnimNotifyTracks.Num())
+	int32 TrackOffset = 0;
+	if (!FindOriginalTrackOffset(Anim, *PP, TrackOffset, R))
 	{
-		return R + FString::Printf(TEXT("  SKIP: %d tracks vs original %d - run SyncNotifiesWithFModel first\n"), Anim->AnimNotifyTracks.Num(), OrigTracks);
+		return R;
 	}
 
 	TArray<FNew> News;
@@ -646,8 +742,9 @@ FString UROPAnimNotifyEditorLibrary::ImportTrailAndLoopSoundNotifiesFromFModel(U
 				continue;
 			}
 			const FString Type = TypeOfRef(*Ref);
-			const bool bTrail = Type == TEXT("LAnimNotifyState_CommonTrail");
-			if (!bTrail && Type != TEXT("LAnimNotifyState_PlayLoopSound"))
+			const bool bCommonTrail = Type == TEXT("LAnimNotifyState_CommonTrail");
+			const bool bEngineTrail = Type == TEXT("AnimNotifyState_Trail");
+			if (!bCommonTrail && !bEngineTrail && Type != TEXT("LAnimNotifyState_PlayLoopSound"))
 			{
 				continue;
 			}
@@ -658,16 +755,50 @@ FString UROPAnimNotifyEditorLibrary::ImportTrailAndLoopSoundNotifiesFromFModel(U
 				continue;
 			}
 			const TSharedPtr<FJsonObject> Pr = *EP;
+			if (!IsEnabledInOrig(Pr))
+			{
+				continue;
+			}
 			FNew N;
 			N.bState = true;
-			N.Track = (int32)Num(NO, TEXT("TrackIndex"));
+			N.Track = TrackOffset + (int32)Num(NO, TEXT("TrackIndex"));
 			N.Slot = (int32)Num(NO, TEXT("SlotIndex"));
 			N.T = Num(NO, TEXT("LinkValue"));
 			N.D = Num(NO, TEXT("Duration"));
 			N.TO = Num(NO, TEXT("TriggerTimeOffset"));
 			N.ETO = Num(NO, TEXT("EndTriggerTimeOffset"));
 
-			if (bTrail)
+			if (bEngineTrail)
+			{
+				const TSharedPtr<FJsonObject>* SRef = nullptr;
+				const FString SysPath = Pr->TryGetObjectField(TEXT("PSTemplate"), SRef) ? GamePathOf(*SRef) : FString();
+				if (SysPath.IsEmpty())
+				{
+					continue;
+				}
+				FString FirstSock, SecondSock;
+				Pr->TryGetStringField(TEXT("FirstSocketName"), FirstSock);
+				Pr->TryGetStringField(TEXT("SecondSocketName"), SecondSock);
+				const FString SockPair = SecondSock.IsEmpty() ? FirstSock : (FirstSock + TEXT("~") + SecondSock);
+				UNiagaraSystem* Sys = LoadObject<UNiagaraSystem>(nullptr, *SysPath, nullptr, LOAD_NoWarn | LOAD_Quiet);
+				if (!Sys)
+				{
+					Skipped++;
+					R += FString::Printf(TEXT("  skip trail: %.3f @%s [%s (not built)]\n"), N.T, *SockPair, *FPaths::GetBaseFilename(SysPath));
+					continue;
+				}
+				if (bApply)
+				{
+					UROPAnimNotifyState_CommonTrail* S = NewObject<UROPAnimNotifyState_CommonTrail>(Anim, NAME_None, RF_Transactional);
+					S->MeshSelectionType = EROPMeshSelectionType::Character;
+					S->SocketNameOverride = FName(*SockPair);
+					S->TrailList.Add(EROPTrailConditionType::Normal, Sys);
+					N.Obj = S;
+				}
+				Trails++;
+				R += FString::Printf(TEXT("  + trail %.4f dur %.4f track %d @%s [%s]\n"), N.T, N.D, N.Track, *SockPair, *Sys->GetName());
+			}
+			else if (bCommonTrail)
 			{
 				FString SelText;
 				Pr->TryGetStringField(TEXT("MeshSelectionType"), SelText);

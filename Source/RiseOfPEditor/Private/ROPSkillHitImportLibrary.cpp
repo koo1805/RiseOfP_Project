@@ -170,6 +170,9 @@ namespace ROPSkillHitImport
             Row.ConsumeStaminaRatio = GetFloat(Src, TEXT("_consume_stamina_ratio")) / RatioScale;
             Row.ConsumeStaminaPoint = GetFloat(Src, TEXT("_consume_stamina_point"));
 
+            /* Fable */
+            Row.FableGainRatio = GetFloat(Src, TEXT("_attack_gain_frenzy_point_ratio")) / RatioScale;
+
             /* Ignore */
             Row.bIgnoreDodge = GetBool(Src, TEXT("_ignore_dodge"));
             Row.bIgnoreGuard = GetBool(Src, TEXT("_ignore_guard"));
