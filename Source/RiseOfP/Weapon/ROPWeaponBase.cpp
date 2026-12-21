@@ -5,6 +5,7 @@
 #include <Components/SceneComponent.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <Components/CapsuleComponent.h>
+#include <Sound/SoundBase.h>
 
 AROPWeaponBase::AROPWeaponBase()
 {
@@ -137,5 +138,42 @@ void AROPWeaponBase::SnapMeshAttachment()
         const FTransform SocketInComponent = BladeMeshComponent->GetSocketTransform(HandleAttachSocketName, RTS_Component);
         BladeMeshComponent->SetRelativeTransform(SocketInComponent.Inverse());
     }
+}
+#pragma endregion
+
+#pragma region[Sound]
+USoundBase* AROPWeaponBase::FindSwingSound(EROPSkillMotionType MotionType, EROPSwingSoundWeight Weight) const
+{
+    const FROPSwingSoundSet* Found = SwingSounds.Find(MotionType);
+    return Found ? Found->GetSound(Weight) : nullptr;
+}
+
+USceneComponent* AROPWeaponBase::GetSwingSoundAttachComponent(FName& OutSocketName) const
+{
+    OutSocketName = NAME_None;
+
+    /* 소켓이 있는 메시 (날 먼저) */
+    if (false == SwingSoundSocketName.IsNone())
+    {
+        for (USkeletalMeshComponent* MeshComponent : { BladeMeshComponent.Get(), HandleMeshComponent.Get() })
+        {
+            if (MeshComponent && MeshComponent->GetSkeletalMeshAsset() && MeshComponent->DoesSocketExist(SwingSoundSocketName))
+            {
+                OutSocketName = SwingSoundSocketName;
+                return MeshComponent;
+            }
+        }
+    }
+
+    /* 소켓이 없으면 메시가 있는 날 / 손잡이 원점 */
+    for (USkeletalMeshComponent* MeshComponent : { BladeMeshComponent.Get(), HandleMeshComponent.Get() })
+    {
+        if (MeshComponent && MeshComponent->GetSkeletalMeshAsset())
+        {
+            return MeshComponent;
+        }
+    }
+
+    return SceneRootComponent;
 }
 #pragma endregion

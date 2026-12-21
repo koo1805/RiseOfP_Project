@@ -16,11 +16,22 @@
 #include <UI/ViewModel/ROPViewModelGameMenu.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
+#include "GlobalDefines/ROPGameplayTags.h"
+#include "UI/ViewModel/ROPViewModelEquipment.h"
+#include "UI/Widget/Inventory/ROPWidgetInventoryItemEntry.h"
+
 UROPWidgetGameMenu::UROPWidgetGameMenu(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
 {
     /* 키 입력을 직접 받는다 */
     SetIsFocusable(true);
+    
+    BeltSlotTags.Add(TEXT("Belt1_0"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots_1);
+    BeltSlotTags.Add(TEXT("Belt1_1"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots_2);
+    BeltSlotTags.Add(TEXT("Belt1_2"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots_3);
+    BeltSlotTags.Add(TEXT("Belt2_0"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_1);
+    BeltSlotTags.Add(TEXT("Belt2_1"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_2);
+    BeltSlotTags.Add(TEXT("Belt2_2"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_3);
 }
 
 void UROPWidgetGameMenu::NativeConstruct()
@@ -28,15 +39,24 @@ void UROPWidgetGameMenu::NativeConstruct()
     Super::NativeConstruct();
 
     CollectMenuButtons();
+    BindEquipmentViewModel();
     BindViewModel();
 }
 
 void UROPWidgetGameMenu::NativeDestruct()
 {
     UnbindViewModel();
+    UnbindEquipmentViewModel();
     MenuButtons.Reset();
 
     Super::NativeDestruct();
+}
+
+void UROPWidgetGameMenu::NativeOnInitialized()
+{
+    Super::NativeOnInitialized();
+    
+    InitBelt();
 }
 
 FReply UROPWidgetGameMenu::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
@@ -290,4 +310,104 @@ void UROPWidgetGameMenu::FocusMenu()
         SetUserFocus(PlayerController);
     }
     SetKeyboardFocus();
+}
+
+void UROPWidgetGameMenu::InitBelt()
+{
+    /* 미사용하는 벨트 슬롯은 숨김 처리한다 -> 현재는 하드 코딩 */
+    for (const FName& WidgetName : UnusedBeltNames)
+    {
+        if (UWidget* Widget = GetWidgetFromName(WidgetName))
+        {
+            Widget->SetVisibility(ESlateVisibility::Collapsed);
+        }
+    }
+
+    for (const TPair<FName, FGameplayTag>& Pair : BeltSlotTags)
+    {
+        /* 각 슬롯에 태그 유효성 검사 */
+        UROPWidgetInventoryItemEntry* SlotWidget = Cast<UROPWidgetInventoryItemEntry>(GetWidgetFromName(Pair.Key));
+        if (!SlotWidget || !Pair.Value.IsValid())
+        {
+            UE_LOG(LogROPGame, Warning, TEXT("Game menu[%s] belt widget [%s] not found or has no slot tag"), *GetName(), *Pair.Key.ToString());
+            continue;
+        }
+
+        /* 슬롯 모드 : 장착 표시(Img_Equip)를 숨긴다 */
+        SlotWidget->InitAsSlot();
+        SlotWidget->SetSlotSelected(false);
+        BeltWidgets.Add(Pair.Value, SlotWidget);
+    }
+    
+    /* 벨트 부분의 SubTitle 텍스트 지정 */
+    const TPair<FName, FText> SubTitles[] =
+    {
+        { TEXT("SubTitle_Belt_1"), NSLOCTEXT("ROPGameMenu", "BeltRow1", "상단 벨트") },
+        { TEXT("SubTitle_Belt_2"), NSLOCTEXT("ROPGameMenu", "BeltRow2", "하단 벨트") },
+    };
+    for (const TPair<FName, FText>& Pair : SubTitles)
+    {
+        const UUserWidget* SubTitle = Cast<UUserWidget>(GetWidgetFromName(Pair.Key));
+        if (UTextBlock* Text = SubTitle ? Cast<UTextBlock>(SubTitle->GetWidgetFromName(TEXT("Text_Title"))) : nullptr)
+        {
+            Text->SetText(Pair.Value);
+        }
+    }
+}
+
+void UROPWidgetGameMenu::BindEquipmentViewModel()
+{
+    UnbindEquipmentViewModel();
+
+    /* 슬롯에 해당하는 장착품 뷰모델 가져오기 */
+    const UGameInstance* GameInstance = GetGameInstance();
+    UMVVMGameSubsystem* MVVMSubsystem = GameInstance ? GameInstance->GetSubsystem<UMVVMGameSubsystem>() : nullptr;
+    UMVVMViewModelCollectionObject* Collection = MVVMSubsystem ? MVVMSubsystem->GetViewModelCollection() : nullptr;
+    if (Collection)
+    {
+        FMVVMViewModelContext Context;
+        Context.ContextClass = UROPViewModelEquipment::StaticClass();
+        Context.ContextName = EquipmentViewModelName;
+        EquipmentViewModel = Cast<UROPViewModelEquipment>(Collection->FindViewModelInstance(Context));
+    }
+
+    /* 바인딩 진행, FieldId인 Slots 값이 변화하면 바인딩한 함수 호출 */
+    if (EquipmentViewModel)
+    {
+        EquipmentViewModel->AddFieldValueChangedDelegate(
+            UROPViewModelEquipment::FFieldNotificationClassDescriptor::Slots,
+            INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleEquipmentFieldChanged));
+    }
+    else
+    {
+        UE_LOG(LogROPGame, Warning, TEXT("Equipment viewmodel [%s] not found. Game menu[%s] belt shows nothing."), *EquipmentViewModelName.ToString(), *GetName());
+    }
+
+    RefreshBelt();
+}
+
+void UROPWidgetGameMenu::UnbindEquipmentViewModel()
+{
+    if (EquipmentViewModel)
+    {
+        EquipmentViewModel->RemoveAllFieldValueChangedDelegates(this);
+        EquipmentViewModel = nullptr;
+    }
+}
+
+void UROPWidgetGameMenu::HandleEquipmentFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+{
+    RefreshBelt();
+}
+
+void UROPWidgetGameMenu::RefreshBelt()
+{
+    for (const TPair<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>>& Pair : BeltWidgets)
+    {
+        const bool bHasSlot = EquipmentViewModel && EquipmentViewModel->HasSlot(Pair.Key);
+
+        /* 표시 전용이라 마우스를 받지 않는다 */
+        Pair.Value->SetVisibility(bHasSlot ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        Pair.Value->SetSlotItem(bHasSlot ? EquipmentViewModel->GetSlotItem(Pair.Key) : nullptr);
+    }
 }

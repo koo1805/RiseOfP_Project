@@ -50,6 +50,7 @@ UROPGA_Dodge::UROPGA_Dodge()
     LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
     SetActivationCancelWindow(FGameplayTagContainer(ROPGameplayTags::InputWindow_Apply_Dodge), LandingBypassTags);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Attack);
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_FableArt);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Land);
 
     /* 공격의 예약 구간에서 미리 누른 회피는 회피 구간이 열릴 때 발동한다 */

@@ -157,6 +157,10 @@ public:
     UFUNCTION(Exec)
     void ROPFellOutSelf();
 
+    /* 내 페이블에 점수를 더한다 (음수면 뺀다, 0 / 생략이면 한 칸). 0 ~ 최대로 잘린다 */
+    UFUNCTION(Exec)
+    void ROPAddFable(float Amount = 0.f);
+
 private:
     /* 클라이언트면 명령을 서버로 넘기고 true를 반환한다 */
     bool ForwardTestCommandToServer(const FString& Command);

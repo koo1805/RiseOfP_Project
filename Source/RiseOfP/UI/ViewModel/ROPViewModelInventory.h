@@ -129,6 +129,9 @@ public:
     /* 아이템이 들어가는 섹션의 제목 (지금 탭과 상관없이 찾는다). 어느 탭에도 없으면 빈 문구 */
     FText GetSectionTitleOf(const UROPViewModelInventoryItem* Item) const;
     
+    /* 아이템이 들어가는 섹션의 순서 값 (탭 → 섹션 순). 같은 섹션이면 같은 값, 어느 탭에도 없으면 맨 뒤 */
+    int32 GetSectionOrderOf(const UROPViewModelInventoryItem* Item) const;
+    
     UROPInventoryManagerComponent* GetBoundInventory() const { return BoundInventory.Get(); }
 #pragma endregion
 

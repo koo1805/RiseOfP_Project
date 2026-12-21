@@ -51,8 +51,9 @@ class RISEOFP_API UROPAbilityTask_AdvanceCombo : public UAbilityTask
 
 public:
     /* StartAction : 콤보의 첫 동작 이름 (어빌리티가 이미 재생을 시작한 동작)
-       InInputWindowTask : 어빌리티가 만든 구간 추적 태스크 (콤보 몽타주를 추적 중이어야 한다) */
-    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask);
+       InInputWindowTask : 어빌리티가 만든 구간 추적 태스크 (콤보 몽타주를 추적 중이어야 한다)
+       InComboTableTag : 읽을 콤보 표 (액션 그룹 ComboTables의 열쇠, Combo.*) */
+    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask, const FGameplayTag& InComboTableTag);
 
 protected:
     virtual void Activate() override;
@@ -94,15 +95,18 @@ private:
     /* 현재 동작에서 (입력, 적용 구간)이 맞는 연결. 없으면 nullptr */
     const FROPComboLink* FindLink(const FGameplayTag& InputTag, const FGameplayTag& ApplyWindowTag) const;
 
-    /* 아바타의 현재 액션 그룹의 콤보 데이터. 없으면 nullptr */
+    /* 아바타의 현재 액션 그룹에서 ComboTableTag의 콤보 표. 없으면 nullptr */
     const FROPComboData* GetComboData() const;
 
     /* 아바타의 액션 그룹 컴포넌트 */
     const UROPActionGroupComponent* GetActionGroupComponent() const;
 
 private:
-    /* 현재 동작 이름 (ActionMontages의 키) */
+    /* 현재 동작 이름 (액션 그룹 Actions의 키) */
     FName CurrentAction;
+
+    /* 읽을 콤보 표 (액션 그룹 ComboTables의 열쇠) */
+    FGameplayTag ComboTableTag;
 
     /* 지금까지 넘긴 횟수 */
     int32 AdvanceCount = 0;

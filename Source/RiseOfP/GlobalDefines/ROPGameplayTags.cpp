@@ -27,6 +27,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_TargetLock_Switch, "Input.Ability.TargetLock.Switch");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Interact, "Input.Ability.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SelfRevive, "Input.Ability.SelfRevive");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableArt, "Input.Ability.FableArt");
 #pragma endregion
 
 #pragma region [Monster]
@@ -54,6 +55,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Item, "Ability.Action.Item");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_FableArt, "Ability.Action.FableArt");
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     UE_DEFINE_GAMEPLAY_TAG(Ability_Mode, "Ability.Mode");
@@ -93,6 +95,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility, "State.UseAbility");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Attack, "State.UseAbility.Attack");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_Dodge, "State.UseAbility.Dodge");
+    UE_DEFINE_GAMEPLAY_TAG(State_UseAbility_FableArt, "State.UseAbility.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction, "State.Reaction");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Falling, "State.Reaction.Falling");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Landing, "State.Reaction.Landing");
@@ -132,8 +135,16 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Link, "InputWindow.Apply.Link");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Dodge, "InputWindow.Apply.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_DoubleDodge, "InputWindow.Apply.DoubleDodge");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow_Move, "InputWindow.Allow.Move");
+#pragma endregion
+
+#pragma region [Combo]
+    UE_DEFINE_GAMEPLAY_TAG(Combo, "Combo");
+    UE_DEFINE_GAMEPLAY_TAG(Combo_Attack, "Combo.Attack");
+    UE_DEFINE_GAMEPLAY_TAG(Combo_FableArt, "Combo.FableArt");
 #pragma endregion
 
 #pragma region [DefenseWindow]
@@ -160,6 +171,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Monster_GroggyGauge, "Data.Stat.Monster.GroggyGauge");
     UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
     UE_DEFINE_GAMEPLAY_TAG(Data_HealRatio, "Data.HealRatio");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Fable_Gain, "Data.Fable.Gain");
 #pragma endregion
 
 #pragma region [Event]
@@ -291,4 +303,4 @@ namespace ROPGameplayTags
 #pragma region [GameplayCue]
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitAdditive, "GameplayCue.Character.HitAdditive");
 #pragma endregion
-}
+}

@@ -248,6 +248,8 @@ private:
     void OnMaxHealthChanged(const FOnAttributeChangeData& Data);
     void OnStaminaChanged(const FOnAttributeChangeData& Data);
     void OnMaxStaminaChanged(const FOnAttributeChangeData& Data);
+    void OnFableChanged(const FOnAttributeChangeData& Data);
+    void OnMaxFableChanged(const FOnAttributeChangeData& Data);
 
     /* 기절 몽타주가 끝나 자리 잡음(State.Downed.Settled) 태그 변경 → 셀프 소생 안내 갱신 */
     void OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount);

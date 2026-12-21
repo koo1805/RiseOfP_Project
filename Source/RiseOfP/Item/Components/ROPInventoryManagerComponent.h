@@ -209,6 +209,9 @@ private:
     void HandleEquipped(const FROPInventoryEntry& Entry);
     void HandleUnequipped(const FROPInventoryEntry& Entry, const FGameplayTag& PreviousSlotTag);
 
+    /* 퀵슬롯 묶음의 활성 슬롯이 비어 있으면 아이템이 있는 다음 슬롯으로 옮긴다. 모두 비었으면 그대로 (서버) */
+    void EnsureActiveQuickSlot(const FGameplayTag& GroupTag);
+
     /* 항목이 묶음의 활성 아이템이 되었을 때 / 아니게 되었을 때의 효과 적용 (서버) */
     void ApplyActivateEffects(const FROPInventoryEntry& Entry);
     void ApplyDeactivateEffects(const FROPInventoryEntry& Entry);

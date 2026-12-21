@@ -1,0 +1,36 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <StructUtils/InstancedStruct.h>
+#include "ROPActionProperty.generated.h"
+
+/**
+ * 동작 속성 기반 구조체 (액션 그룹 동작 정의 FROPActionDefinition::Properties에 넣는다)
+ * 동작마다 필요한 것만 자식 구조체로 추가한다. 같은 타입은 한 동작에 하나만 넣는다 (데이터 검증이 잡는다).
+ * 아이템 속성(FROPItemProperty)과 같은 방식이다.
+ */
+USTRUCT(BlueprintType)
+struct FROPActionProperty
+{
+    GENERATED_BODY()
+};
+
+/**
+ * 페이블아츠 칸 비용 (원작 SkillInfo._require_frenzy_unit_count / _consume_frenzy_unit_count)
+ *  - RequireUnits : 시작(또는 다음 타로 넘어갈) 때 이만큼 찬 칸이 있어야 한다
+ *  - ConsumeUnits : 몽타주의 "Consume Fable (ROP)" 노티파이 시점에 서버가 이만큼 뺀다 (원작도 시작이 아니라 노티파이 시점에 뺀다)
+ * 이 속성이 없는 동작 = 비용 없음 (페이블아츠가 아닌 동작, 페이블아츠의 후속 동작)
+ */
+USTRUCT(BlueprintType, DisplayName = "Fable Cost")
+struct FROPActionProperty_FableCost : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fable", meta = (ClampMin = "0", ClampMax = "6"))
+    int32 RequireUnits = 1;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fable", meta = (ClampMin = "0", ClampMax = "6"))
+    int32 ConsumeUnits = 1;
+};

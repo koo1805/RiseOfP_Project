@@ -231,6 +231,20 @@ FText UROPViewModelInventory::GetSectionTitleOf(const UROPViewModelInventoryItem
     return SectionIndex == INDEX_NONE ? Layout->FallbackSectionTitle : Layout->Tabs[TabIndex].Sections[SectionIndex].Title;
 }
 
+int32 UROPViewModelInventory::GetSectionOrderOf(const UROPViewModelInventoryItem* Item) const
+{
+    const int32 TabIndex = GetTabIndexOf(Item);
+    if (TabIndex == INDEX_NONE)
+    {
+        return MAX_int32;
+    }
+
+    /* Fallback 섹션은 그 탭의 마지막 */
+    constexpr int32 SectionsPerTab = 1000;
+    const int32 SectionIndex = Layout->FindSectionIndex(TabIndex, Item->GetCategoryTag());
+    return TabIndex * SectionsPerTab + (SectionIndex == INDEX_NONE ? SectionsPerTab - 1 : SectionIndex);
+}
+
 #pragma region [Inventory Events]
 void UROPViewModelInventory::HandleEntryAdded(const FROPInventoryEntry& Entry)
 {

@@ -154,6 +154,12 @@ FText UROPViewModelEquipment::GetCategoryText(const UROPViewModelInventoryItem* 
     const UROPViewModelInventory* InventoryVM = InventoryViewModel.Get();
     return InventoryVM ? InventoryVM->GetSectionTitleOf(Item) : FText::GetEmpty();
 }
+
+int32 UROPViewModelEquipment::GetSectionOrder(const UROPViewModelInventoryItem* Item) const
+{
+    const UROPViewModelInventory* InventoryVM = InventoryViewModel.Get();
+    return InventoryVM ? InventoryVM->GetSectionOrderOf(Item) : MAX_int32;
+}
 #pragma endregion
 
 #pragma region [Internal]
@@ -218,6 +224,12 @@ void UROPViewModelEquipment::RefreshCandidates()
             return !Item || !Item->CanEquipTo(SlotTag);
         });
         UROPViewModelInventorySection::SortItems(NewItems);
+
+        /* 섹션 순서로 모은다. 섹션 안에서는 위의 정렬 순서를 유지한다 */
+        NewItems.StableSort([InventoryVM](const UROPViewModelInventoryItem& A, const UROPViewModelInventoryItem& B)
+        {
+            return InventoryVM->GetSectionOrderOf(&A) < InventoryVM->GetSectionOrderOf(&B);
+        });
     }
     SetCandidates(MoveTemp(NewItems));
 

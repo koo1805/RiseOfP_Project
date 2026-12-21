@@ -55,6 +55,15 @@ public:
     /* 무기를 들었을 때(활성 무기일 때) 지정되는 애니메이션 Action Group. 비워 두면 캐릭터의 기본 그룹을 쓴다 */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon")
     TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
+
+    /* 공격이 맞았을 때 페이블 충전 기준값 (원작 날 _attack_gain_frenzy_point_active)
+       실제 충전량 = 이 값 x 히트 데이터 FableGainRatio (원작 _attack_gain_frenzy_point_ratio / 1000) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable", meta = (ClampMin = "0.0"))
+    float FableGainOnAttack = 0.f;
+
+    /* 퍼펙트 가드에 성공했을 때 페이블 충전량 (원작 손잡이 _perfect_guard_gain_frenzy_point_passive) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable", meta = (ClampMin = "0.0"))
+    float FableGainOnPerfectGuard = 0.f;
 };
 
 // 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용
@@ -86,7 +95,7 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
     UPROPERTY(EditDefaultsOnly, Category="Item")
     TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
     
-    // 사용 동작 이름 (ActionGroup.ActionMontages의 키). 비워 두면 어빌리티 기본 이름(UseItem / HoldUseItem)
+    // 사용 동작 이름 (액션 그룹 Actions의 키). 비워 두면 어빌리티 기본 이름(UseItem / HoldUseItem)
     // ActionGroup에 없으면 캐릭터의 현재 ActionGroup → CommonMontages에서 같은 이름으로 찾는다
     UPROPERTY(EditDefaultsOnly, Category="Item")
     FName UseActionName;

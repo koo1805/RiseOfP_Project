@@ -22,11 +22,12 @@ static TAutoConsoleVariable<int32> CVarROPComboNetDebug(
     TEXT("ROP.Debug.ComboNet"), 0,
     TEXT("1 = log combo montage / input window / advance request timing on server and client (temporary)"));
 
-UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask)
+UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask, const FGameplayTag& InComboTableTag)
 {
     UROPAbilityTask_AdvanceCombo* Task = NewAbilityTask<UROPAbilityTask_AdvanceCombo>(OwningAbility);
     Task->CurrentAction = StartAction;
     Task->InputWindowTask = InInputWindowTask;
+    Task->ComboTableTag = InComboTableTag;
 
     return Task;
 }
@@ -160,7 +161,7 @@ const FROPComboData* UROPAbilityTask_AdvanceCombo::GetComboData() const
     const UROPActionGroupComponent* ActionGroupComponent = GetActionGroupComponent();
     const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
 
-    return ActionGroup ? &ActionGroup->ComboData : nullptr;
+    return ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
 }
 
 void UROPAbilityTask_AdvanceCombo::AdvanceTo(FName NextAction, FName StartSection)

@@ -5,8 +5,12 @@
 #include <CoreMinimal.h>
 #include <UI/Widget/ROPUserWidget.h>
 #include <FieldNotificationId.h>
+
+#include "GameplayTagContainer.h"
 #include "ROPWidgetGameMenu.generated.h"
 
+class UROPWidgetInventoryItemEntry;
+class UROPViewModelEquipment;
 class UROPViewModelGameMenu;
 class UPanelWidget;
 class UTextBlock;
@@ -40,6 +44,7 @@ public:
 private:
     virtual void NativeConstruct() override;
     virtual void NativeDestruct() override;
+    virtual void NativeOnInitialized() override;
     virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
     virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
     virtual FReply NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
@@ -77,6 +82,13 @@ private:
 
     /* 키 입력을 받도록 이 위젯에 포커스를 준다 (열려 있을 때만) */
     void FocusMenu();
+    
+    /* 벨트 칸 : 장비 ViewModel(전역 컬렉션 "Equipment")의 퀵슬롯 아이템을 보여 준다 (표시 전용) */
+    void InitBelt();
+    void BindEquipmentViewModel();
+    void UnbindEquipmentViewModel();
+    void HandleEquipmentFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+    void RefreshBelt();
 #pragma endregion
 
 #pragma region [Member Variables]
@@ -89,6 +101,13 @@ private:
     TArray<TObjectPtr<UUserWidget>> MenuButtons;
 
     int32 SelectedIndex = INDEX_NONE;
+    
+    /* 퀵슬롯 벨트 관련 변수 */
+    UPROPERTY(Transient)
+    TObjectPtr<UROPViewModelEquipment> EquipmentViewModel;
+
+    UPROPERTY(Transient)
+    TMap<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>> BeltWidgets;
 
 protected:
     /* 메뉴 버튼을 담은 패널 (원작 Group_Menu) */
@@ -123,5 +142,17 @@ protected:
     /* 열림 연출 (원작). 위젯 BP에 같은 이름의 애니메이션이 있으면 열릴 때 재생한다 */
     UPROPERTY(Transient, meta = (BindWidgetAnimOptional))
     TObjectPtr<UWidgetAnimation> Ani_Visible;
+    
+    /* AROPHUD::EquipmentViewModelName과 같아야 한다 */
+    UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt")
+    FName EquipmentViewModelName = TEXT("Equipment");
+
+    /* 벨트 칸 위젯 이름 → 퀵슬롯 */
+    UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt", meta = (Categories = "Item.EquipmentSlots.QuickSlots"))
+    TMap<FName, FGameplayTag> BeltSlotTags;
+
+    /* 쓰지 않는 원작 벨트 칸. 초기화 때 숨긴다 */
+    UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt")
+    TArray<FName> UnusedBeltNames = { TEXT("Belt1_3"), TEXT("Belt1_4"), TEXT("Belt2_3"), TEXT("Belt2_4") };
 #pragma endregion
 };

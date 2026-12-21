@@ -36,6 +36,9 @@ UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
     /* 어빌리티 식별 태그 */
     SetAssetTags(FGameplayTagContainer(ROPGameplayTags::Ability_Action_Attack_Combo));
 
+    /* 읽을 콤보 표 (액션 그룹 ComboTables의 열쇠). 페이블아츠 등 다른 콤보 어빌리티는 자식에서 바꾼다 */
+    ComboTableTag = ROPGameplayTags::Combo_Attack;
+
     /* 어빌리티 실행 동안 지정되는 상태 태그.
        이동 컴포넌트가 State.UseAbility를 감시해서 가드 / 질주 상태를 끈다. (UROPCharacterMovementComponent::BindAbilitySystem) */
     ActivationOwnedTags.AddTag(ROPGameplayTags::State_UseAbility_Attack);
@@ -58,9 +61,13 @@ UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
     FGameplayTagContainer LandingBypassTags;
     LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_Dodge);
     LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
+    /* 페이블아츠 몽타주의 공격 구간에서도 끊고 시작한다 (페이블아츠는 State.UseAbility.Attack도 붙인다) */
+    LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_FableArt);
+    LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_Attack);
     SetActivationCancelWindow(CancelWindows, LandingBypassTags);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Dodge);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Land);
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_FableArt);
     /* 낙하 공격은 낙하 Ability(낙하 몽타주)를 끊고 시작한다 */
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Falling);
         
@@ -96,7 +103,7 @@ bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityA
 
     const UROPAbilitySystemComponent* ASC = ActorInfo ? Cast<UROPAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()) : nullptr;
 
-    /* 낙하 중에 온 공격 요청 : 지금 액션 그룹에 낙하 공격(ComboData.FallAttack)이 있을 때만 받는다 (없으면 예전처럼 낙하 중 공격 불가) */
+    /* 낙하 중에 온 공격 요청 : 지금 액션 그룹에 낙하 공격(콤보 표의 FallAttack)이 있을 때만 받는다 (없으면 예전처럼 낙하 중 공격 불가) */
     if (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Falling))
     {
         return HasFallAttack(ActorInfo);
@@ -127,13 +134,14 @@ bool UROPGA_ComboAttackBase::HasFallAttack(const FGameplayAbilityActorInfo* Acto
     /* 발동 전에는 CDO에서 불린다. 넘겨받은 ActorInfo만 쓴다 (GetComboData는 발동한 인스턴스용) */
     const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
     const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
-    if (!ActionGroup || !ActionGroup->ComboData.FallAttack.IsSet())
+    const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
+    if (!Table || !Table->FallAttack.IsSet())
     {
         return false;
     }
 
     /* 데이터가 지정돼 있어도 몽타주가 없으면 시작하지 못한다 */
-    return ActionGroupComponent->GetMontage(ActionGroup->ComboData.FallAttack.FallAction) != nullptr;
+    return ActionGroupComponent->GetMontage(Table->FallAttack.FallAction) != nullptr;
 }
 
 void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -208,7 +216,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     }
 
     /* 넘김 태스크. 서버에서는 활성화 시 먼저 도착해 있던 넘김 요청을 바로 처리할 수 있으므로 몽타주 재생 뒤에 만든다 */
-    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction, InputWindowTask);
+    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction, InputWindowTask, ComboTableTag);
     if (!AdvanceComboTask)
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -379,7 +387,7 @@ const FROPComboData* UROPGA_ComboAttackBase::GetComboData() const
     const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActorFromActorInfo());
     const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
 
-    return ActionGroup ? &ActionGroup->ComboData : nullptr;
+    return ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
 }
 
 bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) const
@@ -421,6 +429,9 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
     }
 
     ApplyHitDamageSpec(SpecHandle, HitResult.Target.Get());
+
+    // 자식 처리 (플레이어 : 페이블 충전). 데미지가 실제로 들어간 타격만
+    OnHitDamageApplied(HitResult, SkillHitRow);
 
     // 피격 리액션 (데미지 적용 뒤 > 쓰러지는 히트는 기절/사망이 먼저 막음)
     UROPGA_HitReact::SendHitReactEvent(HitResult, SkillHitRow);
@@ -579,6 +590,11 @@ float UROPGA_ComboAttackBase::ResolveStaminaCost(int32 HitIndex, const FROPSkill
 }
 
 bool UROPGA_ComboAttackBase::HandleCanAdvance(const FROPComboLink& Link)
+{
+    return CanAdvanceToLink(Link);
+}
+
+bool UROPGA_ComboAttackBase::CanAdvanceToLink(const FROPComboLink& Link) const
 {
     return HasStaminaForAction(GetAbilitySystemComponentFromActorInfo());
 }

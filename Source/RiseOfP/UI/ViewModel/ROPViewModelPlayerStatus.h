@@ -27,11 +27,15 @@ public:
     void SetMaxHealth(float NewValue);
     void SetStamina(float NewValue);
     void SetMaxStamina(float NewValue);
+    void SetFable(float NewValue);
+    void SetMaxFable(float NewValue);
 
     float GetHealth() const { return Health; }
     float GetMaxHealth() const { return MaxHealth; }
     float GetStamina() const { return Stamina; }
     float GetMaxStamina() const { return MaxStamina; }
+    float GetFable() const { return Fable; }
+    float GetMaxFable() const { return MaxFable; }
 
 private:
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
@@ -45,4 +49,11 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
     float MaxStamina = 0.f;
+
+    // 페이블 (점수. 칸 = 점수 / UROPAttributeSetPlayer::FablePointsPerUnit, 칸 나누기는 위젯이 한다)
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float Fable = 0.f;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
+    float MaxFable = 0.f;
 };

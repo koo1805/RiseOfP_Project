@@ -83,6 +83,9 @@ public:
     
     /* 정보 창에 보일 분류 문구 (인벤토리 섹션 제목) */
     FText GetCategoryText(const UROPViewModelInventoryItem* Item) const;
+    
+    /* 후보를 섹션으로 나눌 때 쓰는 순서 값. 같은 섹션이면 같은 값 */
+    int32 GetSectionOrder(const UROPViewModelInventoryItem* Item) const;
 
     const TArray<FROPEquipmentSlotInfo>& GetSlots() const { return Slots; }
     FGameplayTag GetSelectedSlotTag() const { return SelectedSlotTag; }

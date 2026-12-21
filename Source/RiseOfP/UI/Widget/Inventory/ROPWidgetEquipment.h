@@ -6,6 +6,10 @@
 #include <UI/Widget/Common/ROPWidgetWindow.h>
 #include "ROPWidgetEquipment.generated.h"
 
+class UROPViewModelInventoryItem;
+class USizeBox;
+class UTextBlock;
+class UTileView;
 class UROPWidgetItemInfo;
 class UROPViewModelEquipment;
 class UROPWidgetInventoryItemEntry;
@@ -32,6 +36,23 @@ struct FROPEquipmentSlotBinding
     /* 키 이동에 쓰는 줄 번호. 같은 줄의 칸은 배열에서 왼쪽부터 이어서 둔다 */
     UPROPERTY(EditDefaultsOnly, Category = "Equipment")
     int32 Row = 0;
+};
+
+/* 퀵슬롯 장비 변경 후보 목록의 섹션 하나 : 소제목 + (SizeBox로 감싼) TileView */
+USTRUCT()
+struct FROPCandidateSection
+{
+    GENERATED_BODY()
+
+    UPROPERTY(Transient)
+        TObjectPtr<UWidget> SubTitle;
+
+    UPROPERTY(Transient)
+        TObjectPtr<UTileView> List;
+
+    /* 높이 = 줄 수 × 칸 높이 */
+    UPROPERTY(Transient)
+        TObjectPtr<USizeBox> SizeBox;
 };
 
 /**
@@ -89,13 +110,89 @@ private:
 
     void HandleItemInfoClicked();
 #pragma endregion
+    
+#pragma region [SelectItem]
+    /* 소제목 + TileView 쌍을 찾아 섹션으로 쓰고, 남는 쌍은 숨긴다 (한 번) */
+    void InitCandidateSections();
+
+    /* TileView를 같은 자리에서 SizeBox로 감싼다 */
+    USizeBox* WrapInSizeBox(UTileView* List);
+
+    /* 후보를 섹션별로 나눈다 (섹션 위젯 수를 넘으면 마지막 섹션에 모은다) */
+    TArray<TArray<UROPViewModelInventoryItem*>> BuildCandidateGroups() const;
+
+    /* 슬롯 보기 ↔ 아이템 고르기 화면 전환 */
+    void RefreshSelectMode();
+    void RefreshCandidates();
+    void RefreshSelectedCandidate();
+
+    /* 장착·해제 버튼의 문구와 표시 */
+    void RefreshEquipButtons();
+
+    void HandleCandidateClicked(UObject* Item);
+    void MoveCandidateSelection(int32 DeltaX, int32 DeltaY);
+
+    /* 슬롯 보기 : 목록 열기 / 고르는 중 : 장착 요청 */
+    void HandleEquipClicked();
+    void HandleUnequipClicked();
+
+    bool IsSelectingItem() const;
+
+    /* 아이템을 고를 수 있는 슬롯인지 (지금은 퀵슬롯만) */
+    bool CanSelectItemForSlot() const;
+#pragma endregion
 
     void HandleBackClicked();
 
 protected:
-    /* 아이템 고르기 화면 (3단계에서 사용). 슬롯 보기에서는 숨긴다 */
+#pragma region [SelectItem-Variables]
+    /* 아이템 고르기 화면, 슬롯 보기에서는 숨긴다 */
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> Inven_Group;
+    
+    /* 상단 탭 바. 고르기 화면의 제목과 자리가 겹치므로 고르는 동안 숨긴다 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> Group_Tab;
+
+    /* 후보 목록의 최대 섹션 수 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment", meta = (ClampMin = "1", ClampMax = "10"))
+    int32 MaxCandidateSections = 3;
+
+    /* 섹션 소제목 위젯(UIW_SubTitle) 안의 글자 위젯 이름 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FName CandidateSubTitleTextName = TEXT("Text_SubTitle");
+
+    /* 후보가 없을 때 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> NoContents;
+
+    /* 고르기 화면 제목 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UTextBlock> Text_Inven;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UROPWidgetKeyButton> Btn_Equip;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UROPWidgetKeyButton> Btn_Unequip;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FText SelectItemTitle = NSLOCTEXT("ROPEquipment", "SelectItemTitle", "아이템 선택");
+
+    /* 해제 키. 키 그림 행 이름(UIDT_TextImage)과 맞춘다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FKey UnequipKey = EKeys::R;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FName EquipKeyImageName = TEXT("SpaceBar");
+
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FName UnequipKeyImageName = TEXT("R");
+
+    /* 후보 목록 한 줄의 칸 수 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment", meta = (ClampMin = "1"))
+    int32 CandidateColumnCount = 5;
+#pragma endregion
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UROPWidgetKeyButton> Btn_Back;
@@ -138,4 +235,8 @@ private:
 
     UPROPERTY(Transient)
     TMap<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>> SlotWidgets;
+    
+    /* 후보 목록 - 소모품 중에서도 하위 태그가 존재 (ex. 기본 아이템, 투척물, ...) */
+    UPROPERTY(Transient)
+    TArray<FROPCandidateSection> CandidateSections;
 };

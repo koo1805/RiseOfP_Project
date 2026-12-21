@@ -24,6 +24,7 @@
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 #include <Character/Components/ROPHeadTagComponent.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -481,6 +482,33 @@ void AROPPlayerController::ROPFellOutSelf()
     {
         MyPawn->FellOutOfWorld(*GetDefault<UDamageType>());
     }
+#endif
+}
+
+void AROPPlayerController::ROPAddFable(float Amount)
+{
+#if !UE_BUILD_SHIPPING
+    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 -> 한 칸 */
+    Amount = FMath::IsNearlyZero(Amount) ? UROPAttributeSetPlayer::FablePointsPerUnit : Amount;
+
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddFable %f"), Amount)))
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerState);
+    const UROPAttributeSetPlayer* PlayerSet = ASC ? ASC->GetSet<UROPAttributeSetPlayer>() : nullptr;
+    if (nullptr == PlayerSet)
+    {
+        ClientMessage(TEXT("ROPAddFable : no player attribute set"));
+        return;
+    }
+
+    /* 시험용이라 GE 없이 기본값에 바로 더한다 (AttributeSet의 PreAttributeChange가 0 ~ MaxFable로 자른다) */
+    ASC->ApplyModToAttribute(UROPAttributeSetPlayer::GetFableAttribute(), EGameplayModOp::AddBase, Amount);
+
+    ClientMessage(FString::Printf(TEXT("ROPAddFable : %+.0f -> Fable %.0f / %.0f (%d / %d units)"),
+        Amount, PlayerSet->GetFable(), PlayerSet->GetMaxFable(), PlayerSet->GetFableUnits(), PlayerSet->GetMaxFableUnits()));
 #endif
 }
 

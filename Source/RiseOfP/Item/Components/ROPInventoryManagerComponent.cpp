@@ -281,6 +281,7 @@ bool UROPInventoryManagerComponent::EquipItem(const FGuid& EntryId, const FGamep
     MarkEntryChanged(*Entry);
 
     HandleEquipped(*Entry);
+    EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
 
     return true;
 }
@@ -509,6 +510,7 @@ void UROPInventoryManagerComponent::RequestUnequipItem(const FGameplayTag& SlotT
     if (HasAuthority())
     {
         UnequipItem(SlotTag);
+        EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
     }
     else
     {
@@ -576,6 +578,7 @@ void UROPInventoryManagerComponent::ServerRequestEquipItem_Implementation(FGuid 
 void UROPInventoryManagerComponent::ServerRequestUnequipItem_Implementation(FGameplayTag SlotTag)
 {
     UnequipItem(SlotTag);
+    EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
 }
 
 void UROPInventoryManagerComponent::ServerRequestSwitchQuickSlotGroup_Implementation(FGameplayTag GroupTag,
@@ -865,6 +868,23 @@ void UROPInventoryManagerComponent::HandleUnequipped(const FROPInventoryEntry& E
     {
         NotifyActiveItemChanged(GroupTag);
     }
+}
+
+void UROPInventoryManagerComponent::EnsureActiveQuickSlot(const FGameplayTag& GroupTag)
+{
+    /* 무기 묶음은 대상이 아니다 */
+    if (!HasAuthority() || !GetSlotGroupTag(GroupTag).MatchesTagExact(QuickSlotRootTag))
+    {
+        return;
+    }
+
+    /* 활성 슬롯이 아직 없으면(시작 아이템 구성 중) InitializeStartingItems가 정한다 */
+    if (!GetActiveSlot(GroupTag).IsValid() || GetActiveEntry(GroupTag))
+    {
+        return;
+    }
+
+    SwitchToNextSlot(GroupTag);
 }
 
 void UROPInventoryManagerComponent::ApplyActivateEffects(const FROPInventoryEntry& Entry)

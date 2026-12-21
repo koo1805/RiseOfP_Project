@@ -891,6 +891,8 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
     Bind(UROPAttributeSetCommon::GetMaxHealthAttribute(), &ThisClass::OnMaxHealthChanged);
     Bind(UROPAttributeSetPlayer::GetStaminaAttribute(), &ThisClass::OnStaminaChanged);
     Bind(UROPAttributeSetPlayer::GetMaxStaminaAttribute(), &ThisClass::OnMaxStaminaChanged);
+    Bind(UROPAttributeSetPlayer::GetFableAttribute(), &ThisClass::OnFableChanged);
+    Bind(UROPAttributeSetPlayer::GetMaxFableAttribute(), &ThisClass::OnMaxFableChanged);
 
     /* 셀프 소생 안내 (태그는 조작 중인 클라이언트에 로컬로 붙는다) */
     DownedSettledTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved)
@@ -910,6 +912,8 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
     PlayerStatusViewModel->SetHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()));
     PlayerStatusViewModel->SetMaxStamina(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxStaminaAttribute()));
     PlayerStatusViewModel->SetStamina(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()));
+    PlayerStatusViewModel->SetMaxFable(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxFableAttribute()));
+    PlayerStatusViewModel->SetFable(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetFableAttribute()));
 }
 
 void AROPHUD::UnbindAbilitySystem()
@@ -953,6 +957,16 @@ void AROPHUD::OnStaminaChanged(const FOnAttributeChangeData& Data)
 void AROPHUD::OnMaxStaminaChanged(const FOnAttributeChangeData& Data)
 {
     PlayerStatusViewModel->SetMaxStamina(Data.NewValue);
+}
+
+void AROPHUD::OnFableChanged(const FOnAttributeChangeData& Data)
+{
+    PlayerStatusViewModel->SetFable(Data.NewValue);
+}
+
+void AROPHUD::OnMaxFableChanged(const FOnAttributeChangeData& Data)
+{
+    PlayerStatusViewModel->SetMaxFable(Data.NewValue);
 }
 
 void AROPHUD::OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount)

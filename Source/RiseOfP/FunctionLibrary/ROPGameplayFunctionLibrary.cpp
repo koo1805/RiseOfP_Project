@@ -22,6 +22,10 @@
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimNotifies/AnimNotify.h>
 #include <Animation/ActiveMontageInstanceScope.h>
+#include <Item/Subsystem/ROPItemSubsystem.h>
+#include <Item/Data/ROPItemData.h>
+#include <Item/Data/Property/ROPItemProperty.h>
+#include <Engine/GameInstance.h>
 
 UROPCharacterMovementComponent* UROPGameplayFunctionLibrary::GetCharacterMovementComponent(const AActor* Actor)
 {
@@ -123,6 +127,20 @@ UROPEquipmentActorComponent* UROPGameplayFunctionLibrary::GetEquipmentActorCompo
     }
 
     return nullptr;
+}
+
+const FROPItemProperty_Weapon* UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(const AActor* Actor)
+{
+    const UROPEquipmentActorComponent* Equipment = GetEquipmentActorComponent(Actor);
+    const UGameInstance* GameInstance = Actor ? Actor->GetGameInstance() : nullptr;
+    const UROPItemSubsystem* ItemSubsystem = GameInstance ? GameInstance->GetSubsystem<UROPItemSubsystem>() : nullptr;
+    if (nullptr == Equipment || nullptr == ItemSubsystem)
+    {
+        return nullptr;
+    }
+
+    const UROPItemData* ItemData = ItemSubsystem->GetItemData(Equipment->GetEquipmentItemId(ROPGameplayTags::Item_EquipmentSlots_Weapons));
+    return ItemData ? ItemData->GetItemProperty<FROPItemProperty_Weapon>() : nullptr;
 }
 
 UROPActionGroupComponent* UROPGameplayFunctionLibrary::GetActionGroupComponent(const AActor* Actor)

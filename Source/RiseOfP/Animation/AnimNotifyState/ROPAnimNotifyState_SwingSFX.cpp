@@ -5,8 +5,9 @@
 #include <Components/SkeletalMeshComponent.h>
 #include <Kismet/GameplayStatics.h>
 #include <Sound/SoundBase.h>
-#include <Character/Components/ROPActionGroupComponent.h>
-#include <Data/ActionGroup/ROPActionGroupData.h>
+#include <Character/Components/ROPEquipmentActorComponent.h>
+#include <Weapon/ROPWeaponBase.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 
 UROPAnimNotifyState_SwingSFX::UROPAnimNotifyState_SwingSFX()
@@ -17,6 +18,8 @@ UROPAnimNotifyState_SwingSFX::UROPAnimNotifyState_SwingSFX()
 
     /* 같은 몽타주가 겹쳐 재생될 때도 재생마다 구간 시작을 받는다 (다른 ROP 구간 노티파이와 같은 처리) */
     NotifyStateBehaviorFlags |= static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+
+    WeaponSlotTag = ROPGameplayTags::Item_EquipmentSlots_Weapons;
 }
 
 void UROPAnimNotifyState_SwingSFX::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
@@ -33,18 +36,18 @@ void UROPAnimNotifyState_SwingSFX::NotifyBegin(USkeletalMeshComponent* MeshComp,
         return;
     }
 
-    /* 애니메이션 에디터 미리보기처럼 액션 그룹이 없으면 소리 없음 */
-    const AActor* Owner = MeshComp->GetOwner();
-    const UROPActionGroupComponent* ActionGroupComponent = Owner ? Owner->FindComponentByClass<UROPActionGroupComponent>() : nullptr;
-    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
-    USoundBase* Sound = ActionGroup ? ActionGroup->FindSwingSound(MotionType, Weight) : nullptr;
+    /* 그 손에 든 무기 액터의 표에서 고른다. 애니메이션 에디터 미리보기처럼 장비가 없거나 맨손이면 소리 없음 */
+    const UROPEquipmentActorComponent* EquipmentComponent = UROPGameplayFunctionLibrary::GetEquipmentActorComponent(MeshComp->GetOwner());
+    const AROPWeaponBase* Weapon = EquipmentComponent ? Cast<AROPWeaponBase>(EquipmentComponent->GetEquipmentActor(WeaponSlotTag)) : nullptr;
+    USoundBase* Sound = Weapon ? Weapon->FindSwingSound(MotionType, Weight) : nullptr;
     if (nullptr == Sound)
     {
         return;
     }
 
-    const FName Socket = (false == AttachName.IsNone() && MeshComp->DoesSocketExist(AttachName)) ? AttachName : NAME_None;
-    UGameplayStatics::SpawnSoundAttached(Sound, MeshComp, Socket, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset,
+    FName Socket = NAME_None;
+    USceneComponent* AttachComponent = Weapon->GetSwingSoundAttachComponent(Socket);
+    UGameplayStatics::SpawnSoundAttached(Sound, AttachComponent, Socket, FVector::ZeroVector, EAttachLocation::KeepRelativeOffset,
         false, VolumeMultiplier, PitchMultiplier);
 }
 

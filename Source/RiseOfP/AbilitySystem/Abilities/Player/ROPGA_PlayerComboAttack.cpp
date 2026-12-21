@@ -13,6 +13,17 @@
 #include <Character/Components/ROPTargetLockComponent.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
+#include <Character/Defines/ROPHitResult.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
+#include <Item/Data/Property/ROPItemProperty.h>
+#include <GameplayEffect.h>
+
+/* 페이블 충전 로그 (서버) : ROP.Debug.Fable 1 -> 퍼펙트 가드 충전(UROPPendingHitComponent)도 이 변수를 이름으로 찾아 쓴다 */
+static TAutoConsoleVariable<int32> CVarROPDebugFable(
+    TEXT("ROP.Debug.Fable"),
+    0,
+    TEXT("1 : 공격 / 퍼펙트 가드로 페이블을 채울 때 로그를 남긴다 (서버)"));
 
 UROPGA_PlayerComboAttack::UROPGA_PlayerComboAttack()
 {
@@ -381,3 +392,57 @@ void UROPGA_PlayerComboAttack::TryChargeCancel()
     ReservedInputTag = FGameplayTag();
     TryAdvance(*Link);
 }
+
+#pragma region[Fable]
+void UROPGA_PlayerComboAttack::OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    Super::OnHitDamageApplied(HitResult, SkillHitRow);
+
+    ApplyFableGainOnHit(HitResult, SkillHitRow);
+}
+
+void UROPGA_PlayerComboAttack::ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    if (!FableGainEffectClass)
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (nullptr == ASC || nullptr == ASC->GetSet<UROPAttributeSetPlayer>())
+    {
+        return;
+    }
+
+    const float GainRatio = SkillHitRow ? SkillHitRow->FableGainRatio : 0.f;
+    const float WeaponGain = GetWeaponFableGainOnAttack();
+    const float Gain = WeaponGain * GainRatio;
+
+    if (CVarROPDebugFable.GetValueOnGameThread() >= 1)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Fable gain (attack) : %s -> %s (Row : %s, Weapon : %.0f x Ratio : %.3f = %.1f)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), *GetNameSafe(HitResult.Target.Get()), *HitResult.SkillHitRowName.ToString(),
+            WeaponGain, GainRatio, Gain);
+    }
+
+    if (Gain <= 0.f)
+    {
+        return;
+    }
+
+    const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(FableGainEffectClass, GetAbilityLevel());
+    if (!SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Fable_Gain, Gain);
+    ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+float UROPGA_PlayerComboAttack::GetWeaponFableGainOnAttack() const
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetAvatarActorFromActorInfo());
+    return Weapon ? Weapon->FableGainOnAttack : 0.f;
+}
+#pragma endregion

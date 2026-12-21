@@ -48,6 +48,21 @@ public:
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, MaxFable)
 #pragma endregion
 
+#pragma region[Fable]
+public:
+    /* 페이블 한 칸의 점수 (원작 PCInfo._max_frenzy_gauge_per_unit) */
+    static constexpr float FablePointsPerUnit = 4000.f;
+
+    /* 기본 칸 수 (원작 PCInfo._frenzy_unit_count) -> MaxFable = 칸 수 x FablePointsPerUnit */
+    static constexpr int32 DefaultFableUnitCount = 3;
+
+    /* 지금 찬 칸 수 (덜 찬 칸은 세지 않음) */
+    int32 GetFableUnits() const { return FMath::FloorToInt32(GetFable() / FablePointsPerUnit); }
+
+    /* 최대 칸 수 */
+    int32 GetMaxFableUnits() const { return FMath::FloorToInt32(GetMaxFable() / FablePointsPerUnit); }
+#pragma endregion
+
 #pragma region[Replication Notify]
 private:
     UFUNCTION()

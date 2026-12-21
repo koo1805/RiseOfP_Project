@@ -34,3 +34,13 @@ void UROPViewModelPlayerStatus::SetMaxStamina(float NewValue)
         UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetStaminaPercent);
     }
 }
+
+void UROPViewModelPlayerStatus::SetFable(float NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(Fable, NewValue);
+}
+
+void UROPViewModelPlayerStatus::SetMaxFable(float NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(MaxFable, NewValue);
+}

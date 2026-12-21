@@ -60,6 +60,20 @@ protected:
     /* 입력 구간이 열림. 차지 구간이면 차지 취소를 검사하고, 기억해 둔 입력의 적용 구간이면 넘긴다 */
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) override;
 
+    /* 데미지가 들어간 타격 (서버) : 페이블 충전 */
+    virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;
+
+private:
+    /*
+     * 페이블 충전 (FableGainEffectClass를 지정한 경우만)
+     *  - 양   : 든 무기의 FableGainOnAttack x 히트 데이터 FableGainRatio (원작 _attack_gain_frenzy_point_ratio / 1000, 0이면 충전 안 함)
+     *  - 적용 : 공격자 자신에게 FableGainEffectClass (SetByCaller Data.Fable.Gain)
+     */
+    void ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    /* 아바타가 지금 든 무기(Weapons 슬롯)의 공격 충전 기준값. 무기가 없거나 아이템 데이터가 아직 로드되지 않았으면 0 */
+    float GetWeaponFableGainOnAttack() const;
+
 private:
     /* 발동 요청에 실린 질주 여부 (FROPGameplayAbilityTargetData_ComboStart). 없으면 false */
     static bool ReadSprintingFromEventData(const FGameplayEventData* TriggerEventData);
@@ -114,6 +128,10 @@ protected:
     /* 이보다 작은 가속도는 입력 없음으로 본다 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo|Facing", meta = (ClampMin = "0.0"))
     float MinInputAcceleration = 10.f;
+
+    /* 페이블 충전 GE (Instant, Fable AddBase, SetByCaller Data.Fable.Gain). 비워 두면 충전하지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo|Fable")
+    TSubclassOf<UGameplayEffect> FableGainEffectClass;
 
 private:
     /* 예약 구간에서 기억해 둔 입력. 그 연결의 적용 구간이 열리면 이 입력으로 넘긴다 */

@@ -5,12 +5,14 @@
 #include <CoreMinimal.h>
 #include <Animation/AnimNotifies/AnimNotifyState.h>
 #include <Animation/Defines/ROPSwingSoundTypes.h>
+#include <GameplayTagContainer.h>
 #include "ROPAnimNotifyState_SwingSFX.generated.h"
 
 /*  휘두름 소리 구간 (원작 LAnimNotifyState_Swing_SFX)
 
     원작은 노티파이에 동작 종류(MotionType)만 두고, 무기별 표(SwingSFXTable)에서 소리를 골랐다.
-    여기서는 캐릭터의 지금 액션 그룹(무기별 에셋)의 SwingSounds 표에서 고른다 → 무기를 바꾸면 소리도 바뀐다.
+    여기서는 캐릭터가 든 무기 액터(AROPWeaponBase)의 SwingSounds 표에서 고른다 → 무기를 바꾸면 소리도 바뀐다.
+    소리는 무기 메시(날의 Weapon_Spark 소켓 등)에 붙여 재생한다. 그 손에 무기 액터가 없으면(맨손) 소리 없음.
 
     - 구간이 시작할 때 한 번 재생한다 (원작이 구간 동안 무엇을 했는지는 데이터에 없음)
     - 굵기(Weight)는 원작 노티파이에 없다 → 노티파이마다 지정 (원작에서 굵기를 고르는 규칙은 C++ 로직이라 모름)
@@ -37,9 +39,9 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SwingSFX")
     EROPSwingSoundWeight Weight = EROPSwingSoundWeight::Medium;
 
-    /* 소리를 붙일 메시 소켓(본). 메시에 없으면 메시 원점 */
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SwingSFX")
-    FName AttachName = TEXT("BN_Weapon_R");
+    /* 소리를 고를 무기의 장비 종류 (오른손 Item.EquipmentSlots.Weapons, 왼손 Item.EquipmentSlots.WeaponSub) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SwingSFX", meta = (Categories = "Item.EquipmentSlots"))
+    FGameplayTag WeaponSlotTag;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "SwingSFX")
     float VolumeMultiplier = 1.f;

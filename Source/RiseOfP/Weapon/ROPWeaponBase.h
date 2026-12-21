@@ -4,11 +4,13 @@
 
 #include <CoreMinimal.h>
 #include <GameFramework/Actor.h>
+#include <Animation/Defines/ROPSwingSoundTypes.h>
 #include "ROPWeaponBase.generated.h"
 
 class USceneComponent;
 class USkeletalMeshComponent;
 class UCapsuleComponent;
+class USoundBase;
 
 /**
  * 무기 액터 베이스 클래스 (원작 ALWeapon / BP_Weapon_Base 대응)
@@ -43,6 +45,12 @@ public:
     /* 판정 캡슐 (콜리전은 꺼져있고 모양 데이터만 받아 사용) */
     UCapsuleComponent* GetHandleCollisionComponent() const { return HandleCollisionComponent; }
     UCapsuleComponent* GetBladeCollisionComponent() const { return BladeCollisionComponent; }
+
+    /* 동작 종류·굵기에 맞는 휘두름 소리 (Swing SFX 노티파이가 사용). 없으면 nullptr */
+    USoundBase* FindSwingSound(EROPSkillMotionType MotionType, EROPSwingSoundWeight Weight) const;
+
+    /* 휘두름 소리를 붙일 컴포넌트와 소켓. 날 → 손잡이 순으로 SwingSoundSocketName 소켓이 있는 메시, 없으면 메시가 있는 날 / 손잡이 원점 */
+    USceneComponent* GetSwingSoundAttachComponent(FName& OutSocketName) const;
 
 protected:
     /* 손잡이 / 날 메시를 소켓 기준으로 조립 (OnConstruction에서 호출) */
@@ -81,6 +89,17 @@ protected:
      */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Physics")
     FName HandleDecorationPhysicsBoneName = NAME_None;
+
+    /*
+     * 동작 종류별 휘두름 소리 (원작 SwingSFXTable / SwingSFX_NPC_Table 의 이 무기 행들).
+     * 몽타주의 Swing SFX 노티파이가 캐릭터가 든 무기 액터의 이 표에서 고른다. 비우면 휘두름 소리 없음
+     */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Sound")
+    TMap<EROPSkillMotionType, FROPSwingSoundSet> SwingSounds;
+
+    /* 휘두름 소리를 붙일 무기 메시 소켓 (날 메시에서 먼저 찾는다) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Sound")
+    FName SwingSoundSocketName = TEXT("Weapon_Spark");
 
 protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Component")

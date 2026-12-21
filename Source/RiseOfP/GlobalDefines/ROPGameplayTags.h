@@ -30,6 +30,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Interact);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_SelfRevive);
+    /* 페이블아츠 (원작 F / 패드 Y). 가드를 누르고 있으면 손잡이, 아니면 날 페이블아츠 (어빌리티가 State.Guard.InputPress로 가른다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_FableArt);
 #pragma endregion
 
 #pragma region [Monster]
@@ -64,6 +66,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
     /* 퀵슬롯 아이템 사용(UROPGA_QuickSlotUse) : 기절 / 소생 / 상호작용이 끊고 막도록 Ability.Action 아래에 둔다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Item);
+    /* 페이블아츠 (UROPGA_PlayerFableArt, 실행 중 State.UseAbility.FableArt) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_FableArt);
 
     /* 모드 : 켜 두는 상태. 행동과 따로 끊을지 정한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Mode);
@@ -114,6 +118,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Attack);
     /* 회피 중 (UROPGA_Dodge 실행 중, ActivationOwnedTags). State.UseAbility 아래라 가드 / 질주 상태가 꺼진다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_Dodge);
+    /* 페이블아츠 중 (ActivationOwnedTags). State.UseAbility 아래라 가드 / 질주 상태가 꺼진다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_UseAbility_FableArt);
     /* 반응 중 : 의지와 무관하게 몸에 일어나는 일을 겪는 동안 (Ability.Reaction 어빌리티가 붙임).
        State.Action(걸으며 하는 행동)·State.UseAbility(직접 쓴 전신 동작)와 구분되는 가지. 행동 어빌리티는 이 가지를 발동 차단에 넣는다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction);
@@ -177,10 +183,23 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_Dodge);
     /* 연속 회피(구르기) 입력 적용 구간 (원작 ApplyInput_DoubleDash). 대시 초반의 짧은 구간. 이때 회피를 누르면 구르기로 이어진다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_DoubleDodge);
+    /* 페이블아츠 입력 적용 구간 (원작 ApplyInput_Frenzy). 일반 공격·대시 중이면 끊고 페이블아츠로, 페이블아츠 중이면 다음 타로 넘어간다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableArt);
+    /* 손잡이 페이블아츠 입력 적용 구간 (원작 AllowInput_FableHandle). 이 구간이 열려 있으면 실행 중인 동작을 끊고 손잡이 페이블아츠를 쓸 수 있다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableHandle);
     /* 이동 허용 구간 (원작 AllowInput_Move). 이 구간이 열려 있을 때 이동 입력이 있으면 실행 중인 동작을 끝내고 평소 이동으로 돌아간다.
        (넘어갈 다음 동작이 없다는 점이 Apply 구간과 다르다. UROPCharacterMovementComponent의 Move Cancel 참고) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Allow);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Allow_Move);
+#pragma endregion
+
+#pragma region [Combo]
+    /* 콤보 표 종류 (액션 그룹 UROPActionGroupData::ComboTables의 키). 콤보 어빌리티는 자기 ComboTableTag의 표만 읽는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo);
+    /* 일반 공격 콤보 (플레이어 약·강·차지 공격, 몬스터 스킬 연결) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo_Attack);
+    /* 페이블아츠 콤보 (입력 Input.Ability.FableArt) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo_FableArt);
 #pragma endregion
 
 #pragma region [DefenseWindow]
@@ -212,6 +231,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Damage);
     /* 회복량 비율 -> 최대 체력 비율 (회복 GE의 SetByCaller) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_HealRatio);
+    /* 페이블 증감량 (GE_FableGain의 SetByCaller, 충전 양수 / 페이블아츠 소모 음수) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Fable_Gain);
 #pragma endregion
 
 #pragma region [Event]

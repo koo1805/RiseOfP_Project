@@ -1,4 +1,5 @@
 ﻿#include "ROPWidgetEquipment.h"
+#include "ROPWidgetItemInfo.h"
 #include <Components/PanelWidget.h>
 #include <Engine/GameInstance.h>
 #include <MVVMGameSubsystem.h>
@@ -10,9 +11,12 @@
 #include <UI/ViewModel/ROPViewModelInventoryItem.h>
 #include <UI/Widget/Common/ROPWidgetKeyButton.h>
 #include <UI/Widget/Inventory/ROPWidgetInventoryItemEntry.h>
-
-#include "ROPWidgetItemInfo.h"
-#include "Components/TextBlock.h"
+#include <Components/ScrollBox.h>
+#include <Components/ScrollBoxSlot.h>
+#include <Components/SizeBox.h>
+#include <Components/TextBlock.h>
+#include <Components/TileView.h>
+#include <Blueprint/WidgetTree.h>
 
 UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -32,6 +36,9 @@ UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitial
         TEXT("SubTitle_Gear"), TEXT("Slot_Ear_1"), TEXT("Slot_Ear_2"), TEXT("Slot_Ear_3"), TEXT("Slot_Ear_4"), TEXT("Slot_Ear_5"),
         TEXT("SubTitle_Frame"), TEXT("Slot_Upper"), TEXT("Slot_Head"), TEXT("Slot_Lower"), TEXT("Slot_Foot"),
         TEXT("Belt1_3"), TEXT("Belt1_4"), TEXT("Belt2_3"), TEXT("Belt2_4"),
+        TEXT("List_InvenItemLarge"), TEXT("List_InvenWeapon"), TEXT("UIW_HasItem_Counter"),
+        TEXT("Inven_SlotChangeTab"), TEXT("Inven_BeltPouchTab"), TEXT("Img_WeaponSlot"),
+        TEXT("Btn_Rotate_L"), TEXT("Btn_Rotate_R"), TEXT("Btn_Scroll"), TEXT("Btn_ChaInfo"),
     };
     
     SubTitleTexts.Add(TEXT("SubTitle_Weapon"), NSLOCTEXT("ROPEquipment", "Weapon", "무기"));
@@ -57,14 +64,30 @@ void UROPWidgetEquipment::NativeOnInitialized()
 
     InitSlots();
     InitSubTitles();
+    InitCandidateSections();
+
+    if (Text_Inven)
+    {
+        Text_Inven->SetText(SelectItemTitle);
+    }
+    if (Btn_Equip)
+    {
+        Btn_Equip->OnClicked.AddUObject(this, &ThisClass::HandleEquipClicked);
+    }
+    if (Btn_Unequip)
+    {
+        Btn_Unequip->OnClicked.AddUObject(this, &ThisClass::HandleUnequipClicked);
+    }
 
     if (Btn_Back)
     {
+        Btn_Back->SetKeyButton(TEXT("Esc"), NSLOCTEXT("ROPEquipment", "Back", "뒤로"));
         Btn_Back->OnClicked.AddUObject(this, &ThisClass::HandleBackClicked);
     }
     
     if (Btn_ItemInfo)
     {
+        Btn_ItemInfo->SetKeyButton(TEXT("F"), NSLOCTEXT("ROPEquipment", "ItemInfo", "정보 전환"));
         Btn_ItemInfo->OnClicked.AddUObject(this, &ThisClass::HandleItemInfoClicked);
     }
 }
@@ -86,7 +109,8 @@ void UROPWidgetEquipment::NativeDestruct()
 
 void UROPWidgetEquipment::NativeOnTabRequested(int32 TabIndex)
 {
-    if (TabIndex == GetSelectedTab())
+    /* 아이템을 고르는 중에는 탭을 바꾸지 않는다 (탭 바도 숨겨져 있다) */
+    if (IsSelectingItem() || TabIndex == GetSelectedTab())
     {
         return;
     }
@@ -100,31 +124,48 @@ FReply UROPWidgetEquipment::NativeOnKeyDown(const FGeometry& InGeometry, const F
     const FKey Key = InKeyEvent.GetKey();
 
     /* 칸 이동은 누르고 있으면 반복한다 */
-    if (Key == EKeys::Up || Key == EKeys::W)
+    int32 DeltaX = 0;
+    int32 DeltaY = 0;
+    if (Key == EKeys::Up || Key == EKeys::W)            { DeltaY = -1; }
+    else if (Key == EKeys::Down || Key == EKeys::S)     { DeltaY = 1; }
+    else if (Key == EKeys::Left || Key == EKeys::A)     { DeltaX = -1; }
+    else if (Key == EKeys::Right || Key == EKeys::D)    { DeltaX = 1; }
+
+    if (DeltaX != 0 || DeltaY != 0)
     {
-        MoveSlotSelection(0, -1);
+        if (IsSelectingItem())
+        {
+            MoveCandidateSelection(DeltaX, DeltaY);
+        }
+        else
+        {
+            MoveSlotSelection(DeltaX, DeltaY);
+        }
         return FReply::Handled();
     }
-    if (Key == EKeys::Down || Key == EKeys::S)
+
+    if (!InKeyEvent.IsRepeat())
     {
-        MoveSlotSelection(0, 1);
-        return FReply::Handled();
-    }
-    if (Key == EKeys::Left || Key == EKeys::A)
-    {
-        MoveSlotSelection(-1, 0);
-        return FReply::Handled();
-    }
-    if (Key == EKeys::Right || Key == EKeys::D)
-    {
-        MoveSlotSelection(1, 0);
-        return FReply::Handled();
-    }
-    
-    if (Key == ItemInfoPageKey && !InKeyEvent.IsRepeat())
-    {
-        HandleItemInfoClicked();
-        return FReply::Handled();
+        if (Key == ItemInfoPageKey)
+        {
+            HandleItemInfoClicked();
+            return FReply::Handled();
+        }
+        if (Key == EKeys::Enter || Key == EKeys::SpaceBar)
+        {
+            HandleEquipClicked();
+            return FReply::Handled();
+        }
+        if (Key == UnequipKey)
+        {
+            HandleUnequipClicked();
+            return FReply::Handled();
+        }
+        if (Key == EKeys::Escape || Key == EKeys::BackSpace)
+        {
+            HandleBackClicked();
+            return FReply::Handled();
+        }
     }
 
     return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
@@ -157,6 +198,9 @@ void UROPWidgetEquipment::BindEquipmentViewModel()
             INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleEquipmentFieldChanged);
         EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::Slots, Delegate);
         EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::SelectedSlotTag, Delegate);
+        EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::bIsSelectingItem, Delegate);
+        EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::Candidates, Delegate);
+        EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::SelectedCandidate, Delegate);
     }
 
     /* 지난번에 고른 슬롯이 그대로면 알림이 오지 않으므로 직접 맞춘다 */
@@ -190,6 +234,18 @@ void UROPWidgetEquipment::HandleEquipmentFieldChanged(UObject* Object, UE::Field
     else if (FieldId == FDescriptor::SelectedSlotTag)
     {
         RefreshSelectedSlot();
+    }
+    else if (FieldId == FDescriptor::bIsSelectingItem)
+    {
+        RefreshSelectMode();
+    }
+    else if (FieldId == FDescriptor::Candidates)
+    {
+        RefreshCandidates();
+    }
+    else if (FieldId == FDescriptor::SelectedCandidate)
+    {
+        RefreshSelectedCandidate();
     }
 }
 #pragma endregion
@@ -345,20 +401,28 @@ void UROPWidgetEquipment::MoveSlotSelection(int32 DeltaX, int32 DeltaY)
 #pragma region [ItemInfo]
 void UROPWidgetEquipment::RefreshItemInfo()
 {
-    UROPViewModelInventoryItem* SlotItem = EquipmentViewModel
-        ? EquipmentViewModel->GetSlotItem(EquipmentViewModel->GetSelectedSlotTag()) : nullptr;
+    /* 고르는 중이면 후보, 아니면 슬롯에 장착된 아이템 */
+    UROPViewModelInventoryItem* ShownItem = nullptr;
+    if (EquipmentViewModel)
+    {
+        ShownItem = IsSelectingItem()
+            ? EquipmentViewModel->GetSelectedCandidate()
+            : EquipmentViewModel->GetSlotItem(EquipmentViewModel->GetSelectedSlotTag());
+    }
 
     if (ItemInfo_Equip)
     {
-        ItemInfo_Equip->SetItem(SlotItem, SlotItem ? EquipmentViewModel->GetCategoryText(SlotItem) : FText::GetEmpty());
-        ItemInfo_Equip->SetVisibility(SlotItem ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+        ItemInfo_Equip->SetItem(ShownItem, ShownItem ? EquipmentViewModel->GetCategoryText(ShownItem) : FText::GetEmpty());
+        ItemInfo_Equip->SetVisibility(ShownItem ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
 
     if (Btn_ItemInfo)
     {
-        const bool bHasPages = ItemInfo_Equip && ItemInfo_Equip->GetPageCount() > 1;
+        const bool bHasPages = ShownItem && ItemInfo_Equip && ItemInfo_Equip->GetPageCount() > 1;
         Btn_ItemInfo->SetVisibility(bHasPages ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
+
+    RefreshEquipButtons();
 }
 
 void UROPWidgetEquipment::HandleItemInfoClicked()
@@ -370,10 +434,367 @@ void UROPWidgetEquipment::HandleItemInfoClicked()
 }
 #pragma endregion
 
+#pragma region [SelectItem]
+void UROPWidgetEquipment::InitCandidateSections()
+{
+    for (int32 Number = 1; ; ++Number)
+    {
+        /* 위젯 유효성 검사 - 설정된 FName으로 위젯 이름이 되어있는지 확인 */
+        UTileView* List = Cast<UTileView>(GetWidgetFromName(*FString::Printf(TEXT("List_InvenItemSmall_%d"), Number)));
+        if (!List)
+        {
+            break;
+        }
+
+        /* 하위 섹션 이름 가져오기 */
+        UWidget* SubTitle = GetWidgetFromName(*FString::Printf(TEXT("SmallList_SubTitle_%d"), Number));
+        if (SubTitle)
+        {
+            SubTitle->SetVisibility(ESlateVisibility::Collapsed);
+        }
+
+        /* 쓰지 않는 쌍 */
+        if (Number > MaxCandidateSections)
+        {
+            List->SetVisibility(ESlateVisibility::Collapsed);
+            continue;
+        }
+
+        FROPCandidateSection& Section = CandidateSections.AddDefaulted_GetRef();
+        Section.SubTitle = SubTitle;
+        Section.List = List;
+        Section.SizeBox = WrapInSizeBox(List);
+
+        List->OnItemClicked().AddUObject(this, &ThisClass::HandleCandidateClicked);
+    }
+
+    if (CandidateSections.IsEmpty())
+    {
+        UE_LOG(LogROPGame, Warning, TEXT("Equipment[%s] candidate lists not found"), *GetName());
+    }
+}
+
+USizeBox* UROPWidgetEquipment::WrapInSizeBox(UTileView* List)
+{
+    /* ScrollBox 안의 TileView는 한 줄 높이만 차지하므로 SizeBox로 높이를 정한다 */
+    UPanelWidget* Parent = List->GetParent();
+    if (!Parent || !WidgetTree)
+    {
+        return nullptr;
+    }
+
+    /* 원래 ScrollBox 칸 설정(자리, 여백, 가로 정렬)을 SizeBox 칸으로 옮긴다 */
+    const int32 Index = Parent->GetChildIndex(List);
+    FMargin SlotPadding;
+    EHorizontalAlignment HAlign = HAlign_Fill;
+    if (const UScrollBoxSlot* OldSlot = Cast<UScrollBoxSlot>(List->Slot))
+    {
+        SlotPadding = OldSlot->GetPadding();
+        HAlign = OldSlot->GetHorizontalAlignment();
+    }
+
+    List->RemoveFromParent();
+
+    USizeBox* SizeBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+    if (UScrollBoxSlot* NewSlot = Cast<UScrollBoxSlot>(Parent->InsertChildAt(Index, SizeBox)))
+    {
+        NewSlot->SetPadding(SlotPadding);
+        NewSlot->SetHorizontalAlignment(HAlign);
+    }
+    SizeBox->AddChild(List);
+    return SizeBox;
+}
+
+TArray<TArray<UROPViewModelInventoryItem*>> UROPWidgetEquipment::BuildCandidateGroups() const
+{
+    TArray<TArray<UROPViewModelInventoryItem*>> Groups;
+    if (!EquipmentViewModel || CandidateSections.IsEmpty())
+    {
+        return Groups;
+    }
+
+    /* 후보는 이미 섹션 순서로 정렬돼 있으므로 값이 바뀌는 곳에서 나눈다 */
+    int32 LastOrder = INDEX_NONE;
+    for (const TObjectPtr<UROPViewModelInventoryItem>& Item : EquipmentViewModel->GetCandidates())
+    {
+        const int32 Order = EquipmentViewModel->GetSectionOrder(Item.Get());
+        if (Groups.IsEmpty() || (Order != LastOrder && Groups.Num() < CandidateSections.Num()))
+        {
+            Groups.AddDefaulted();
+        }
+        LastOrder = Order;
+        Groups.Last().Add(Item.Get());
+    }
+    return Groups;
+}
+
+void UROPWidgetEquipment::RefreshSelectMode()
+{
+    const bool bSelecting = IsSelectingItem();
+
+    /* 지금 탭의 슬롯 패널을 되살린 뒤, 고르는 중이면 다시 숨긴다 */
+    const int32 TabIndex = GetSelectedTab();
+    ApplyTabSelection(TabIndex);
+    if (bSelecting && Tabs.IsValidIndex(TabIndex))
+    {
+        if (UWidget* Panel = GetWidgetFromName(Tabs[TabIndex].PanelName))
+        {
+            Panel->SetVisibility(ESlateVisibility::Collapsed);
+        }
+    }
+
+    if (Group_Tab)
+    {
+        Group_Tab->SetVisibility(bSelecting ? ESlateVisibility::Collapsed : ESlateVisibility::SelfHitTestInvisible);
+    }
+    if (Inven_Group)
+    {
+        Inven_Group->SetVisibility(bSelecting ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+
+    RefreshCandidates();
+
+    /* 숨긴 목록에 포커스가 남으면 키 입력이 끊긴다 */
+    SetKeyboardFocus();
+}
+
+void UROPWidgetEquipment::RefreshCandidates()
+{
+    const TArray<TArray<UROPViewModelInventoryItem*>> Groups = BuildCandidateGroups();
+
+    for (int32 Index = 0; Index < CandidateSections.Num(); ++Index)
+    {
+        const FROPCandidateSection& Section = CandidateSections[Index];
+        const bool bShow = Groups.IsValidIndex(Index);
+
+        TArray<UObject*> Items;
+        if (bShow)
+        {
+            for (UROPViewModelInventoryItem* Item : Groups[Index])
+            {
+                Items.Add(Item);
+            }
+        }
+
+        /* BP 기본값이 Collapsed이고, 칸을 클릭할 수 있어야 하므로 Visible */
+        Section.List->SetListItems(Items);
+        Section.List->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+
+        if (Section.SizeBox)
+        {
+            const int32 Rows = FMath::DivideAndRoundUp(Items.Num(), CandidateColumnCount);
+            Section.SizeBox->SetHeightOverride(Rows * Section.List->GetEntryHeight());
+            Section.SizeBox->SetVisibility(bShow ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+        }
+
+        if (Section.SubTitle)
+        {
+            const UUserWidget* SubTitleWidget = Cast<UUserWidget>(Section.SubTitle);
+            UTextBlock* Text = SubTitleWidget ? Cast<UTextBlock>(SubTitleWidget->GetWidgetFromName(CandidateSubTitleTextName)) : nullptr;
+            if (bShow && Text)
+            {
+                Text->SetText(EquipmentViewModel->GetCategoryText(Groups[Index][0]));
+            }
+            Section.SubTitle->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        }
+    }
+
+    if (NoContents)
+    {
+        NoContents->SetVisibility(Groups.IsEmpty() ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+
+    RefreshSelectedCandidate();
+}
+
+void UROPWidgetEquipment::RefreshSelectedCandidate()
+{
+    UROPViewModelInventoryItem* Candidate = EquipmentViewModel ? EquipmentViewModel->GetSelectedCandidate() : nullptr;
+    const TArray<TArray<UROPViewModelInventoryItem*>> Groups = BuildCandidateGroups();
+
+    /* 고른 아이템이 있는 섹션만 선택하고 나머지 섹션의 선택은 푼다 */
+    for (int32 Index = 0; Index < CandidateSections.Num(); ++Index)
+    {
+        const FROPCandidateSection& Section = CandidateSections[Index];
+        if (!Candidate || !Groups.IsValidIndex(Index) || !Groups[Index].Contains(Candidate))
+        {
+            Section.List->ClearSelection();
+            continue;
+        }
+
+        Section.List->SetSelectedItem(Candidate);
+
+        /* 칸 위젯이 아직 없으면 그 섹션이 보이게 스크롤한다 */
+        UScrollBox* ScrollBox = Section.SizeBox ? Cast<UScrollBox>(Section.SizeBox->GetParent()) : nullptr;
+        if (ScrollBox)
+        {
+            UWidget* Target = Section.List->GetEntryWidgetFromItem(Candidate);
+            if (!Target)
+            {
+                Target = Section.SizeBox;
+            }
+            ScrollBox->ScrollWidgetIntoView(Target, false, EDescendantScrollDestination::IntoView);
+        }
+    }
+
+    RefreshItemInfo();
+}
+
+void UROPWidgetEquipment::RefreshEquipButtons()
+{
+    const bool bCanSelect = CanSelectItemForSlot();
+    const bool bSelecting = IsSelectingItem();
+
+    if (Btn_Equip)
+    {
+        bool bShow = bCanSelect;
+        if (bCanSelect && bSelecting)
+        {
+            /* 이미 이 슬롯에 있는 아이템이면 장착할 필요가 없다 */
+            const UROPViewModelInventoryItem* Candidate = EquipmentViewModel->GetSelectedCandidate();
+            bShow = Candidate && Candidate->GetEquippedSlotTag() != EquipmentViewModel->GetSelectedSlotTag();
+        }
+
+        Btn_Equip->SetKeyButton(EquipKeyImageName, bSelecting
+            ? NSLOCTEXT("ROPEquipment", "Equip", "장착")
+            : NSLOCTEXT("ROPEquipment", "SelectItem", "아이템 선택"));
+        Btn_Equip->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
+
+    if (Btn_Unequip)
+    {
+        /* 선택한 슬롯에 아이템이 있을 때만 */
+        const bool bShow = bCanSelect && EquipmentViewModel->GetSlotItem(EquipmentViewModel->GetSelectedSlotTag()) != nullptr;
+        Btn_Unequip->SetKeyButton(UnequipKeyImageName, NSLOCTEXT("ROPEquipment", "Unequip", "해제"));
+        Btn_Unequip->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
+}
+
+void UROPWidgetEquipment::HandleCandidateClicked(UObject* Item)
+{
+    if (EquipmentViewModel)
+    {
+        EquipmentViewModel->SelectCandidate(Cast<UROPViewModelInventoryItem>(Item));
+    }
+
+    /* 같은 아이템이면 알림이 없으므로 선택 표시를 직접 맞춘다 */
+    RefreshSelectedCandidate();
+
+    /* 클릭하면 TileView가 포커스를 가져간다. 키 입력을 이 창이 받도록 되찾는다 */
+    SetKeyboardFocus();
+}
+
+void UROPWidgetEquipment::MoveCandidateSelection(int32 DeltaX, int32 DeltaY)
+{
+    /* 보이는 칸을 줄 단위로 펼친다 (섹션마다 새 줄에서 시작) */
+    const TArray<TArray<UROPViewModelInventoryItem*>> Groups = BuildCandidateGroups();
+    TArray<TArray<UROPViewModelInventoryItem*>> Rows;
+    for (const TArray<UROPViewModelInventoryItem*>& Group : Groups)
+    {
+        for (int32 Index = 0; Index < Group.Num(); ++Index)
+        {
+            if (Index % CandidateColumnCount == 0)
+            {
+                Rows.AddDefaulted();
+            }
+            Rows.Last().Add(Group[Index]);
+        }
+    }
+    if (Rows.IsEmpty())
+    {
+        return;
+    }
+
+    /* 지금 선택 위치 (없으면 첫 칸을 고른다) */
+    int32 Row = INDEX_NONE;
+    int32 Column = INDEX_NONE;
+    for (int32 RowIndex = 0; RowIndex < Rows.Num() && Row == INDEX_NONE; ++RowIndex)
+    {
+        const int32 Found = Rows[RowIndex].IndexOfByKey(EquipmentViewModel->GetSelectedCandidate());
+        if (Found != INDEX_NONE)
+        {
+            Row = RowIndex;
+            Column = Found;
+        }
+    }
+
+    if (Row == INDEX_NONE)
+    {
+        Row = 0;
+        Column = 0;
+    }
+    else if (DeltaY != 0)
+    {
+        /* 위아래 : 섹션을 넘어 같은 열로. 줄이 짧으면 그 줄의 마지막 칸 */
+        Row = FMath::Clamp(Row + DeltaY, 0, Rows.Num() - 1);
+        Column = FMath::Min(Column, Rows[Row].Num() - 1);
+    }
+    else
+    {
+        /* 좌우 : 줄 끝에서 이전 / 다음 줄로 이어진다 */
+        Column += DeltaX;
+        if (Column < 0 && Row > 0)
+        {
+            --Row;
+            Column = Rows[Row].Num() - 1;
+        }
+        else if (Column >= Rows[Row].Num() && Row < Rows.Num() - 1)
+        {
+            ++Row;
+            Column = 0;
+        }
+        Column = FMath::Clamp(Column, 0, Rows[Row].Num() - 1);
+    }
+
+    EquipmentViewModel->SelectCandidate(Rows[Row][Column]);
+}
+
+void UROPWidgetEquipment::HandleEquipClicked()
+{
+    if (!CanSelectItemForSlot())
+    {
+        return;
+    }
+
+    if (IsSelectingItem())
+    {
+        EquipmentViewModel->RequestEquipCandidate();
+    }
+    else
+    {
+        EquipmentViewModel->BeginSelectItem();
+    }
+}
+
+void UROPWidgetEquipment::HandleUnequipClicked()
+{
+    /* 두 화면 모두 선택한 슬롯에 들어 있는 아이템을 해제한다 */
+    if (CanSelectItemForSlot())
+    {
+        EquipmentViewModel->RequestUnequipSelectedSlot();
+    }
+}
+
+bool UROPWidgetEquipment::IsSelectingItem() const
+{
+    return EquipmentViewModel && EquipmentViewModel->GetIsSelectingItem();
+}
+
+bool UROPWidgetEquipment::CanSelectItemForSlot() const
+{
+    return EquipmentViewModel
+        && EquipmentViewModel->GetSelectedSlotTag().MatchesTag(ROPGameplayTags::Item_EquipmentSlots_QuickSlots);
+}
+#pragma endregion
+
 void UROPWidgetEquipment::HandleBackClicked()
 {
+    /* 고르는 중이면 슬롯 보기로, 아니면 창을 닫는다 */
+    if (IsSelectingItem())
+    {
+        EquipmentViewModel->EndSelectItem();
+        return;
+    }
+    
     RequestClose();
-}// Fill out your copyright notice in the Description page of Project Settings.
-
-
-#include "ROPWidgetEquipment.h"
+}

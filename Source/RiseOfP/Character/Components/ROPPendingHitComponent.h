@@ -11,6 +11,7 @@
 
 // 전방 선언
 class UROPCharacterMovementComponent;
+class UGameplayEffect;
 
 struct FROPSkillHitRow;
 
@@ -91,6 +92,9 @@ private:
     // 확정 : 데미지 스펙 적용
     void ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow) const;
 
+    // 퍼펙트 가드 성공 : 막은 플레이어(소유자)에게 든 무기의 FableGainOnPerfectGuard만큼 페이블을 채움
+    void ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const;
+
     // 방어 구간 기록과 같은 기준의 현재 시각
     float GetDefenseTimeNow() const;
 
@@ -114,4 +118,8 @@ private:
     // 보류 상한 (초) -> 왕복 지연이 이보다 크면 이 값까지만 보정
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit", meta = (ClampMin = "0.0", ClampMax = "0.5"))
     float MaxHoldTime = 0.2f;
+
+    // 퍼펙트 가드 페이블 충전 GE (Instant, Fable AddBase, SetByCaller Data.Fable.Gain) -> 비워 두면 충전하지 않음
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Fable")
+    TSubclassOf<UGameplayEffect> FableGainEffectClass;
 };

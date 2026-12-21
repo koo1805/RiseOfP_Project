@@ -15,6 +15,11 @@
 #include <GameFramework/Character.h>
 #include <GameFramework/PlayerController.h>
 #include <HAL/IConsoleManager.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <GameplayEffect.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
+#include <Item/Data/Property/ROPItemProperty.h>
 
 namespace
 {
@@ -233,7 +238,52 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
         UROPGA_HitReact::SendHitReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow);
     }
 
+    // 퍼펙트 가드 : 페이블 충전
+    if (EROPPendingHitResult::PerfectGuarded == Result)
+    {
+        ApplyFableGainOnPerfectGuard(PendingHit);
+    }
+
     OnPendingHitResolved.Broadcast(PendingHit.HitResult, PendingHit.SkillHitRow, Result);
+}
+
+void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const
+{
+    if (!FableGainEffectClass)
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    if (nullptr == ASC || nullptr == ASC->GetSet<UROPAttributeSetPlayer>())
+    {
+        return;
+    }
+
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetOwner());
+    const float Gain = Weapon ? Weapon->FableGainOnPerfectGuard : 0.f;
+
+    // 로그 (ROP.Debug.Fable 1 이상)
+    static const IConsoleVariable* FableDebugCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.Fable"));
+    if (FableDebugCVar && FableDebugCVar->GetInt() >= 1)
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Fable gain (perfect guard) : %s <- %s (Row : %s, Gain : %.1f)"),
+            *GetNameSafe(GetOwner()), *GetNameSafe(PendingHit.HitResult.Attacker.Get()), *PendingHit.HitResult.SkillHitRowName.ToString(), Gain);
+    }
+
+    if (Gain <= 0.f)
+    {
+        return;
+    }
+
+    const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(FableGainEffectClass, 1.f, ASC->MakeEffectContext());
+    if (!SpecHandle.IsValid())
+    {
+        return;
+    }
+
+    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Fable_Gain, Gain);
+    ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 }
 
 float UROPPendingHitComponent::GetDefenseTimeNow() const

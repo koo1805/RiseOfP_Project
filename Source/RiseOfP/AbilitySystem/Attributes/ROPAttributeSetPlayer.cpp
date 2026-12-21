@@ -14,7 +14,7 @@ UROPAttributeSetPlayer::UROPAttributeSetPlayer()
     InitStamina(100.f);
     InitMaxStamina(100.f);
     InitFable(0.f);
-    InitMaxFable(100.f);
+    InitMaxFable(DefaultFableUnitCount * FablePointsPerUnit);
 }
 
 #pragma region[Parent Functions Override]
