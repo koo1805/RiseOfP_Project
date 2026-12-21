@@ -51,6 +51,8 @@ UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
        State.Reaction 아래에 새 태그를 만들면 여기에도 추가할 것 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction_GettingUp);
+    // 피격 리액션 중 공격 불가 (원작 피격 몽타주에 공격 입력 구간 없음, 몬스터 콤보 포함)
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction_Hit);
 
     /* 회피 중이라도 그 회피 몽타주의 공격 구간이 열려 있으면 발동한다 (회피 -> 공격 캔슬).
        발동하면서 회피 어빌리티를 취소한다. 어느 입력이 어느 구간에서 되는지는 ShouldAbilityRespondToEvent가 확인한다 */

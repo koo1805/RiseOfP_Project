@@ -11,6 +11,7 @@
 // 전방 선언
 class UAnimMontage;
 class UAbilityTask_PlayMontageAndWait;
+class UROPAbilityTask_TrackInputWindow;
 
 struct FROPHitResult;
 struct FROPSkillHitRow;
@@ -25,9 +26,20 @@ enum class EROPHitReactDecision : uint8
     Endure,         // 히트 모션 Endure (움찔만, 4-5)
     SuperArmor,     // State.SuperArmor (히트 데이터 bIgnoreSuperArmor 아님)
     Immune,         // 모션 종류별 면역 State.Immune.HitAction.*
+    Falling,        // 낙하 중 (State.Reaction.Falling) : 움찔만, 강인도도 안 깎음
+    Lying,          // 다운으로 누워 있는 중 (State.Reaction.Down)에 다운이 아닌 히트 : 움찔만, 강인도도 안 깎음
     ToughHeld,      // 강인도가 남음
     ToughImmune,    // State.Immune.Tough (강인도 안 깎임 -> 깨지지 않음)
     NoMontage,      // 맞는 몽타주 없음
+};
+
+// 다운 단계 : 넘어짐(Down_Drag/Stamp/Away/Up) -> 누워 있기(Down_Lying, 반복) -> 일어나기(Down_Getup)
+enum class EROPDownStage : uint8
+{
+    None,
+    Intro,
+    Lying,
+    Getup,
 };
 
 /*  피격 리액션 Ability (플레이어·몬스터 공통)
@@ -57,17 +69,24 @@ public:
 
 public:
     virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+    virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+    // 피격 몽타주의 입력 구간인지 확인하는 함수 (회피 캔슬 구간 InputWindow.Apply.Dodge, 이동 허용 InputWindow.Allow.Move 등)
+    virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
+
+    // 이동 허용 구간(일어나기 1.5초~)의 이동 입력으로 끝낸다 : 정상 종료와 같이 클라이언트는 서버에 알리지 않음
+    virtual void EndByMoveInput() override;
 
 private:
     // 피격 리액션 판정 (서버) : 몽타주를 틀지 정하고, 틀면 보낼 모션/방향을 준다.
-    // 순서 : 사망·기절 -> 모션(None·DisableMotion·Wire / Endure) -> 슈퍼아머 -> 모션 종류별 면역 -> 강인도 -> 몽타주 찾기
+    // 순서 : 사망·기절 -> 모션(None·DisableMotion·Wire / Endure) -> 슈퍼아머 -> 모션 종류별 면역 -> 낙하 -> 강인도 -> 몽타주 찾기
     // 정면인데 F 몽타주가 없으면 HitDirectionLocal.Y 부호로 Right(+, 0 포함) / Left
     static EROPHitReactDecision ResolveHitReact(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection);
 
     // 강인도 깎는 양 (임시 계산식 : 히트 ToughDamageRatio x 공격자 강인도 공격력) > 팀 결정 후 이 함수만 바꾼다
     static float CalculateToughDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
-    // 강인도 피해 적용 (서버, 메타 Attribute IncomingTough) > 깨지면 true
+    // 강인도 피해 적용 > 깨지면 true
     static bool ApplyToughDamage(UAbilitySystemComponent* TargetASC, float ToughDamage);
 
     // 캐릭터의 액션 그룹에서 피격 몽타주 찾기 (서버 판정/어빌리티 공용) > 찾은 동작 이름은 OutActionName, 없으면 nullptr
@@ -77,9 +96,39 @@ private:
     // 피격 움찔 Cue 실행 (서버) : 맞은 캐릭터 ASC -> 모든 클라이언트 | State.Immune.EndureAnim이면 안 함
     static void ExecuteHitAdditiveCue(const FROPHitResult& HitResult);
 
+    // 가드 구간(InputWindow.Apply.Guard)에서 가드 입력(State.Guard.InputPress)이 있으면 끝낸다
+    // 가드는 이동 컴포넌트 상태라 반응 중엔 켜지지 않음 -> 이 어빌리티가 끝나 State.Reaction.Hit이 떨어지면 바로 가드
+    void OnInputWindowOpened(const FGameplayTag& WindowTag);
+    void OnGuardInputTagChanged(const FGameplayTag Tag, int32 NewCount);
+    void TryEndByGuardInput();
+
+    // 정상 종료 -> 서버만 클라이언트에 알림 (클라이언트는 자기 몽타주에서 스스로 끝냄)
+    void EndHitReactNormally();
+
+    // 다운 단계 준비 : 다운 모션이고 넘어짐 몽타주가 Down_ 이며 누워 있기/일어나기 몽타주가 있으면 true
+    bool SetupDownStages(EROPHitMotionType HitMotion, const FName& IntroActionName);
+
+    // 다운 태그(State.Reaction.Down) 붙이기/떼기 (서버·조작 중인 클라이언트 각자 루즈 태그)
+    void SetDownTag(bool bAdd);
+
     // 몽타주 끝 / 블렌드 아웃 / 끊김 -> Ability 종료
     UFUNCTION()
     void OnHitReactMontageEnded();
+
+    // 넘어짐 몽타주가 블렌드 아웃을 시작함 -> 누워 있기
+    UFUNCTION()
+    void OnDownIntroFinished();
+
+    // 넘어짐 / 누워 있기 몽타주가 밖에서 끊김(사망 등) -> 종료. 다음 단계로 넘어가며 끊긴 것은 무시
+    UFUNCTION()
+    void OnDownIntroInterrupted();
+
+    UFUNCTION()
+    void OnDownLyingInterrupted();
+
+    // 누워 있는 시간이 끝남 -> 일어나기
+    UFUNCTION()
+    void StartDownGetup();
 
 public:
     // 피격 이벤트 보내기 (서버) : 데미지를 적용한 뒤 부름 -> 움찔 Cue는 맞을 때마다(사망/기절/몽타주 없는 모션 제외), 피격 몽타주 이벤트는 판정이 Montage일 때만 보냄
@@ -88,4 +137,23 @@ public:
     // EventMagnitude <-> 피격 모션/방향 (모션 x 4 + 방향)
     static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection);
     static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection);
+
+private:
+    UPROPERTY()
+    TObjectPtr<UROPAbilityTask_TrackInputWindow> InputWindowTask;
+
+    // 다운으로 누워 있는 시간(초) : 원작 누워 있기 몽타주는 반복만 하고 시간 값은 못 찾음 (다운 히트 _hit_anim_duration 대부분 0.65~1초)
+    UPROPERTY(EditDefaultsOnly, Category = "Down", meta = (ClampMin = "0.0"))
+    float DownLyingDuration = 1.0f;
+
+    UPROPERTY()
+    TObjectPtr<UAnimMontage> DownLyingMontage;
+
+    UPROPERTY()
+    TObjectPtr<UAnimMontage> DownGetupMontage;
+
+    EROPDownStage DownStage = EROPDownStage::None;
+    uint8 bDownTagAdded : 1 = false;
+
+    FDelegateHandle GuardInputTagHandle;
 };

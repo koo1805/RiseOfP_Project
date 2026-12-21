@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "ROPGA_Dodge.h"
@@ -45,13 +45,16 @@ UROPGA_Dodge::UROPGA_Dodge()
        발동하면서 공격 어빌리티를 취소한다.
        (회피 중 다시 회피 / 구르기는 발동을 다시 하지 않고 이 어빌리티가 입력을 받아 직접 이어 간다. Chain 구역) */
     /* 착지 동작 중에도 같다 : 착지 몽타주의 회피 구간이 열려 있으면 착지를 끊고 발동한다 (착지 직후 0.15초, 약착지 끝, 강착지 1.5초 이후) */
+    /* 피격 몽타주의 회피 구간에서도 같다 */
     FGameplayTagContainer LandingBypassTags;
     LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_Attack);
     LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
+    LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Hit);
     SetActivationCancelWindow(FGameplayTagContainer(ROPGameplayTags::InputWindow_Apply_Dodge), LandingBypassTags);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Attack);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_FableArt);
     CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Land);
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Reaction_Hit);
 
     /* 공격의 예약 구간에서 미리 누른 회피는 회피 구간이 열릴 때 발동한다 */
     SetReserveInputWhenBlocked(true);

@@ -7,11 +7,13 @@
 #include <Character/Defines/ROPHitResult.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
+#include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
+#include <Abilities/Tasks/AbilityTask_WaitDelay.h>
 #include <AbilitySystemBlueprintLibrary.h>
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
@@ -78,6 +80,17 @@ namespace
         }
     }
 
+    // 다운 계열 모션 (넘어짐 -> 누워 있기 -> 일어나기)
+    bool IsDownMotion(EROPHitMotionType HitMotion)
+    {
+        return EROPHitMotionType::DownDrag == HitMotion || EROPHitMotionType::DownStamp == HitMotion
+            || EROPHitMotionType::DownAway == HitMotion || EROPHitMotionType::DownUp == HitMotion;
+    }
+
+    // 날아가는 다운(Away/Up) 몽타주 구간 : Intro -> Loop(공중 반복) -> Lying
+    const FName DownLoopSectionName(TEXT("Loop"));
+    const FName DownLyingSectionName(TEXT("Lying"));
+
     // 몬스터가 때리면 항상 깨짐 (팀 결정 전 임시)
     constexpr float AlwaysBreakToughDamage = 1000000.f;
 }
@@ -100,8 +113,16 @@ UROPGA_HitReact::UROPGA_HitReact()
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
 
+    // 피격 중 = 반응 상태 : 이동 컴포넌트가 가드/질주를 끄고 전신 재생, 회피/상호작용/아이템/무기 교체는 막힘
+    // 회피는 피격 몽타주의 회피 구간에서만 끊을 수 있음 (ROPGA_Dodge 캔슬 구간 우회 태그)
+    ActivationOwnedTags.AddTag(ROPGameplayTags::State_Reaction_Hit);
+
     // 리액션 중 다시 맞으면 끝내고 새 피격으로 다시 시작
     bRetriggerInstancedAbility = true;
+
+    // 정상 종료는 서버가 자기 몽타주에서 스스로 정함 (클라이언트는 서버에 알리지 않음)
+    // 서버에서 아직 피격 중일 때 도착한 회피 발동 요청을 ASC가 보관했다가 구간이 열리면 발동
+    SetServerDrivenEnd(true);
 }
 
 void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -116,7 +137,7 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         UnpackHitReact(TriggerEventData->EventMagnitude, HitMotion, HitDirection);
     }
 
-    // 서버·조작 중인 클라이언트가 이벤트 데이터로 같은 몽타주를 고른다
+    // 서버/조작 중인 클라이언트가 이벤트 데이터로 같은 몽타주를 고른다
     FName ActionName;
     UAnimMontage* HitMontage = FindHitReactMontage(GetAvatarActorFromActorInfo(), HitMotion, HitDirection, ActionName);
 
@@ -138,6 +159,24 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         return;
     }
 
+    // 피격 몽타주의 입력 구간 추적 : 재생 직후 같은 프레임에 구간이 열릴 수 있어 재생 전에 만든다
+    InputWindowTask = UROPAbilityTask_TrackInputWindow::CreateTrackInputWindowTask(this, HitMontage);
+    if (InputWindowTask)
+    {
+        InputWindowTask->OnInputWindowOpened.AddUObject(this, &ThisClass::OnInputWindowOpened);
+        InputWindowTask->ReadyForActivation();
+    }
+
+    // 가드 구간 중 가드 키를 새로 누르는 경우
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        GuardInputTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Guard_InputPress, EGameplayTagEventType::NewOrRemoved)
+            .AddUObject(this, &ThisClass::OnGuardInputTagChanged);
+    }
+
+    // 다운 모션이면 넘어짐 -> 누워 있기 -> 일어나기 (누워 있기/일어나기 몽타주가 등록돼 있을 때만, 없으면 넘어짐만)
+    const bool bDownStages = SetupDownStages(HitMotion, ActionName);
+
     // 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생
     UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, HitMontage);
     if (nullptr == MontageTask)
@@ -146,11 +185,79 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         return;
     }
 
-    MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
-    MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
-    MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
-    MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    if (bDownStages)
+    {
+        // 블렌드 아웃이 시작되면 바로 누워 있기로 넘긴다 (선 자세로 돌아갔다가 다시 눕지 않게)
+        DownStage = EROPDownStage::Intro;
+        SetDownTag(true);
+        MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnDownIntroFinished);
+        MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnDownIntroFinished);
+        MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnDownIntroInterrupted);
+        MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnDownIntroInterrupted);
+    }
+    else
+    {
+        //MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+        MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+        MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+        MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    }
     MontageTask->ReadyForActivation();
+
+    // 날아가는 다운(Away/Up) : 공중 반복 구간(Loop)을 한 번만 돌고 누운 자세(Lying)로 (착지로 넘기는 것은 나중에)
+    if (bDownStages && (EROPHitMotionType::DownAway == HitMotion || EROPHitMotionType::DownUp == HitMotion))
+    {
+        if (HasAuthority(&ActivationInfo))
+        {
+            // 서버 : ASC로 바꿔야 다른 클라이언트에도 복제됨
+            if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+            {
+                ASC->CurrentMontageSetNextSectionName(DownLoopSectionName, DownLyingSectionName);
+            }
+        }
+        else if (UAnimInstance* AnimInstance = ActorInfo->GetAnimInstance())
+        {
+            // 조작 중인 클라이언트 : 자기 몽타주만 (서버에 알리지 않음)
+            AnimInstance->Montage_SetNextSection(DownLoopSectionName, DownLyingSectionName, HitMontage);
+        }
+    }
+}
+
+void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact End : %s (%s, Cancelled : %d)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()),
+            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"), bWasCancelled ? 1 : 0);
+    }
+
+    if (IsEndAbilityValid(Handle, ActorInfo))
+    {
+        if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+        {
+            ASC->UnregisterGameplayTagEvent(GuardInputTagHandle, ROPGameplayTags::State_Guard_InputPress, EGameplayTagEventType::NewOrRemoved);
+        }
+        GuardInputTagHandle.Reset();
+        InputWindowTask = nullptr;
+
+        SetDownTag(false);
+        DownStage = EROPDownStage::None;
+        DownLyingMontage = nullptr;
+        DownGetupMontage = nullptr;
+    }
+
+    Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+bool UROPGA_HitReact::IsInputWindowOpen(const FGameplayTag& WindowTag) const
+{
+    return InputWindowTask && InputWindowTask->IsInputWindowOpen(WindowTag);
+}
+
+void UROPGA_HitReact::EndByMoveInput()
+{
+    EndHitReactNormally();
 }
 
 EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection)
@@ -180,6 +287,12 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
         return EROPHitReactDecision::NoMotion;
     }
 
+    // 1-1. 다운으로 누워 있는 중 : 다운 히트만 다시 넘어뜨리고, 나머지는 움찔만 (강인도도 안 깎음)
+    if (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Down) && false == IsDownMotion(OutHitMotion))
+    {
+        return EROPHitReactDecision::Lying;
+    }
+
     // 2. 슈퍼아머 (히트 데이터가 무시하면 뚫음) / 모션 종류별 면역 (슈퍼아머 무시로는 못 뚫음)
     const bool bIgnoreSuperArmor = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreSuperArmor;
     if (false == bIgnoreSuperArmor && TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_SuperArmor))
@@ -192,7 +305,13 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
         return EROPHitReactDecision::Immune;
     }
 
-    // 3. 강인도 : 면역이면 깨지지 않음 / 깎고 남으면 몽타주 없음 / 0 이하면 깨짐(다시 채움) -> 몽타주
+    // 3. 낙하 중 : 몽타주 없이 움찔만 (낙하 Ability의 착지·낙하 피해 흐름 유지, 원작 낭떠러지 낙하 피격 참고)
+    if (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Falling))
+    {
+        return EROPHitReactDecision::Falling;
+    }
+
+    // 4. 강인도 : 면역이면 깨지지 않음 / 깎고 남으면 몽타주 없음 / 0 이하면 깨짐(다시 채움) -> 몽타주
     if (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Immune_Tough))
     {
         return EROPHitReactDecision::ToughImmune;
@@ -203,7 +322,7 @@ EROPHitReactDecision UROPGA_HitReact::ResolveHitReact(const FROPHitResult& HitRe
         return EROPHitReactDecision::ToughHeld;
     }
 
-    // 4. 몽타주
+    // 5. 몽타주
     FName ActionName;
     if (nullptr != FindHitReactMontage(Target, OutHitMotion, OutHitDirection, ActionName))
     {
@@ -337,9 +456,205 @@ void UROPGA_HitReact::ExecuteHitAdditiveCue(const FROPHitResult& HitResult)
     TargetASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitAdditive, CueParameters);
 }
 
+void UROPGA_HitReact::OnInputWindowOpened(const FGameplayTag& WindowTag)
+{
+    // 가드 키를 누른 채로 구간이 열리는 경우
+    if (WindowTag.MatchesTag(ROPGameplayTags::InputWindow_Apply_Guard))
+    {
+        TryEndByGuardInput();
+    }
+}
+
+void UROPGA_HitReact::OnGuardInputTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    if (NewCount > 0)
+    {
+        TryEndByGuardInput();
+    }
+}
+
+void UROPGA_HitReact::TryEndByGuardInput()
+{
+    if (false == IsActive() || false == IsInputWindowOpen(ROPGameplayTags::InputWindow_Apply_Guard))
+    {
+        return;
+    }
+
+    const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (nullptr == ASC || false == ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Guard_InputPress))
+    {
+        return;
+    }
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact End by Guard : %s (%s)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), HasAuthority(&CurrentActivationInfo) ? TEXT("Server") : TEXT("Client"));
+    }
+
+    // 서버/조작 중인 클라이언트가 각자 자기 몽타주의 구간에서 끝냄 (이동 캔슬과 같은 방식)
+    EndHitReactNormally();
+}
+
+void UROPGA_HitReact::EndHitReactNormally()
+{
+    // ServerInitiated 어빌리티는 클라이언트도 예측 중(Predicting)이 아니라서 EndAbilityNormally가 서버에 알림
+    // 클라이언트는 알리지 않고, 서버가 자기 몽타주 구간/끝에서 스스로 끝내게 함
+    const bool bReplicateEnd = HasAuthority(&CurrentActivationInfo);
+    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, bReplicateEnd, false);
+}
+
+bool UROPGA_HitReact::SetupDownStages(EROPHitMotionType HitMotion, const FName& IntroActionName)
+{
+    DownLyingMontage = nullptr;
+    DownGetupMontage = nullptr;
+
+    // 다운 몽타주가 없어 기본 피격 등으로 대신 찾은 경우는 3단계 없음
+    const FString IntroName = IntroActionName.ToString();
+    if (false == IsDownMotion(HitMotion) || false == IntroName.StartsWith(TEXT("Down_")))
+    {
+        return false;
+    }
+
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActorFromActorInfo());
+    if (nullptr == ActionGroupComponent)
+    {
+        return false;
+    }
+
+    // 넘어짐 몽타주의 앞/뒤를 따라간다 (다운 계열은 F/B만 있음)
+    const TCHAR* Suffix = IntroName.EndsWith(TEXT("_B")) ? TEXT("_B") : TEXT("_F");
+    DownLyingMontage = ActionGroupComponent->GetMontage(FName(*FString::Printf(TEXT("Down_Lying%s"), Suffix)));
+    DownGetupMontage = ActionGroupComponent->GetMontage(FName(*FString::Printf(TEXT("Down_Getup%s"), Suffix)));
+
+    return nullptr != DownLyingMontage && nullptr != DownGetupMontage;
+}
+
+void UROPGA_HitReact::SetDownTag(bool bAdd)
+{
+    if (bDownTagAdded == bAdd)
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        if (bAdd)
+        {
+            ASC->AddLooseGameplayTag(ROPGameplayTags::State_Reaction_Down);
+        }
+        else
+        {
+            ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Reaction_Down);
+        }
+    }
+
+    bDownTagAdded = bAdd;
+}
+
 void UROPGA_HitReact::OnHitReactMontageEnded()
 {
-    EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+    //EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+    EndHitReactNormally();
+}
+
+void UROPGA_HitReact::OnDownIntroFinished()
+{
+    // 블렌드 아웃과 완료가 둘 다 오므로 한 번만
+    if (EROPDownStage::Intro != DownStage)
+    {
+        return;
+    }
+
+    // 다음 몽타주를 재생하면 이전 몽타주가 끊긴다 -> 단계를 먼저 바꿔서 끊김 처리를 무시하게 함
+    DownStage = EROPDownStage::Lying;
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Down Lying : %s (%s, %.2fs)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), HasAuthority(&CurrentActivationInfo) ? TEXT("Server") : TEXT("Client"), DownLyingDuration);
+    }
+
+    if (InputWindowTask)
+    {
+        InputWindowTask->SetTrackedMontage(DownLyingMontage);
+    }
+
+    UAbilityTask_PlayMontageAndWait* LyingTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, DownLyingMontage);
+    if (nullptr == LyingTask)
+    {
+        EndHitReactNormally();
+        return;
+    }
+
+    // 누워 있기는 반복 구간이라 스스로 끝나지 않음 -> 시간으로 일어나기
+    LyingTask->OnInterrupted.AddDynamic(this, &ThisClass::OnDownLyingInterrupted);
+    LyingTask->OnCancelled.AddDynamic(this, &ThisClass::OnDownLyingInterrupted);
+    LyingTask->ReadyForActivation();
+
+    UAbilityTask_WaitDelay* WaitTask = UAbilityTask_WaitDelay::WaitDelay(this, DownLyingDuration);
+    if (nullptr == WaitTask)
+    {
+        StartDownGetup();
+        return;
+    }
+
+    WaitTask->OnFinish.AddDynamic(this, &ThisClass::StartDownGetup);
+    WaitTask->ReadyForActivation();
+}
+
+void UROPGA_HitReact::OnDownIntroInterrupted()
+{
+    if (EROPDownStage::Intro == DownStage)
+    {
+        EndHitReactNormally();
+    }
+}
+
+void UROPGA_HitReact::OnDownLyingInterrupted()
+{
+    if (EROPDownStage::Lying == DownStage)
+    {
+        EndHitReactNormally();
+    }
+}
+
+void UROPGA_HitReact::StartDownGetup()
+{
+    if (EROPDownStage::Lying != DownStage)
+    {
+        return;
+    }
+
+    DownStage = EROPDownStage::Getup;
+
+    // 일어나는 중 : 다시 맞으면 서서 맞는 피격 (0~1초는 몽타주의 무적 구간)
+    SetDownTag(false);
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Down Getup : %s (%s)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), HasAuthority(&CurrentActivationInfo) ? TEXT("Server") : TEXT("Client"));
+    }
+
+    // 일어나기 몽타주의 회피·가드·이동 구간을 추적 (재생 전에)
+    if (InputWindowTask)
+    {
+        InputWindowTask->SetTrackedMontage(DownGetupMontage);
+    }
+
+    UAbilityTask_PlayMontageAndWait* GetupTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, DownGetupMontage);
+    if (nullptr == GetupTask)
+    {
+        EndHitReactNormally();
+        return;
+    }
+
+    // 마지막 단계 : 일반 피격과 같은 종료
+    GetupTask->OnCompleted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    GetupTask->OnInterrupted.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    GetupTask->OnCancelled.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
+    GetupTask->ReadyForActivation();
 }
 
 void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
