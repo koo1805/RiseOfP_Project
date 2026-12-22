@@ -113,6 +113,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
     EROPGuardAttackType GuardAttackType = EROPGuardAttackType::Normal;
 
+    // 막았을 때 가드 피격이 끝나는 시간 (0이면 기본값)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (ClampMin = "0.0", Units = "s"))
+    float GuardHitDuration = 0.0f;
+
     // 어느 방향에서 맞아도 가드 가능 (가드 각도 무시)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
     bool bAllow360Guard = false;

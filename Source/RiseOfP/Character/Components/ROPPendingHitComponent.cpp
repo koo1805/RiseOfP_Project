@@ -316,10 +316,18 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
         UROPGA_HitReact::SendHitReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow);
     }
 
-    // 퍼펙트 가드 : 잠금 해제, 스태미나 데미지, 페이블 충전
+    // 퍼펙트 가드 : 잠금 해제, 스태미나 데미지, 가드 피격, 연출, 페이블 충전
     if (EROPPendingHitResult::PerfectGuarded == Result)
     {
         ApplyPerfectGuardedHit(PendingHit);
+
+        // 가드 키로 막았을 때만 (페이블 아츠 패리는 자기 몽타주를 끊지 않음)
+        if (IsInPerfectGuardWindow(PendingHit.QueryTime))
+        {
+            UROPGA_HitReact::SendGuardReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow, false, true);
+        }
+
+        ExecutePerfectGuardCue(PendingHit);
         ApplyFableGainOnPerfectGuard(PendingHit);
     }
 
@@ -434,6 +442,25 @@ void UROPPendingHitComponent::ApplyPerfectGuardedHit(const FPendingHit& PendingH
             *GetNameSafe(GetOwner()), *GetNameSafe(PendingHit.HitResult.Attacker.Get()),
             *PendingHit.HitResult.SkillHitRowName.ToString(), PendingHit.QueryTime - PerfectGuardStartTime, StaminaDamage);
     }
+}
+
+void UROPPendingHitComponent::ExecutePerfectGuardCue(const FPendingHit& PendingHit) const
+{
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    FGameplayCueParameters CueParameters;
+    CueParameters.Location = PendingHit.HitResult.ImpactPoint;
+    CueParameters.Normal = PendingHit.HitResult.DirectionToAttack;
+    CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
+    CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
+
+    const bool bFuryAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bFuryAttack;
+    ASC->ExecuteGameplayCue(
+        bFuryAttack ? ROPGameplayTags::GameplayCue_Character_PerfectGuard_Fury : ROPGameplayTags::GameplayCue_Character_PerfectGuard, CueParameters);
 }
 
 bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) const

@@ -106,6 +106,14 @@ namespace
 
     // 몬스터가 때리면 항상 깨짐 (팀 결정 전 임시)
     constexpr float AlwaysBreakToughDamage = 1000000.f;
+
+    // 가드 피격 시간 (초) : 데이터가 없을 때 기본값 / 최소 (원작 GuardHitDuration_Min) / 퍼펙트 가드 배율 (원작 PerfectGuard_HitDurationRatio)
+    constexpr float DefaultGuardHitDuration = 0.45f;
+    constexpr float MinGuardHitDuration = 0.1f;
+    constexpr float PerfectGuardHitDurationRatio = 0.7f;
+
+    // 피격 값 묶음에서 시간이 시작하는 자리
+    constexpr int32 HitReactDurationBase = 128;
 }
 
 UROPGA_HitReact::UROPGA_HitReact()
@@ -145,9 +153,11 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
     EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
     ELOPDirection HitDirection = ELOPDirection::Front;
 
+    float ReactDuration = 0.0f;
+
     if (nullptr != TriggerEventData)
     {
-        UnpackHitReact(TriggerEventData->EventMagnitude, HitMotion, HitDirection);
+        UnpackHitReact(TriggerEventData->EventMagnitude, HitMotion, HitDirection, ReactDuration);
     }
 
     // 서버/조작 중인 클라이언트가 이벤트 데이터로 같은 몽타주를 고른다
@@ -219,6 +229,16 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnHitReactMontageEnded);
     }
     MontageTask->ReadyForActivation();
+
+    // 가드 피격 : 히트 데이터의 시간이 지나면 끝냄 (가드 브레이크는 몽타주 끝까지)
+    if (ReactDuration > 0.0f && IsGuardMotion(HitMotion) && EROPHitMotionType::GuardBreak != HitMotion)
+    {
+        if (UAbilityTask_WaitDelay* GuardTimeTask = UAbilityTask_WaitDelay::WaitDelay(this, ReactDuration))
+        {
+            GuardTimeTask->OnFinish.AddDynamic(this, &ThisClass::OnGuardReactTimeEnded);
+            GuardTimeTask->ReadyForActivation();
+        }
+    }
 
     // 날아가는 다운(Away/Up) : 공중 반복 구간(Loop)을 한 번만 돌고 누운 자세(Lying)로 (착지로 넘기는 것은 나중에)
     if (bDownStages && (EROPHitMotionType::DownAway == HitMotion || EROPHitMotionType::DownUp == HitMotion))
@@ -643,6 +663,27 @@ void UROPGA_HitReact::EndGuardReact()
     }
 }
 
+void UROPGA_HitReact::OnGuardReactTimeEnded()
+{
+    if (false == IsActive())
+    {
+        return;
+    }
+
+    // 가드 키를 누르고 있으면(서버) 클라이언트가 다시 가드할 때까지 가드 구간을 이어 줌
+    const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (bGuardWindowOpened && ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Guard_InputPress))
+    {
+        const AActor* Avatar = GetAvatarActorFromActorInfo();
+        if (UROPPendingHitComponent* PendingHitComponent = Avatar ? Avatar->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
+        {
+            PendingHitComponent->HoldGuardAfterReact();
+        }
+    }
+
+    EndHitReactNormally();
+}
+
 void UROPGA_HitReact::OnHitReactMontageEnded()
 {
     //EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
@@ -789,7 +830,7 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
 }
 
-void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bGuardBroken)
+void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bGuardBroken, bool bPerfectGuard)
 {
     AActor* Target = HitResult.Target.Get();
     if (nullptr == Target || false == Target->HasAuthority())
@@ -811,7 +852,7 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
     {
         HitMotion = EROPHitMotionType::GuardBreak;
     }
-    else if (nullptr != SkillHitRow)
+    else if (false == bPerfectGuard && nullptr != SkillHitRow)
     {
         switch (SkillHitRow->GuardAttackType)
         {
@@ -838,23 +879,35 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
         return;
     }
 
+    // 가드 피격 시간 : 히트 데이터 값, 퍼펙트 가드면 더 짧게
+    float Duration = 0.0f;
+    if (false == bGuardBroken)
+    {
+        Duration = (nullptr != SkillHitRow && SkillHitRow->GuardHitDuration > 0.0f) ? SkillHitRow->GuardHitDuration : DefaultGuardHitDuration;
+        Duration = FMath::Max(Duration * (bPerfectGuard ? PerfectGuardHitDurationRatio : 1.0f), MinGuardHitDuration);
+    }
+
     FGameplayEventData PayLoad;
     PayLoad.EventTag = ROPGameplayTags::Event_Character_Hit;
     PayLoad.Instigator = HitResult.Attacker.Get();
     PayLoad.Target = Target;
-    PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection);
+    PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection, Duration);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
 }
 
-float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection)
+float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)
 {
-    return static_cast<float>(static_cast<int32>(HitMotion) * DirectionCount + static_cast<int32>(HitDirection));
+    const int32 Base = static_cast<int32>(HitMotion) * DirectionCount + static_cast<int32>(HitDirection);
+    const int32 Milliseconds = FMath::Clamp(FMath::RoundToInt32(Duration * 1000.0f), 0, 10000);
+    return static_cast<float>(Base + Milliseconds * HitReactDurationBase);
 }
 
-void UROPGA_HitReact::UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection)
+void UROPGA_HitReact::UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration)
 {
     const int32 Packed = FMath::Max(0, FMath::RoundToInt32(Magnitude));
-    OutHitMotion = static_cast<EROPHitMotionType>(Packed / DirectionCount);
-    OutHitDirection = static_cast<ELOPDirection>(Packed % DirectionCount);
+    const int32 Base = Packed % HitReactDurationBase;
+    OutHitMotion = static_cast<EROPHitMotionType>(Base / DirectionCount);
+    OutHitDirection = static_cast<ELOPDirection>(Base % DirectionCount);
+    OutDuration = static_cast<float>(Packed / HitReactDurationBase) * 0.001f;
 }

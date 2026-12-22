@@ -307,5 +307,7 @@ namespace ROPGameplayTags
 
 #pragma region [GameplayCue]
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitAdditive, "GameplayCue.Character.HitAdditive");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_PerfectGuard, "GameplayCue.Character.PerfectGuard");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_PerfectGuard_Fury, "GameplayCue.Character.PerfectGuard.Fury");
 #pragma endregion
 }

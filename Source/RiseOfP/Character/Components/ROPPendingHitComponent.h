@@ -113,6 +113,9 @@ private:
     // 퍼펙트 가드 성공 : 잠금 해제 + 줄어든 스태미나 데미지
     void ApplyPerfectGuardedHit(const FPendingHit& PendingHit);
 
+    // 퍼펙트 가드 이펙트/사운드/카메라 흔들림 (모든 클라이언트)
+    void ExecutePerfectGuardCue(const FPendingHit& PendingHit) const;
+
     // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지, 가드가 깨졌으면 true
     bool ApplyGuardedHit(const FPendingHit& PendingHit) const;
 

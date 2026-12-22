@@ -397,5 +397,9 @@ namespace ROPGameplayTags
     /* 피격 움찔 애디티브 (BS_Endure). 서버가 맞은 캐릭터 ASC로 실행 -> 각 클라이언트가 PlayHitAdditive
        파라미터 : Normal = (오른쪽, 앞, 0) 피격 방향, RawMagnitude = 재생 속도 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_HitAdditive);
+    /* 퍼펙트 가드 성공 (이펙트·사운드·카메라 흔들림). Location = 막은 위치 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_PerfectGuard);
+    /* 퓨리 공격을 퍼펙트 가드 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_PerfectGuard_Fury);
 #pragma endregion
 }
