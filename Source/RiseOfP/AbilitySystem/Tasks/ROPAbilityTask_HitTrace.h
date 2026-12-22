@@ -94,6 +94,9 @@ private:
         // 구간 번호 (열릴 때마다 새 값)
         int32 WindowId = INDEX_NONE;
 
+        // 이 구간을 연 몽타주 재생 번호(몽타주가 아니면 INDEX_NONE) -> 닫힘 신호가 안 온 구간을 찾을 때 사용
+        int32 MontageInstanceId = INDEX_NONE;
+
         // 히트 데이터 행 (구간 시작 때 한 번 찾음, 없으면 nullptr)
         const FROPSkillHitRow* SkillHitRow = nullptr;
 
@@ -135,6 +138,12 @@ private:
 
     void OpenWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
     void CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
+
+    // 몽타주가 끝났거나 다른 몽타주에 밀려났는데 닫히지 않은 구간을 닫음 (이런 재생은 노티파이가 Close를 보내지 않음)
+    void CloseStaleWindows();
+
+    // 구간을 연 몽타주 재생이 끝났거나 밀려났는지 여부 반환 함수
+    static bool IsWindowStale(const FActiveWindow& Window);
 
     // 때릴 수 있는 대상인지 확인하는 함수 -> Hurtbox반환 없으면 nullptr
     UROPHurtboxComponent* GetHittableHurtbox(AActor* Target) const;
