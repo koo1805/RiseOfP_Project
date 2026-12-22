@@ -247,6 +247,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic_Grinder, "Item.Categories.Consumable.Basic.Grinder");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Throwable, "Item.Categories.Consumable.Throwable");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General, "Item.Categories.Consumable.General");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General_FableCatalyst, "Item.Categories.Consumable.General.FableCatalyst");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo, "Item.Categories.Consumable.Ergo");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots, "Item.EquipmentSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons, "Item.EquipmentSlots.Weapons");

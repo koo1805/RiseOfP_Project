@@ -336,6 +336,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Basic_Grinder);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Throwable);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_FableCatalyst);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons);

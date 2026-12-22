@@ -287,9 +287,31 @@ void UROPViewModelInventory::HandleEntryChanged(const FROPInventoryEntry& Entry)
     /* 순서는 유지. 칸은 아이템 ViewModel의 알림으로 갱신된다 */
     if (UROPViewModelInventoryItem* Item = FindItem(Entry.EntryId))
     {
+        const bool bWasShown = Item->ShouldShowInInventory();
+        const bool bWasSelected = (SelectedItem == Item);
+        const int32 PrevIndex = bWasSelected ? GetVisibleItems().IndexOfByKey(Item) : INDEX_NONE;
+
         Item->SetFromEntry(Entry);
+
+        /* 다 써서 숨기거나, 다시 얻어 보여야 할 때만 목록을 다시 만든다 */
+        const bool bIsShown = Item->ShouldShowInInventory();
+        if (bWasShown != bIsShown)
+        {
+            if (bIsShown)
+            {
+                Item->SetIsNew(true);
+            }
+
+            RebuildIfVisible(Item);
+
+            /* 숨긴 칸이 선택돼 있었으면 같은 자리(없으면 마지막) 칸을, 빈 탭에 다시 나타났으면 첫 칸을 선택 */
+            if (HasView() && ((!bIsShown && bWasSelected) || (bIsShown && !SelectedItem)))
+            {
+                SelectVisibleItemAt(FMath::Max(0, PrevIndex));
+            }
+        }
     }
-    
+
     OnEquipmentStateChanged.Broadcast();
 }
 
@@ -367,7 +389,7 @@ void UROPViewModelInventory::RebuildSections()
     for (const TPair<FGuid, TObjectPtr<UROPViewModelInventoryItem>>& Pair : ItemCache)
     {
         UROPViewModelInventoryItem* Item = Pair.Value;
-        if (GetTabIndexOf(Item) != SelectedTabIndex)
+        if (GetTabIndexOf(Item) != SelectedTabIndex || !Item->ShouldShowInInventory())
         {
             continue;
         }

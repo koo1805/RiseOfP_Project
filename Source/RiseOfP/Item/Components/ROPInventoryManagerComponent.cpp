@@ -257,23 +257,21 @@ bool UROPInventoryManagerComponent::EquipItem(const FGuid& EntryId, const FGamep
     {
         return true;
     }
-
-    /* 다른 슬롯에 장착 중인 아이템은 먼저 해제해야 한다 */
-    if (Entry->IsEquipped())
-    {
-        return false;
-    }
-
-    /* 그 슬롯에 장착 가능한 아이템인지 확인 */
-    UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(this);
-    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->LoadItemDataSync(Entry->ItemId) : nullptr;
+    
+    /* 그 슬롯에 장착 가능한 아이템인지 확인 (해제하기 전에 검사해야 실패해도 기존 장착이 유지된다) */
+    const UROPItemData* ItemData = LoadItemData(Entry->ItemId);
     const FROPItemProperty_Equippable* EquippableProperty = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Equippable>() : nullptr;
     if (!EquippableProperty || !EquippableProperty->AllowedEquipmentSlots.HasTagExact(SlotTag))
     {
         return false;
     }
 
-    /* 그 슬롯에 있던 아이템 해제 */
+    const FGameplayTag PreviousSlotTag = Entry->EquippedSlotTag;
+    const FROPInventoryEntry* ReplacedEntry = GetEquippedEntry(SlotTag);
+    const FGuid ReplacedEntryId = ReplacedEntry ? ReplacedEntry->EntryId : FGuid();
+
+    /* 다른 슬롯에 있었으면 거기서 빼고, 대상 슬롯에 있던 아이템도 해제 */
+    UnequipItem(PreviousSlotTag);
     UnequipItem(SlotTag);
 
     /* UnequipItem은 목록을 바꾸지 않으므로 Entry 포인터는 그대로 유효하다 */
@@ -282,6 +280,10 @@ bool UROPInventoryManagerComponent::EquipItem(const FGuid& EntryId, const FGamep
 
     HandleEquipped(*Entry);
     EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
+    EnsureActiveQuickSlot(GetSlotGroupTag(PreviousSlotTag));
+
+    /* 목록이 바뀔 수 있으므로 마지막에. 이 뒤로 Entry를 쓰지 않는다 */
+    RemoveDepletedEntry(ReplacedEntryId);
 
     return true;
 }
@@ -507,15 +509,18 @@ void UROPInventoryManagerComponent::RequestEquipItem(const FGuid& EntryId, const
 
 void UROPInventoryManagerComponent::RequestUnequipItem(const FGameplayTag& SlotTag)
 {
-    if (HasAuthority())
-    {
-        UnequipItem(SlotTag);
-        EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
-    }
-    else
+    if (!HasAuthority())
     {
         ServerRequestUnequipItem(SlotTag);
+        return;
     }
+
+    const FROPInventoryEntry* Entry = GetEquippedEntry(SlotTag);
+    const FGuid EntryId = Entry ? Entry->EntryId : FGuid();
+
+    UnequipItem(SlotTag);
+    EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
+    RemoveDepletedEntry(EntryId);
 }
 
 void UROPInventoryManagerComponent::RequestSwitchQuickSlotGroup(const FGameplayTag& GroupTag)
@@ -577,8 +582,7 @@ void UROPInventoryManagerComponent::ServerRequestEquipItem_Implementation(FGuid 
 
 void UROPInventoryManagerComponent::ServerRequestUnequipItem_Implementation(FGameplayTag SlotTag)
 {
-    UnequipItem(SlotTag);
-    EnsureActiveQuickSlot(GetSlotGroupTag(SlotTag));
+    RequestUnequipItem(SlotTag);
 }
 
 void UROPInventoryManagerComponent::ServerRequestSwitchQuickSlotGroup_Implementation(FGameplayTag GroupTag,
@@ -983,10 +987,33 @@ bool UROPInventoryManagerComponent::ShouldKeepEmptyEntry(const FROPInventoryEntr
     {
         return true;
     }
+    
+    const UROPItemData* ItemData = LoadItemData(Entry.ItemId);
+    if (!ItemData)
+    {
+        return false;
+    }
+
+    const FROPItemBasicInfo& BasicInfo = ItemData->GetBasicInfo();
+
+    /* 퀵슬롯에 장착된 겹침 소모품은 다 써도 유지 (회색 + 0개, 다시 얻으면 같은 칸에 채워진다).
+       Unique는 항목이 남아 있으면 AddItem이 재획득을 거절하므로 제외 */
+    if (BasicInfo.StackType == EROPItemStackType::Stackable && Entry.EquippedSlotTag.MatchesTag(QuickSlotRootTag))
+    {
+        return true;
+    }
 
     /* 기본 아이템은 다 써도 유지 */
-    const UROPItemData* ItemData = LoadItemData(Entry.ItemId);
-    return ItemData && ROPInventory::IsBasicItem(ItemData->GetBasicInfo());
+    return ROPInventory::IsBasicItem(BasicInfo);
+}
+
+void UROPInventoryManagerComponent::RemoveDepletedEntry(const FGuid EntryId)
+{
+    const FROPInventoryEntry* Entry = FindEntry(EntryId);
+    if (Entry && Entry->Quantity <= 0 && !ShouldKeepEmptyEntry(*Entry))
+    {
+        RemoveItem(EntryId, 1);
+    }
 }
 
 void UROPInventoryManagerComponent::OnRep_ActiveSlots(const TArray<FROPActiveEquipmentSlot>& PreviousActiveSlots)

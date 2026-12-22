@@ -242,6 +242,9 @@ private:
     
     /* 가방 수량이 0이 된 항목을 남길지 (창고 수량이 남아 있거나, 기본 아이템이면 유지) */
     bool ShouldKeepEmptyEntry(const FROPInventoryEntry& Entry) const;
+    
+    /* 퀵슬롯에서 빠진 수량 0 항목 정리 (창고 수량이 있거나 기본 아이템이면 남는다) */
+    void RemoveDepletedEntry(const FGuid EntryId);
 
 private:
     UFUNCTION()

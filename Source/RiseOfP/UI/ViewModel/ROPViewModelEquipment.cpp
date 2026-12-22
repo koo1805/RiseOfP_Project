@@ -107,12 +107,7 @@ void UROPViewModelEquipment::RequestEquipCandidate()
     {
         return;
     }
-
-    /* 서버는 다른 슬롯에 장착 중인 아이템을 거절한다. 두 요청 모두 Reliable이라 순서가 유지된다 */
-    if (CurrentSlotTag.IsValid())
-    {
-        Inventory->RequestUnequipItem(CurrentSlotTag);
-    }
+    
     Inventory->RequestEquipItem(EntryId, TargetSlotTag);
 }
 

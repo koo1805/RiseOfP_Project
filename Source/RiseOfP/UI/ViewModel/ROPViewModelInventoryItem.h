@@ -62,6 +62,10 @@ public:
     
     /* 이 슬롯에 장착할 수 있는 아이템인지 (데이터 로드 전이면 false) */
     bool CanEquipTo(const FGameplayTag& SlotTag) const { return AllowedEquipmentSlots.HasTagExact(SlotTag); }
+    
+    /* 인벤토리 창에 보일지. 다 쓴 일반 소모품은 퀵슬롯에만 남기고 창에서는 숨긴다
+       (기본 아이템과 창고 수량이 남은 아이템은 흐리게 계속 보인다) */
+    bool ShouldShowInInventory() const { return Quantity > 0 || StorageQuantity > 0 || IsBasicItem(); }
 
 #pragma endregion
     
