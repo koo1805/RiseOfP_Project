@@ -12,8 +12,9 @@ namespace BBKey
     inline const FName TargetDistanceKey(TEXT("TargetDistance"));
     inline const FName TargetAngleKey(TEXT("TargetAngle"));
     inline const FName HomeLocationKey(TEXT("HomeLocation"));
-    inline const FName IsReturningKey(TEXT("IsReturning"));
-    inline const FName CanCounterKey(TEXT("CanCounter"));
+    inline const FName IsReturningKey(TEXT("bIsReturning"));
+    inline const FName CanCounterKey(TEXT("bCanCounter"));
     inline const FName RoamLocationKey(TEXT("RoamLocation"));
-    inline const FName SkillRangeFailKey = TEXT("SkillRangeFail");
+    inline const FName SkillRangeFailKey = TEXT("bSkillRangeFail");
+    inline const FName IsOpeningStandoffKey = TEXT("bIsOpeningStandoff");
 }

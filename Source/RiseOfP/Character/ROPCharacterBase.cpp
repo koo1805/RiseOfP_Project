@@ -46,6 +46,17 @@ UAbilitySystemComponent* AROPCharacterBase::GetAbilitySystemComponent() const
 {
     return nullptr;
 }
+
+void AROPCharacterBase::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const
+{
+    TagContainer.Reset();
+
+    if (const UAbilitySystemComponent* ASC =
+        GetAbilitySystemComponent())
+    {
+        ASC->GetOwnedGameplayTags(TagContainer);
+    }
+}
 #pragma endregion
 
 #pragma region[Parent Functions Override]

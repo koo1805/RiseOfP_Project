@@ -59,6 +59,12 @@ void UROPBTService_UpdateCombatState::TickNode(
         if (HomeDistance >= ReturnDistance)
         {
             BBComp->SetValueAsBool(BBKey::IsReturningKey, true);
+            return;
+        }
+
+        if (BBComp->GetValueAsBool(BBKey::IsOpeningStandoffKey))
+        {
+            UpdateOpeningStandoff(Monster, BBComp);
         }
 
         return;
@@ -143,4 +149,43 @@ void UROPBTService_UpdateCombatState::TickNode(
 
     // 재전투 시작
     BBComp->SetValueAsBool(BBKey::IsReturningKey, false);
+}
+
+void UROPBTService_UpdateCombatState::UpdateOpeningStandoff(
+    AROPMonsterBase* Monster,
+    UBlackboardComponent* BBComp) const
+{
+    UROPMonsterSkillComponent* SkillComp =
+        UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+
+    if (!SkillComp)
+    {
+        return;
+    }
+
+    AActor* TargetActor = Cast<AActor>(BBComp->GetValueAsObject(BBKey::TargetActorKey));
+
+    bool bTargetClose = false;
+
+    /* 타깃과의 거리/높이를 가져온다. */
+    if (IsValid(TargetActor))
+    {
+        const float TargetDistance = BBComp->GetValueAsFloat(BBKey::TargetDistanceKey);
+
+        const float HeightDiff = FMath::Abs(
+            Monster->GetActorLocation().Z - TargetActor->GetActorLocation().Z);
+
+        bTargetClose =
+            TargetDistance <= OpeningBreakDistance &&
+            HeightDiff <= OpeningBreakHeight;
+    }
+
+    /* 타깃과의 거리가 특정 거리 미만이면 오프닝 키를 false로 변경. */
+    if (SkillComp->IsSkillGlobalReady() || bTargetClose)
+    {
+        BBComp->SetValueAsBool(
+            BBKey::IsOpeningStandoffKey, false);
+
+        SkillComp->ClearGlobalCooldown();
+    }
 }

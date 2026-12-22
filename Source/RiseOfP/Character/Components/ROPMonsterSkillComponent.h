@@ -77,6 +77,9 @@ public:
        어빌리티의 연결 조건 검사도 같은 대상을 보므로, 쫓는 대상과 거리를 재는 대상이 어긋나지 않는다 */
     void SetCurrentSkillTarget(AActor* InTarget);
     void ClearCurrentSkillTarget(const AActor* InTarget);
+
+    /* 글로벌 쿨타임 초기화 */
+    inline void ClearGlobalCooldown() { GlobalReadyTime = 0.0; }
    
 public:
     /* 지금 쓸 수 있는지 (스킬·그룹·전역 쿨타임). 상태를 바꾸지 않는다.

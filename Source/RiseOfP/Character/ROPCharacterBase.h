@@ -6,6 +6,7 @@
 #include <GameFramework/Character.h>
 #include <AbilitySystemInterface.h>
 #include <Character/Defines/ROPCharacterStructs.h>
+#include <GameplayTagAssetInterface.h>
 #include "ROPCharacterBase.generated.h"
 
 class UROPAttributeSetCommon;
@@ -23,6 +24,7 @@ struct FGameplayTag;
 UCLASS(Abstract)
 class RISEOFP_API AROPCharacterBase : public ACharacter
                                     , public IAbilitySystemInterface
+                                    , public IGameplayTagAssetInterface
 {
 	GENERATED_BODY()
 
@@ -32,6 +34,7 @@ public:
 #pragma region[Interfaces]
 protected:
     virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+    virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
 #pragma endregion
 
 #pragma region[Parent Functions Override]
