@@ -1193,7 +1193,11 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     /* 서버가 먼저 시작하는 동작(기절, 일어나기) : 태그가 붙어 있던 마지막 시각을 기억한다 (태그가 빠진 뒤의 유예에 쓴다) */
     const UWorld* World = GetWorld();
     const double Now = World ? World->GetTimeSeconds() : 0.0;
-    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp);
+
+    /* 피격도 서버가 먼저 몽타주(루트 모션)를 시작한다 (UROPGA_HitReact, ServerInitiated) */
+    const bool bHitReactMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_Hit);
+
+    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp) || bHitReactMotion;
     if (bServerDrivenMotion)
     {
         LastServerDrivenMotionTime = Now;
@@ -1242,8 +1246,9 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     }
 
     /* 한 번 허용 거리와 누적 상한 안일 때만 받아들인다 */
+    const float Tolerance = bHitReactMotion ? FMath::Max(AttackClientPositionTolerance, HitReactClientPositionTolerance) : AttackClientPositionTolerance;
     const float Error = FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation);
-    if (Error > AttackClientPositionTolerance || AttackClientPositionAccumulated + Error > AttackClientPositionBudget)
+    if (Error > Tolerance || AttackClientPositionAccumulated + Error > AttackClientPositionBudget)
     {
         if (ROPComboNetDebug::IsEnabled())
         {

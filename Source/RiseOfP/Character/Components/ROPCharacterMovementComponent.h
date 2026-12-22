@@ -455,6 +455,13 @@ private:
     /* 위 상태 태그가 마지막으로 붙어 있던 시각 (서버 월드 시간, 음수 = 없음). ServerExceedsAllowablePositionError가 갱신한다 */
     double LastServerDrivenMotionTime = -1.0;
 
+    /* 피격 중(State.Reaction.Hit) 한 번에 받아들이는 위치 차이(cm)
+    * 끌려가는 다운(Down_Drag)은 이동 한 번에 약 40cm를 움직여서 공격용 허용 거리(30)로는 거절된다 (2026-12-22 측정)
+    * 누적 상한은 AttackClientPositionBudget을 같이 쓴다
+    */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float HitReactClientPositionTolerance = 50.f;
+
     /* 서버 : 직전에 처리한 원격 플레이어 이동의 Reaction 입력 플래그 */
     bool bServerPrevReactionInput = false;
 
