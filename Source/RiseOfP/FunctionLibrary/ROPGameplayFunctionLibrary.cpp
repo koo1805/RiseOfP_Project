@@ -143,6 +143,20 @@ const FROPItemProperty_Weapon* UROPGameplayFunctionLibrary::GetEquippedWeaponPro
     return ItemData ? ItemData->GetItemProperty<FROPItemProperty_Weapon>() : nullptr;
 }
 
+const FROPItemProperty_WeaponInfo* UROPGameplayFunctionLibrary::GetEquippedWeaponInfo(const AActor* Actor)
+{
+    const UROPEquipmentActorComponent* Equipment = GetEquipmentActorComponent(Actor);
+    const UGameInstance* GameInstance = Actor ? Actor->GetGameInstance() : nullptr;
+    const UROPItemSubsystem* ItemSubsystem = GameInstance ? GameInstance->GetSubsystem<UROPItemSubsystem>() : nullptr;
+    if (nullptr == Equipment || nullptr == ItemSubsystem)
+    {
+        return nullptr;
+    }
+
+    const UROPItemData* ItemData = ItemSubsystem->GetItemData(Equipment->GetEquipmentItemId(ROPGameplayTags::Item_EquipmentSlots_Weapons));
+    return ItemData ? ItemData->GetItemProperty<FROPItemProperty_WeaponInfo>() : nullptr;
+}
+
 UROPActionGroupComponent* UROPGameplayFunctionLibrary::GetActionGroupComponent(const AActor* Actor)
 {
     if (!Actor)

@@ -232,6 +232,10 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0", ClampMax = "100.0"))
     float PhysicalReduction = 0.0f;
 
+    /* 가드 시 스태미나 소모 감소율 (%) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0", ClampMax = "100.0"))
+    float GuardStaminaReduction = 0.0f;
+
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0"))
     float GuardRegain = 0.0f;
 

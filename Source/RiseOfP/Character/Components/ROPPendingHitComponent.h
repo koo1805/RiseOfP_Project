@@ -22,7 +22,7 @@ enum class EROPPendingHitResult : uint8
     Hit,                // 그대로 맞음 -> 데미지 적용
     Dodged,             // 피격자 화면에서 회피 구간 -> 데미지 없음
     PerfectGuarded,     // 퍼펙트 가드(패리) 구간 -> 데미지 없음
-    Guarded,            // 일반 가드 구간 -> 가드 피격(6-2) 전까지는 데미지 그대로
+    Guarded,            // 일반 가드 구간 + 정면 -> 줄어든 데미지 + 스태미나 데미지
     Discarded           // 앞 Hit로 이미 사망 | 기절 -> 버림
 };
 
@@ -95,6 +95,15 @@ private:
     // 퍼펙트 가드 성공 : 막은 플레이어(소유자)에게 든 무기의 FableGainOnPerfectGuard만큼 페이블을 채움
     void ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const;
 
+    // 공격자가 가드 각도 안(정면)에 있는지
+    bool IsAttackerInGuardAngle(const FPendingHit& PendingHit) const;
+
+    // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지
+    void ApplyGuardedHit(const FPendingHit& PendingHit) const;
+
+    // 가드 스태미나 데미지 적용 -> 적용한 양 반환
+    float ApplyGuardStaminaDamage(const FPendingHit& PendingHit, float StaminaReduction) const;
+
     // 방어 구간 기록과 같은 기준의 현재 시각
     float GetDefenseTimeNow() const;
 
@@ -122,4 +131,16 @@ private:
     // 퍼펙트 가드 페이블 충전 GE (Instant, Fable AddBase, SetByCaller Data.Fable.Gain) -> 비워 두면 충전하지 않음
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Fable")
     TSubclassOf<UGameplayEffect> FableGainEffectClass;
+
+    // 가드 각도 : 정면 기준 한쪽 각도 (원작 값은 못 찾음 -> 90도로 시작)
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard", meta = (ClampMin = "0.0", ClampMax = "180.0", Units = "deg"))
+    float GuardHalfAngle = 90.0f;
+
+    // 가드 스태미나 데미지 기준값 (임시) : 원작은 몬스터마다 다름 (30이 가장 많음)
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard", meta = (ClampMin = "0.0"))
+    float GuardStaminaDamageBase = 30.0f;
+
+    // 스태미나 소모 GE (Instant, SetByCaller Data.Stat.Player.Stamina) -> GE_ComboStaminaCost
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard")
+    TSubclassOf<UGameplayEffect> GuardStaminaCostEffectClass;
 };

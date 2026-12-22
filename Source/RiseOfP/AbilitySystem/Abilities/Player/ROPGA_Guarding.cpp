@@ -5,6 +5,7 @@
 #include <AbilitySystemComponent.h>
 #include <Abilities/Tasks/AbilityTask_WaitGameplayEvent.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
+#include <Character/Components/ROPDefenseWindowComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -53,6 +54,13 @@ void UROPGA_Guarding::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         UE_LOG(LogROPAbility, Warning, TEXT("[UROPGA_Guarding] GuardingEffectClass is not set. State.Guard.Guarding will not be granted."));
     }
 
+    /* 방어 유예가 조회하는 일반 가드 구간 시작 */
+    if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
+    {
+        DefenseWindow->OpenDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+        bGuardWindowOpened = true;
+    }
+
     /* 가드 상태 종료 이벤트 대기 */
     UAbilityTask_WaitGameplayEvent* WaitGuardEndTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
         this,
@@ -74,6 +82,16 @@ void UROPGA_Guarding::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
     {
         /* 정상 종료, 취소 모두 가드 상태 Effect를 제거해 태그가 남지 않게 한다 */
         RemoveGuardingEffect();
+
+        /* 일반 가드 구간 끝 */
+        if (bGuardWindowOpened)
+        {
+            if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
+            {
+                DefenseWindow->CloseDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+            }
+            bGuardWindowOpened = false;
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

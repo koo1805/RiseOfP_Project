@@ -48,6 +48,9 @@ private:
     /* 현재 적용 중인 가드 상태 Effect 핸들 */
     FActiveGameplayEffectHandle GuardingEffectHandle;
 
+    /* 일반 가드 구간(DefenseWindow.Guard)을 열었는지 -> 연 만큼만 닫기 */
+    bool bGuardWindowOpened = false;
+
 private:
     /* 가드 상태 Effect (State.Guard.Guarding 태그를 부여하는 지속형 GE. 실제 가드 상태일 때만 서버에서 적용) */
     UPROPERTY(EditDefaultsOnly, Category = "Guard")
