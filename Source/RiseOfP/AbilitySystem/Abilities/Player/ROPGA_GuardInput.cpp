@@ -2,6 +2,7 @@
 
 
 #include "ROPGA_GuardInput.h"
+#include <Character/Components/ROPPendingHitComponent.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 
 UROPGA_GuardInput::UROPGA_GuardInput()
@@ -21,6 +22,23 @@ UROPGA_GuardInput::UROPGA_GuardInput()
     //ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
 
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
+}
+
+void UROPGA_GuardInput::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+    Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+    if (false == IsActive() || false == HasAuthority(&ActivationInfo))
+    {
+        return;
+    }
+
+    // 퍼펙트 가드 구간은 키를 새로 누른 순간부터 (서버)
+    const AActor* Avatar = GetAvatarActorFromActorInfo();
+    if (UROPPendingHitComponent* PendingHitComponent = Avatar ? Avatar->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
+    {
+        PendingHitComponent->NotifyGuardPressed();
+    }
 }
 
 void UROPGA_GuardInput::OnNotifyAbilityInput(const FInputActionValue& InputActionValue, const FGameplayTag& InputTag, ETriggerEvent InputTrigger)

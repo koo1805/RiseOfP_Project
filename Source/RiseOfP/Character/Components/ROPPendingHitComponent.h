@@ -73,6 +73,9 @@ public:
     // 가드 피격이 가드 입력으로 끝남 (서버) : 클라이언트의 가드 재개가 도착할 때까지 가드 구간 유지
     void HoldGuardAfterReact();
 
+    // 가드 키를 새로 누름 (서버) : 잠금 중이 아니면 퍼펙트 가드 구간 시작
+    void NotifyGuardPressed();
+
 private:
     // 보류중인 Hit 정보
     struct FPendingHit
@@ -103,6 +106,12 @@ private:
 
     // 공격자가 가드 각도 안(정면)에 있는지
     bool IsAttackerInGuardAngle(const FPendingHit& PendingHit) const;
+
+    // 그 시각이 가드 키로 연 퍼펙트 가드 구간인지
+    bool IsInPerfectGuardWindow(float TimeStamp) const;
+
+    // 퍼펙트 가드 성공 : 잠금 해제 + 줄어든 스태미나 데미지
+    void ApplyPerfectGuardedHit(const FPendingHit& PendingHit);
 
     // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지, 가드가 깨졌으면 true
     bool ApplyGuardedHit(const FPendingHit& PendingHit) const;
@@ -157,4 +166,23 @@ private:
     // 스태미나 소모 GE (Instant, SetByCaller Data.Stat.Player.Stamina) -> GE_ComboStaminaCost
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard")
     TSubclassOf<UGameplayEffect> GuardStaminaCostEffectClass;
+
+    // 퍼펙트 가드 구간 시작 | 잠금 끝 (GetDefenseTimeNow 기준)
+    float PerfectGuardStartTime = 0.0f;
+    float PerfectGuardLockEndTime = 0.0f;
+
+    uint8 bPerfectGuardStarted : 1 = false;
+    uint8 bPerfectGuardLocked : 1 = false;
+
+    // 퍼펙트 가드 구간 (초) : 원작 PerfectGuardDuration
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Perfect Guard", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float PerfectGuardDuration = 0.155f;
+
+    // 누른 뒤 다시 시도할 수 없는 시간 (초) : 원작 PerfectGuardLockDuration, 성공하면 바로 풀림
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Perfect Guard", meta = (ClampMin = "0.0", ClampMax = "2.0"))
+    float PerfectGuardLockDuration = 0.5f;
+
+    // 퍼펙트 가드의 스태미나 데미지 배율 : 원작 PerfectGuard_Stamina_ReduceRate (계산식은 추정)
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Perfect Guard", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float PerfectGuardStaminaRatio = 0.5f;
 };

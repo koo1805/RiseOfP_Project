@@ -156,6 +156,37 @@ void UROPPendingHitComponent::HoldGuardAfterReact()
     World->GetTimerManager().SetTimer(GuardHoldTimerHandle, this, &ThisClass::EndGuardHold, HoldTime, false);
 }
 
+void UROPPendingHitComponent::NotifyGuardPressed()
+{
+    if (nullptr == GetOwner() || false == GetOwner()->HasAuthority())
+    {
+        return;
+    }
+
+    const float Now = GetDefenseTimeNow();
+
+    // 남은 시간이 잠금 길이보다 길면 시각 기준이 바뀐 것 -> 잠금 무시
+    const float LockRemain = PerfectGuardLockEndTime - Now;
+    const bool bLocked = bPerfectGuardLocked && LockRemain > 0.0f && LockRemain <= PerfectGuardLockDuration;
+
+    if (IsPendingHitDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("PerfectGuard Press : %s (%s, Time : %.3f, LockRemain : %.3f)"),
+            *GetNameSafe(GetOwner()), bLocked ? TEXT("Locked") : TEXT("Open"), Now, bLocked ? LockRemain : 0.0f);
+    }
+
+    // 잠금 중에 누르면 일반 가드만 됨 (잠금은 늘어나지 않음)
+    if (bLocked)
+    {
+        return;
+    }
+
+    PerfectGuardStartTime = Now;
+    PerfectGuardLockEndTime = Now + PerfectGuardLockDuration;
+    bPerfectGuardStarted = true;
+    bPerfectGuardLocked = true;
+}
+
 void UROPPendingHitComponent::ProcessPendingHits()
 {
     const UWorld* World = GetWorld();
@@ -218,23 +249,32 @@ EROPPendingHitResult UROPPendingHitComponent::ResolvePendingHit(const FPendingHi
     const FROPSkillHitRow* SkillHitRow = PendingHit.SkillHitRow;
     const float QueryTime = PendingHit.QueryTime;
 
+    const bool bFuryAttack = (nullptr != SkillHitRow) && SkillHitRow->bFuryAttack;
+
     // 회피
-    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreDodge;
+    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->ShouldIgnoreDodge();
     if (false == bIgnoreDodge && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Dodge, QueryTime))
     {
         return EROPPendingHitResult::Dodged;
     }
 
+    // 가드 자세 + 정면 (일반 가드, 퍼펙트 가드 공통)
+    const bool bGuarding = DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Guard, QueryTime) && IsAttackerInGuardAngle(PendingHit);
+
     // 퍼펙트 가드 (원작에서 퍼펙트 가드 = 패리 -> 두 무시 플래그 중 하나라도 켜져 있으면 건너뜀)
     const bool bIgnorePerfectGuard = (nullptr != SkillHitRow) && (SkillHitRow->bIgnorePerfectGuard || SkillHitRow->bIgnoreParry);
-    if (false == bIgnorePerfectGuard && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Parry, QueryTime))
+    if (false == bIgnorePerfectGuard)
     {
-        return EROPPendingHitResult::PerfectGuarded;
+        const bool bPerfectGuard = bGuarding && IsInPerfectGuardWindow(QueryTime);
+        if (bPerfectGuard || DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Parry, QueryTime))
+        {
+            return EROPPendingHitResult::PerfectGuarded;
+        }
     }
 
     // 일반 가드
-    const bool bIgnoreGuard = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreGuard;
-    if (false == bIgnoreGuard && DefenseWindow->WasDefenseActiveAt(ROPGameplayTags::DefenseWindow_Guard, QueryTime) && IsAttackerInGuardAngle(PendingHit))
+    const bool bIgnoreGuard = (nullptr != SkillHitRow) && (SkillHitRow->bIgnoreGuard || bFuryAttack);
+    if (false == bIgnoreGuard && bGuarding)
     {
         return EROPPendingHitResult::Guarded;
     }
@@ -276,9 +316,10 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
         UROPGA_HitReact::SendHitReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow);
     }
 
-    // 퍼펙트 가드 : 페이블 충전
+    // 퍼펙트 가드 : 잠금 해제, 스태미나 데미지, 페이블 충전
     if (EROPPendingHitResult::PerfectGuarded == Result)
     {
+        ApplyPerfectGuardedHit(PendingHit);
         ApplyFableGainOnPerfectGuard(PendingHit);
     }
 
@@ -370,6 +411,29 @@ bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingH
 
     const float Dot = FVector::DotProduct(Owner->GetActorForwardVector().GetSafeNormal2D(), ToAttack);
     return Dot >= FMath::Cos(FMath::DegreesToRadians(GuardHalfAngle));
+}
+
+bool UROPPendingHitComponent::IsInPerfectGuardWindow(float TimeStamp) const
+{
+    return bPerfectGuardStarted && TimeStamp >= PerfectGuardStartTime && TimeStamp <= PerfectGuardStartTime + PerfectGuardDuration;
+}
+
+void UROPPendingHitComponent::ApplyPerfectGuardedHit(const FPendingHit& PendingHit)
+{
+    // 성공하면 바로 다시 시도할 수 있음
+    bPerfectGuardLocked = false;
+
+    // 무기 감소율을 적용한 스태미나 데미지 x 배율, 0이 되어도 가드 브레이크 없음
+    const FROPItemProperty_WeaponInfo* WeaponInfo = UROPGameplayFunctionLibrary::GetEquippedWeaponInfo(GetOwner());
+    const float StaminaReduction = WeaponInfo ? WeaponInfo->GuardStaminaReduction / 100.0f : 0.0f;
+    const float StaminaDamage = ApplyGuardStaminaDamage(PendingHit, 1.0f - (1.0f - StaminaReduction) * PerfectGuardStaminaRatio);
+
+    if (IsPendingHitDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("PerfectGuarded : %s <- %s (Row : %s, SinceStart : %.3f, StaminaDamage : %.1f)"),
+            *GetNameSafe(GetOwner()), *GetNameSafe(PendingHit.HitResult.Attacker.Get()),
+            *PendingHit.HitResult.SkillHitRowName.ToString(), PendingHit.QueryTime - PerfectGuardStartTime, StaminaDamage);
+    }
 }
 
 bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) const
@@ -472,6 +536,9 @@ void UROPPendingHitComponent::OnClientMoveTimeStampReset(float ResetAmount)
         PendingHit.HitTime -= ResetAmount;
         PendingHit.QueryTime -= ResetAmount;
     }
+
+    PerfectGuardStartTime -= ResetAmount;
+    PerfectGuardLockEndTime -= ResetAmount;
 }
 
 UROPCharacterMovementComponent* UROPPendingHitComponent::GetOwnerMovementComponent() const

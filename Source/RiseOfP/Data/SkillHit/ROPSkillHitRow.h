@@ -116,6 +116,13 @@ public:
     // 어느 방향에서 맞아도 가드 가능 (가드 각도 무시)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
     bool bAllow360Guard = false;
+
+    // 퓨리 공격 : 일반 가드로 막을 수 없음 (퍼펙트 가드는 가능)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
+    bool bFuryAttack = false;
+
+    // 회피 무적이어도 맞는지 (퓨리 공격 포함)
+    bool ShouldIgnoreDodge() const { return bIgnoreDodge || bFuryAttack; }
 #pragma endregion
 
 #pragma region[Stamina]

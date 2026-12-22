@@ -841,7 +841,7 @@ bool UROPAbilityTask_HitTrace::IsTargetInvulnerable(const AActor* Target, const 
     }
 
     // 히트 데이터가 없으면 무시 플래그 없음으로 봄
-    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreDodge;
+    const bool bIgnoreDodge = (nullptr != SkillHitRow) && SkillHitRow->ShouldIgnoreDodge();
     const bool bIgnoreInvincible = (nullptr != SkillHitRow) && SkillHitRow->bIgnoreInvincible;
 
     // 회피 무적 (회피 몽타주의 Defense Window 구간)

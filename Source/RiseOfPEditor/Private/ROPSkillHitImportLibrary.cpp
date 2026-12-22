@@ -203,6 +203,7 @@ namespace ROPSkillHitImport
             Row.GuardKnockbackDuration = GetFloat(Src, TEXT("_guard_knockback_duration")) * MillisecondsToSeconds;
             Row.GuardAttackType = ToGuardAttackType(GetString(Src, TEXT("_guard_attack_type")), Issues);
             Row.bAllow360Guard = GetBool(Src, TEXT("_allow_360_guard"));
+            Row.bFuryAttack = GetBool(Src, TEXT("_fury_attack"));
 
             /* Stamina */
             Row.ConsumeStaminaRatio = GetFloat(Src, TEXT("_consume_stamina_ratio")) / RatioScale;

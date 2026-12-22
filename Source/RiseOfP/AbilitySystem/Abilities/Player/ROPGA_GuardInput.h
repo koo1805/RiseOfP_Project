@@ -24,6 +24,13 @@ class RISEOFP_API UROPGA_GuardInput : public UROPGameplayAbility
 public:
     UROPGA_GuardInput();
 
+public:
+    virtual void ActivateAbility(
+        const FGameplayAbilitySpecHandle Handle,
+        const FGameplayAbilityActorInfo* ActorInfo,
+        const FGameplayAbilityActivationInfo ActivationInfo,
+        const FGameplayEventData* TriggerEventData) override;
+
 private:
     virtual void OnNotifyAbilityInput(
         const FInputActionValue& InputActionValue,
