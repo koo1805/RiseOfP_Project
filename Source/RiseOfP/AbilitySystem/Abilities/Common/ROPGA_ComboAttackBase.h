@@ -4,6 +4,7 @@
 
 #include <CoreMinimal.h>
 #include <AbilitySystem/Abilities/ROPGameplayAbility.h>
+#include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include "ROPGA_ComboAttackBase.generated.h"
 
 class UROPAbilityTask_AdvanceCombo;
@@ -131,6 +132,28 @@ protected:
        기본 : 스태미나가 남아 있어야 한다. 자식이 조건을 더한다 (페이블아츠 : 다음 동작의 필요 칸) */
     virtual bool CanAdvanceToLink(const FROPComboLink& Link) const;
 
+    /*
+     * 서버가 정하는 몽타주 끝 연결 (서버만 아는 조건으로 갈리는 동작. 예: 표식이 남아 있으면 마무리, 없으면 실패 동작)
+     *
+     * 평소 몽타주 끝 연결은 조작 중인 클라이언트와 서버가 통신 없이 각자 넘어간다 (TryPlayFollowUp).
+     * 현재 동작의 몽타주 끝 연결 중 IsServerDecidedLink가 참인 것이 하나라도 있으면 그 동작은 아래처럼 돈다.
+     *  - 서버       : 연결을 위에서부터 보고 첫 통과 연결로 확정한다 (서버 조건 연결은 CheckServerLinkCondition까지 통과해야 한다).
+     *                 확정은 한 번뿐이고 되돌리지 않는다. 확정하는 즉시 클라이언트에 알린다 (Event.Ability.Combo.FollowUp).
+     *                 조건이 이미 충족됐으면 몽타주 끝을 기다리지 않고 미리 확정한다 (동작 시작 때, 자식이 TryCommitFollowUp(false)를 부를 때)
+     *                 -> 클라이언트가 자기 몽타주 끝 전에 결과를 받는다.
+     *  - 클라이언트 : 자기 몽타주 끝에서 통보가 와 있으면 그 동작으로, 아직이면 서버 조건이 없는 첫 연결(실패 쪽)로 먼저 넘어간다.
+     *                 뒤늦게 온 통보가 다르면 그 동작으로 바꿔 재생한다 (원작이 실패 몽타주 초반에 한 번 더 확인하는 것과 같은 모양).
+     */
+    /* 이 연결의 조건을 서버만 판단할 수 있는지. 기본 false */
+    virtual bool IsServerDecidedLink(const FROPComboLink& Link) const { return false; }
+
+    /* 서버 : 서버 조건 연결의 조건이 지금 충족됐는지. 기본 true */
+    virtual bool CheckServerLinkCondition(const FROPComboLink& Link) const { return true; }
+
+    /* 서버 : 몽타주 끝 연결을 확정해 본다 (이미 확정했으면 아무것도 하지 않는다).
+       bFinal = false : 조건이 이미 충족된 경우만 확정 (아직 모르면 그대로 둔다) / true : 몽타주 끝. 통과하는 첫 연결로 반드시 정한다 */
+    void TryCommitFollowUp(bool bFinal);
+
     /* 이 타격의 스태미나 소모량 (양수). 지금은 임시 고정값(TempStaminaCost).
        이후 : SkillHitRow의 고정값 + 무기 기준 소모량 x SkillHitRow의 배율 */
     virtual float ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const;
@@ -197,6 +220,33 @@ private:
 
     /* 현재 동작에 몽타주 끝 연결(콤보 표, ApplyWindowTag = InputWindow.Apply.MontageEnd)이 있으면 그 동작으로 넘어간다. 넘어갔으면 true */
     bool TryPlayFollowUp();
+
+    /* 결정 시점 구간(InputWindow.Apply.FollowUpCheck)이 열렸다 : 조건이 충족돼 있지 않으면 몽타주 끝을 기다리지 않고 바로 넘어간다.
+       이 구간을 놓지 않은 몽타주는 몽타주 끝에서 갈린다 */
+    void HandleFollowUpCheck();
+
+    /* 현재 동작의 몽타주 끝 연결을 서버가 정하는지 (서버 조건 연결이 하나라도 있는지) */
+    bool HasServerDecidedFollowUp() const;
+
+    /* 현재 동작의 몽타주 끝 연결 중 그 동작으로 가는 것 (켜져 있는 것). 없으면 nullptr */
+    const FROPComboLink* FindFollowUpLinkTo(const FName& NextAction) const;
+
+    /* 조작 중인 클라이언트 : 서버 이벤트 수신 (몽타주 끝 연결 통보) */
+    void HandleServerEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload);
+
+private:
+    /* 서버 : 현재 동작에서 확정한 몽타주 끝 연결의 다음 동작 (아직이면 None). 동작이 바뀌면 비운다 */
+    FName CommittedFollowUpAction;
+
+    /* 조작 중인 클라이언트 : 현재 동작에 대해 받은 서버의 결정 (bHasReceivedFollowUp일 때만 유효). 동작이 바뀌면 비운다 */
+    FROPComboFollowUpPayload ReceivedFollowUp;
+    bool bHasReceivedFollowUp = false;
+
+    /* 조작 중인 클라이언트 : 통보 없이 먼저 이어 간 기록 (어느 동작·몇 번째 넘김에서 넘어왔는지).
+       뒤늦게 온 통보가 이 기록과 맞고 다음 동작이 다르면 바로잡는다 */
+    bool bFollowUpPredicted = false;
+    FName PredictedFromAction;
+    int32 PredictedFromCount = 0;
 
 private:
     UPROPERTY(Transient)

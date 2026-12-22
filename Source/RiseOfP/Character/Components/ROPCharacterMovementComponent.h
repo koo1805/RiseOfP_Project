@@ -362,6 +362,16 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
     float GuardMaxWalkSpeed = 150.f;
 
+    /* Focus(타겟잠금) 상태에서 대상 쪽으로 도는 보간 속도 (0 = 보간 없이 원래 RotationRate로 일정하게 돈다).
+       회전 속도(도/초) = 남은 각도 × 이 값. 클수록 빨리 따라붙고, 작을수록 천천히 부드럽게 돈다.
+       원작 값은 데이터에 없는 추정값 (원작은 45도 넘게 어긋나면 턴 몽타주를 쓰는 것으로 보임) */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
+    float FocusRotationInterpSpeed = 6.f;
+
+    /* Focus 보간 회전의 최소 속도 (도/초). 남은 각도가 작아져도 이 속도 밑으로는 느려지지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
+    float FocusRotationMinRateYaw = 30.f;
+
     /* 질주 상태를 판단하는 최소 수평 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Property")
     float MinSprintDrainSpeed = 200.f;

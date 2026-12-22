@@ -36,8 +36,60 @@ protected:
     /* 시작 동작을 고른 뒤 그 동작의 필요 칸이 없으면 NAME_None (발동 취소). CheckCost와 같은 검사를 한 번 더 한다 */
     virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const override;
 
+    /* 서버 : 표식 기폭 이벤트(Event.Ability.Mark.Detonate)를 받기 시작한다 */
+    virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
+
     /* 스태미나에 더해 다음 동작의 필요 칸을 검사한다 */
     virtual bool CanAdvanceToLink(const FROPComboLink& Link) const override;
+
+    /* 타격이 들어간 직후 (서버) : 부모의 처리(페이블 충전)에 더해 맞은 대상에게 표식을 남긴다 */
+    virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;
+
+private:
+    /*
+     * 표식 남기기 (서버)
+     *  - 그 타격의 히트 행에 지정된 GE(OnHitTargetEffect)를 맞은 대상에게 건다. 지정이 없는 타격은 아무것도 하지 않는다.
+     *  - 스펙은 공격자 ASC에서 만든다 : GE의 Instigator가 공격자라 "누가 건 표식인지" 구분된다 (3인 협동).
+     *  - 중첩은 GE 에셋의 Stacking 설정이 정한다 (장미 표식 : 건 사람별 1개, 다시 맞으면 지속 시간 갱신).
+     */
+    void ApplyHitMark(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    /* 기록해 둔 표식이 아직 살아 있으면 그 효과, 지속 시간이 끝났거나 대상이 사라졌으면 nullptr */
+    const FActiveGameplayEffect* FindActiveMark(const FActiveGameplayEffectHandle& Handle) const;
+
+    /* 내가 건 그 표식(표식 GE가 부여하는 태그)이 지금 살아 있는 대상이 하나라도 있는지 (서버). 조회만 한다 */
+    bool HasLiveMark(const FGameplayTag& MarkTag) const;
+
+    /* 사라진 표식의 기록을 지운다 (서버, 표식을 새로 남길 때) */
+    void RemoveExpiredMarks();
+
+    /*
+     * 표식 기폭 (서버, 몽타주의 "Detonate Mark (ROP)" 노티파이 시점)
+     *  - 노티파이가 가리키는 표식이 살아 있는 대상마다 : 그 대상의 조준점을 중심으로 반경 안의 적을 찾아 타격을 적용하고 표식을 지운다.
+     *  - 표식이 붙은 대상 자신은 반경과 상관없이 맞는다. 한 적이 여러 폭발에 겹치면 폭발마다 맞는다 (원작 : 표식마다 따로 터진다).
+     *  - 타격 적용은 평소 타격과 같은 경로(ApplyHitDamage)를 쓴다 : 피해 계산, 피격 리액션, 사망 처리가 그대로 따라온다.
+     */
+    void DetonateMarks(const class UROPAnimNotify_DetonateMark* Notify);
+
+    /* 폭발 하나 : Center에서 반경 Radius 안의 적(과 표식 대상 자신)에게 타격을 적용한다 */
+    void ApplyMarkExplosion(AActor* MarkedTarget, const FVector& Center, float Radius, const FName& SkillHitRowName, const FROPSkillHitRow* SkillHitRow);
+
+    UFUNCTION()
+    void OnDetonateMarkEvent(FGameplayEventData Payload);
+
+protected:
+    /* 표식이 있어야 갈 수 있는 몽타주 끝 연결은 서버가 정한다 (콤보 표의 연결에 FROPMarkComboLinkExtension이 붙은 것) */
+    virtual bool IsServerDecidedLink(const FROPComboLink& Link) const override;
+    virtual bool CheckServerLinkCondition(const FROPComboLink& Link) const override;
+
+private:
+    /* 서버 : 내가 건 표식 GE들. 이 어빌리티 인스턴스는 발동마다 다시 쓰이므로(InstancedPerActor) 발동이 끝나도 남는다
+       (1타만 치고 끝낸 뒤 다시 시작해도 앞서 남긴 표식을 기억한다). 지속 시간이 끝났거나 대상이 사라진 것은 확인할 때 지운다 */
+    TArray<FActiveGameplayEffectHandle> MarkEffectHandles;
+
+    /* 서버 : 표식을 터뜨리는 중. 폭발의 타격도 평소 타격과 같은 경로(OnHitDamageApplied)를 지나므로, 이 동안에는 표식을 새로 남기지 않는다
+       (손잡이 페이블은 타격과 기폭이 같은 동작이라, 막지 않으면 터뜨린 직후 폭발이 표식을 다시 건다) */
+    bool bDetonatingMarks = false;
 
 private:
     /* 지금 페이블로 이 동작의 필요 칸(Fable Cost의 RequireUnits)을 채우는지. 비용 속성이 없으면 true.

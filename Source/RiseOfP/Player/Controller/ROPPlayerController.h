@@ -8,6 +8,24 @@
 
 class UROPInputComponent;
 class UROPInputConfig;
+
+/* 타겟잠금 카메라 : 좌우 각도 차이 하나에 대한 회전 속도 비율 (원작 FLRotationYawSectionData) */
+USTRUCT()
+struct FROPTargetLockYawSpeedSection
+{
+    GENERATED_BODY()
+
+    FROPTargetLockYawSpeedSection() = default;
+    FROPTargetLockYawSpeedSection(float InYaw, float InSpeed) : Yaw(InYaw), Speed(InSpeed) {}
+
+    /* 대상 방향과 카메라 방향의 좌우 각도 차이 (도) */
+    UPROPERTY(EditDefaultsOnly)
+    float Yaw = 0.f;
+
+    /* 회전 속도 비율 (0 ~ 1) */
+    UPROPERTY(EditDefaultsOnly)
+    float Speed = 0.f;
+};
 struct FInputActionValue;
 struct FGameplayTag;
 
@@ -46,6 +64,9 @@ private:
 
     /* 타겟잠금 중이면 컨트롤 회전을 대상 쪽으로 보간한다. 적용했으면 true */
     bool UpdateTargetLockRotation(float DeltaTime);
+
+    /* 좌우 각도 차이(0~180)에 해당하는 회전 속도 비율을 표에서 구한다 */
+    float EvaluateTargetLockYawSpeedRatio(float YawDifference) const;
 
     /**
      * 이동 입력 기준 Yaw. 평소에는 컨트롤 회전(카메라), 타겟잠금 중에는 폰 → 대상 방향.
@@ -161,6 +182,15 @@ public:
     UFUNCTION(Exec)
     void ROPAddFable(float Amount = 0.f);
 
+    /*
+     * FX 시험 : 내 캐릭터 앞에 나이아가라 시스템을 일정 간격으로 반복해서 띄운다 (내 화면에만, 서버로 넘기지 않는다).
+     * 게임에 아직 연결되지 않은 FX를 화면으로 볼 때 쓴다. FX의 +X가 나를 향하게 놓는다 (맞은 표면에서 튀어나오는 방향).
+     * 이름 = 에셋 이름(TestFxSearchFolders에서 찾음) 또는 /Game 경로. 이름 없이 입력하면 멈춘다. 간격을 빼면 1.5초.
+     * 예 : ROPTestFx NS_Hit_Base_Metal_01_RSW 1.5
+     */
+    UFUNCTION(Exec)
+    void ROPTestFx(const FString& SystemName, float Interval = 1.5f);
+
 private:
     /* 클라이언트면 명령을 서버로 넘기고 true를 반환한다 */
     bool ForwardTestCommandToServer(const FString& Command);
@@ -178,6 +208,23 @@ private:
     /* 테스트 피해 GE (Instant, IncomingDamage += SetByCaller Data.Damage). BP_PlayerController에서 지정 */
     UPROPERTY(EditDefaultsOnly, Category = "ROP|Test")
     TSubclassOf<class UGameplayEffect> TestDamageEffectClass;
+
+    /* ROPTestFx : 시험 FX를 한 번 띄운다 (타이머가 반복 호출) */
+    void SpawnTestFx();
+
+    /* ROPTestFx에 에셋 이름만 넣었을 때 찾아볼 폴더 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Test")
+    TArray<FString> TestFxSearchFolders = { TEXT("/Game/ArtAsset/FX/05_Common/Hit"), TEXT("/Game/ArtAsset/FX/03_Monster/0_Com"), TEXT("/Game/ArtAsset/FX/01_PC") };
+
+    /* ROPTestFx : 캐릭터 앞 거리 (cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Test")
+    float TestFxDistance = 150.f;
+
+    /* ROPTestFx : 지금 반복해서 띄우는 시스템 */
+    UPROPERTY(Transient)
+    TObjectPtr<class UNiagaraSystem> TestFxSystem;
+
+    FTimerHandle TestFxTimerHandle;
 #pragma endregion
 
 #pragma region [Variables]
@@ -212,9 +259,26 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
     float TargetLockPitchMax = 15.f;
 
-    /* 타겟잠금 : 카메라가 대상을 따라가는 보간 속도 */
+    /* 타겟잠금 : 카메라 Pitch가 대상을 따라가는 보간 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
     float TargetLockRotationInterpSpeed = 8.f;
+
+    /* 타겟잠금 : 대상 방향과 카메라 방향의 좌우 각도 차이별 회전 속도 비율 (각도 오름차순, 사이는 직선으로 섞음).
+       원작 LockOnSystemDataBP 의 RotationYawSectionDatas 값 그대로.
+       차이가 작으면 거의 따라가지 않고, 60도 이상(대상을 뚫고 지나간 경우 등)이면 최대 속도로 돈다 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    TArray<FROPTargetLockYawSpeedSection> TargetLockYawSpeedSections =
+    {
+        FROPTargetLockYawSpeedSection(0.f, 0.f),
+        FROPTargetLockYawSpeedSection(10.f, 0.05f),
+        FROPTargetLockYawSpeedSection(15.f, 0.25f),
+        FROPTargetLockYawSpeedSection(30.f, 0.75f),
+        FROPTargetLockYawSpeedSection(60.f, 1.f),
+    };
+
+    /* 타겟잠금 : 속도 비율 1일 때의 Yaw 보간 속도. 원작 값은 데이터에 없어 원작 영상에 맞춘 추정값 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|TargetLock")
+    float TargetLockMaxYawInterpSpeed = 40.f;
 
     /* Base Input 설정 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "ROP|Input", meta = (AllowPrivateAccess = "true"))

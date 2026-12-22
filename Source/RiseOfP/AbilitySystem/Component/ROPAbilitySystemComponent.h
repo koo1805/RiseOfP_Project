@@ -104,6 +104,52 @@ private:
     int32 MaxPendingClientEvents = 16;
 #pragma endregion
 
+#pragma region[Ability Server Event]
+public:
+    /**
+     * 위 Ability Client Event의 반대 방향 : 실행 중인 어빌리티가 서버에서 조작 중인 클라이언트의 같은 어빌리티로 이벤트를 보낸다.
+     * 어빌리티에서는 이 함수 대신 UROPGameplayAbility::SendServerEventToClient를 쓴다.
+     */
+    void SendAbilityServerEvent(
+        const FGameplayAbilitySpecHandle& AbilityHandle,
+        const FPredictionKey& ActivationPredictionKey,
+        const FGameplayTag& EventTag,
+        const FInstancedStruct& Payload
+    );
+
+    /* 보관 중인 서버 이벤트 중 해당 어빌리티 발동 앞으로 온 것을 받은 순서대로 꺼낸다 (조작 중인 클라이언트 전용) */
+    void TakePendingAbilityServerEvents(
+        const FGameplayAbilitySpecHandle& AbilityHandle,
+        const FPredictionKey& ActivationPredictionKey,
+        TArray<FROPPendingAbilityClientEvent>& OutEvents
+    );
+
+    /* 보관 중인 서버 이벤트 중 해당 어빌리티 발동 앞으로 온 것을 버린다 (조작 중인 클라이언트 전용, 어빌리티 종료 시) */
+    void ClearPendingAbilityServerEvents(
+        const FGameplayAbilitySpecHandle& AbilityHandle,
+        const FPredictionKey& ActivationPredictionKey
+    );
+
+private:
+    /* 서버 -> 조작 중인 클라이언트 : 어빌리티 서버 이벤트 */
+    UFUNCTION(Client, Reliable)
+    void ClientSendAbilityServerEvent(
+        FGameplayAbilitySpecHandle AbilityHandle,
+        FPredictionKey ActivationPredictionKey,
+        FGameplayTag EventTag,
+        const FInstancedStruct& Payload
+    );
+
+    /* 유효 시간이 지난 보관 서버 이벤트 삭제 (유효 시간·개수 제한은 클라이언트 이벤트와 같은 값을 쓴다) */
+    void RemoveExpiredPendingAbilityServerEvents();
+
+private:
+    /* 클라이언트가 받았지만 아직 전달하지 못한 서버 이벤트들 (받을 어빌리티가 수신 델리게이트를 연결하기 전에 도착한 것).
+       보관 구조체는 클라이언트 이벤트와 같은 것을 쓴다 (EventPredictionKey는 쓰지 않는다) */
+    UPROPERTY(Transient)
+    TArray<FROPPendingAbilityClientEvent> PendingAbilityServerEvents;
+#pragma endregion
+
 #pragma region[Input Window]
 public:
     /**

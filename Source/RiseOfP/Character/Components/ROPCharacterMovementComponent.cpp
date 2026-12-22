@@ -82,6 +82,23 @@ FRotator UROPCharacterMovementComponent::GetDeltaRotation(float DeltaTime) const
         return FRotator(0.f, AINaviTurnSpeed * DeltaTime, 0.f);
     }
 
+    /* 타겟잠금 중에는 대상 쪽으로 보간하듯 돈다 : 남은 각도에 비례한 속도라 처음엔 빠르고 다가갈수록 느려진다.
+       (일정한 속도로 돌면 대상을 바꿀 때 뚝 멈춰 휙 도는 것처럼 보인다) */
+    FVector TargetLocation;
+    if (FocusRotationInterpSpeed > 0.f && UpdatedComponent
+        && EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Focus) && GetTargetLockLocation(TargetLocation))
+    {
+        const FVector ToTarget = (TargetLocation - UpdatedComponent->GetComponentLocation()).GetSafeNormal2D();
+        if (!ToTarget.IsNearlyZero())
+        {
+            const float RemainingYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(UpdatedComponent->GetComponentRotation().Yaw, ToTarget.Rotation().Yaw));
+
+            /* 너무 느려져 끝까지 못 도는 일이 없게 최소 속도를 두고, 원래 회전 속도보다 빨라지지는 않게 한다 */
+            const float YawRate = FMath::Clamp(RemainingYaw * FocusRotationInterpSpeed, FocusRotationMinRateYaw, FMath::Max(FocusRotationMinRateYaw, RotationRate.Yaw));
+            return FRotator(0.f, YawRate * DeltaTime, 0.f);
+        }
+    }
+
     return Super::GetDeltaRotation(DeltaTime);
 }
 

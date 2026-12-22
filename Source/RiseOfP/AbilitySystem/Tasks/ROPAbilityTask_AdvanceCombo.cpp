@@ -171,6 +171,12 @@ void UROPAbilityTask_AdvanceCombo::FollowUpTo(FName NextAction, FName StartSecti
     ++AdvanceCount;
 }
 
+void UROPAbilityTask_AdvanceCombo::ReplaceCurrentAction(FName NewAction, FName StartSection)
+{
+    CurrentAction = NewAction;
+    CurrentStartSection = StartSection;
+}
+
 void UROPAbilityTask_AdvanceCombo::AdvanceTo(FName NextAction, FName StartSection)
 {
     CurrentAction = NextAction;

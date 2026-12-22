@@ -77,6 +77,10 @@ public:
        조작 중인 클라이언트와 서버가 각자 자기 몽타주 끝에서 부르므로 넘김 횟수도 같이 맞는다. OnAdvanced는 부르지 않는다 */
     void FollowUpTo(FName NextAction, FName StartSection);
 
+    /* 현재 동작만 바꾼다 (넘김 횟수는 그대로). 조작 중인 클라이언트가 통보 없이 먼저 이어 간 동작을
+       서버의 결정으로 바로잡을 때 쓴다 : 서버는 한 번만 넘어갔으므로 횟수를 더 올리면 서로 어긋난다 */
+    void ReplaceCurrentAction(FName NewAction, FName StartSection);
+
 public:
     FORCEINLINE const FName& GetCurrentAction() const { return CurrentAction; }
     FORCEINLINE int32 GetAdvanceCount() const { return AdvanceCount; }

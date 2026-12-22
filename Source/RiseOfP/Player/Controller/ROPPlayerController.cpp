@@ -11,6 +11,7 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Game/Instance/ROPGameInstance.h>
 #include <Character/Components/ROPTargetLockComponent.h>
+#include <Character/Components/ROPSpringArmComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
@@ -25,6 +26,8 @@
 #include <Character/Components/ROPHeadTagComponent.h>
 #include <AbilitySystem/Defines/ROPComboNetDebug.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
+#include <NiagaraFunctionLibrary.h>
+#include <NiagaraSystem.h>
 
 #pragma region [Member Functions]
 void AROPPlayerController::SetupInputComponent()
@@ -233,9 +236,17 @@ bool AROPPlayerController::UpdateTargetLockRotation(float DeltaTime)
     const APawn* ControlledPawn = GetPawn();
     const UROPTargetLockComponent* TargetLockComponent = GetTargetLockComponent();
 
+    UROPSpringArmComponent* SpringArm = UROPGameplayFunctionLibrary::GetSpringArmComponent(ControlledPawn);
+
     FVector TargetLocation;
     if (nullptr == ControlledPawn || nullptr == TargetLockComponent || !TargetLockComponent->GetLockedTargetLocation(TargetLocation))
     {
+        /* 잠금이 풀리면 스프링 암 회전 지연도 원래대로 */
+        if (nullptr != SpringArm)
+        {
+            SpringArm->SetMinRotationLagSpeed(0.f);
+        }
+
         return false;
     }
 
@@ -244,10 +255,55 @@ bool AROPPlayerController::UpdateTargetLockRotation(float DeltaTime)
     DesiredRotation.Pitch = FMath::Clamp(DesiredRotation.Pitch - TargetLockPitchOffset, TargetLockPitchMin, TargetLockPitchMax);
     DesiredRotation.Roll = 0.f;
 
-    const FRotator NewRotation = FMath::RInterpTo(GetControlRotation(), DesiredRotation, DeltaTime, TargetLockRotationInterpSpeed);
-    SetControlRotation(FRotator(NewRotation.Pitch, NewRotation.Yaw, 0.f));
+    /* Yaw : 대상 방향과의 차이가 클수록 빨리 돈다 (원작 표). 차이가 작으면 거의 따라가지 않는다 */
+    const FRotator CurrentRotation = GetControlRotation();
+    const float YawDelta = FMath::FindDeltaAngleDegrees(CurrentRotation.Yaw, DesiredRotation.Yaw);
+    const float YawInterpSpeed = TargetLockMaxYawInterpSpeed * EvaluateTargetLockYawSpeedRatio(FMath::Abs(YawDelta));
+
+    /* 컨트롤 회전만 빨리 돌려도 스프링 암의 회전 지연이 다시 늦추므로 그쪽도 같은 속도까지 올린다 (원래 지연 속도보다 느리면 영향 없음) */
+    if (nullptr != SpringArm)
+    {
+        SpringArm->SetMinRotationLagSpeed(YawInterpSpeed);
+    }
+
+    /* 보간 함수는 속도가 0이면 목표로 바로 건너뛰므로, 속도가 없으면 Yaw는 그대로 둔다 */
+    const float NewYaw = YawInterpSpeed > UE_KINDA_SMALL_NUMBER
+        ? CurrentRotation.Yaw + FMath::FInterpTo(0.f, YawDelta, DeltaTime, YawInterpSpeed)
+        : CurrentRotation.Yaw;
+
+    /* Pitch : 표와 무관하게 일정한 속도로 따라간다 */
+    const float CurrentPitch = FRotator::NormalizeAxis(CurrentRotation.Pitch);
+    const float NewPitch = FMath::FInterpTo(CurrentPitch, DesiredRotation.Pitch, DeltaTime, TargetLockRotationInterpSpeed);
+
+    SetControlRotation(FRotator(NewPitch, NewYaw, 0.f));
 
     return true;
+}
+
+float AROPPlayerController::EvaluateTargetLockYawSpeedRatio(float YawDifference) const
+{
+    if (TargetLockYawSpeedSections.IsEmpty())
+    {
+        return 1.f;
+    }
+
+    /* 표의 첫 각도보다 작으면 첫 값, 마지막 각도보다 크면 마지막 값 */
+    if (YawDifference <= TargetLockYawSpeedSections[0].Yaw)
+    {
+        return TargetLockYawSpeedSections[0].Speed;
+    }
+
+    for (int32 Index = 1; Index < TargetLockYawSpeedSections.Num(); ++Index)
+    {
+        const FROPTargetLockYawSpeedSection& Prev = TargetLockYawSpeedSections[Index - 1];
+        const FROPTargetLockYawSpeedSection& Next = TargetLockYawSpeedSections[Index];
+        if (YawDifference <= Next.Yaw)
+        {
+            return FMath::GetMappedRangeValueClamped(FVector2D(Prev.Yaw, Next.Yaw), FVector2D(Prev.Speed, Next.Speed), YawDifference);
+        }
+    }
+
+    return TargetLockYawSpeedSections.Last().Speed;
 }
 
 float AROPPlayerController::GetMovementBasisYaw() const
@@ -509,6 +565,75 @@ void AROPPlayerController::ROPAddFable(float Amount)
 
     ClientMessage(FString::Printf(TEXT("ROPAddFable : %+.0f -> Fable %.0f / %.0f (%d / %d units)"),
         Amount, PlayerSet->GetFable(), PlayerSet->GetMaxFable(), PlayerSet->GetFableUnits(), PlayerSet->GetMaxFableUnits()));
+#endif
+}
+
+void AROPPlayerController::ROPTestFx(const FString& SystemName, float Interval)
+{
+#if !UE_BUILD_SHIPPING
+    GetWorldTimerManager().ClearTimer(TestFxTimerHandle);
+    TestFxSystem = nullptr;
+
+    if (SystemName.IsEmpty())
+    {
+        ClientMessage(TEXT("ROPTestFx : stopped"));
+        return;
+    }
+
+    /* 경로를 넣었으면 그대로, 이름만 넣었으면 폴더 목록에서 찾는다 */
+    TArray<FString> Candidates;
+    if (SystemName.StartsWith(TEXT("/")))
+    {
+        Candidates.Add(SystemName);
+    }
+    else
+    {
+        for (const FString& Folder : TestFxSearchFolders)
+        {
+            Candidates.Add(Folder / SystemName);
+        }
+    }
+
+    for (const FString& Candidate : Candidates)
+    {
+        const FString ObjectPath = Candidate.Contains(TEXT(".")) ? Candidate : FString::Printf(TEXT("%s.%s"), *Candidate, *FPaths::GetBaseFilename(Candidate));
+        TestFxSystem = Cast<UNiagaraSystem>(StaticLoadObject(UNiagaraSystem::StaticClass(), nullptr, *ObjectPath, nullptr, LOAD_NoWarn | LOAD_Quiet));
+        if (TestFxSystem)
+        {
+            break;
+        }
+    }
+
+    if (nullptr == TestFxSystem)
+    {
+        ClientMessage(FString::Printf(TEXT("ROPTestFx : not found : %s"), *SystemName));
+        return;
+    }
+
+    /* 콘솔에서 간격을 빼고 입력하면 0으로 들어온다 -> 1.5초 */
+    const float SafeInterval = Interval > 0.f ? FMath::Max(Interval, 0.2f) : 1.5f;
+    GetWorldTimerManager().SetTimer(TestFxTimerHandle, this, &AROPPlayerController::SpawnTestFx, SafeInterval, true, 0.f);
+    ClientMessage(FString::Printf(TEXT("ROPTestFx : %s every %.2f s (no name = stop)"), *TestFxSystem->GetName(), SafeInterval));
+#endif
+}
+
+void AROPPlayerController::SpawnTestFx()
+{
+#if !UE_BUILD_SHIPPING
+    const APawn* MyPawn = GetPawn();
+    if (!MyPawn || !TestFxSystem)
+    {
+        return;
+    }
+
+    /* 캐릭터 앞, 캡슐 중심 높이. FX의 +X가 캐릭터 쪽을 향한다 */
+    FVector Forward = MyPawn->GetActorForwardVector();
+    Forward.Z = 0.f;
+    Forward = Forward.GetSafeNormal();
+    const FVector Location = MyPawn->GetActorLocation() + Forward * TestFxDistance;
+    const FRotator Rotation = (-Forward).Rotation();
+
+    UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, TestFxSystem, Location, Rotation);
 #endif
 }
 

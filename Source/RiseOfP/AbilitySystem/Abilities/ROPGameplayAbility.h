@@ -18,6 +18,9 @@ class UAnimMontage;
 /* 서버에서 클라이언트 이벤트를 받았을 때 호출되는 델리게이트 (이벤트 태그, 함께 온 데이터) */
 DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnAbilityClientEventReceived, const FGameplayTag& /*EventTag*/, const FInstancedStruct& /*Payload*/);
 
+/* 조작 중인 클라이언트에서 서버 이벤트를 받았을 때 호출되는 델리게이트 (이벤트 태그, 함께 온 데이터) */
+DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnAbilityServerEventReceived, const FGameplayTag& /*EventTag*/, const FInstancedStruct& /*Payload*/);
+
 /**
  * 프로젝트 내 GameplayAbility Base 클래스
  */
@@ -229,6 +232,44 @@ public:
      * OnClientEventReceived에 연결한 직후 호출한다.
      */
     void FlushPendingClientEvents();
+#pragma endregion
+
+#pragma region[Server Event]
+    /*
+     * 위 Client Event의 반대 방향 : 어빌리티 실행 중 서버가 조작 중인 클라이언트의 같은 어빌리티에 무언가를 알려야 할 때 쓰는 범용 통로.
+     * 서버만 아는 결과로 진행이 갈릴 때 쓴다 (예: 타격이 맞았는지에 따라 다음 동작이 달라지는 경우).
+     *
+     *  서버       : SendServerEventToClient(EventTag, Payload)
+     *  클라이언트 : OnServerEventReceived에 연결한 뒤 FlushPendingServerEvents() 호출
+     *
+     * 같은 발동끼리 짝짓는 열쇠는 발동 예측 키다. 클라이언트가 예측으로 발동한 어빌리티(LocalPredicted)에서만 쓴다.
+     * 받는 쪽은 조작 중인 클라이언트 하나뿐이다 (다른 클라이언트에는 가지 않는다).
+     * Reliable RPC라 순서대로 도착하지만, 그 사이 클라이언트 어빌리티가 먼저 끝났으면 전달되지 않고 버려진다.
+     */
+public:
+    /* 조작 중인 클라이언트 : 서버 이벤트 수신 델리게이트. 어빌리티 종료 시 자동으로 비워진다 */
+    FROPOnAbilityServerEventReceived OnServerEventReceived;
+
+    /* 수신 델리게이트에 연결된 것이 있는지 여부 (ASC가 바로 전달할지 보관할지 판단하는 데 쓴다) */
+    bool IsServerEventBound() const;
+
+    /* ASC가 클라이언트에서 받은 서버 이벤트를 전달할 때 호출한다 */
+    void ReceiveServerEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload);
+
+    /* 아래 두 함수는 어빌리티 자신과 그 어빌리티의 AbilityTask가 쓴다 */
+public:
+    /**
+     * 서버에서 조작 중인 클라이언트의 같은 어빌리티로 이벤트를 보낸다.
+     * 서버가 아니거나, 서버가 직접 조종하는 캐릭터(리슨 서버 호스트, AI)면 아무것도 보내지 않고 false를 반환한다.
+     * (그 경우 받을 클라이언트가 없다. 호출하는 쪽이 같은 머신에서 바로 처리하면 된다)
+     */
+    bool SendServerEventToClient(const FGameplayTag& EventTag, const FInstancedStruct& Payload = FInstancedStruct());
+
+    /**
+     * 조작 중인 클라이언트 : 수신 델리게이트를 연결하기 전에 먼저 도착해 보관된 이벤트를 받은 순서대로 전달한다.
+     * OnServerEventReceived에 연결한 직후 호출한다.
+     */
+    void FlushPendingServerEvents();
 #pragma endregion
 
 #pragma region[Stamina Regen Block]

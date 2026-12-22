@@ -3,8 +3,11 @@
 #include <CoreMinimal.h>
 #include <Engine/DataTable.h>
 #include <GameplayTagContainer.h>
+#include <Templates/SubclassOf.h>
 #include <Character/Defines/ROPHitEnums.h>
 #include "ROPSkillHitRow.generated.h"
+
+class UGameplayEffect;
 
 // 히트 데이터 테이블 행
 USTRUCT(BlueprintType)
@@ -146,6 +149,30 @@ public:
     // 0 = 페이블을 채우지 않음. 플레이어 공격(Hit_PC_*)과 동료 NPC만 값이 있음 (예: 세이버 NA1 0.5, 페이블 아츠 3.0)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Fable", meta = (ClampMin = "0.0"))
     float FableGainRatio = 0.0f;
+#pragma endregion
+
+#pragma region[OnHit]
+public:
+    // 이 타격이 맞은 대상에게 거는 GE (예: 장미검 페이블의 장미 표식). 비우면 걸지 않음
+    // 원작은 맞으면 대상에게 붙는 발사체(_hit_generate_prj_code_name)로 했던 것을 GE로 옮긴 칸
+    // 스펙은 공격자 쪽에서 만든다 (Instigator = 공격자)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "OnHit")
+    TSubclassOf<UGameplayEffect> OnHitTargetEffect;
+#pragma endregion
+
+#pragma region[HitFx]
+public:
+    // 피격 FX 세기 (원작 _hit_fx_level)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitFx")
+    EROPHitFxLevel HitFxLevel = EROPHitFxLevel::Medium;
+
+    // 피격 FX 각도 (원작 _hit_fx_angle, 도). 베인 방향을 나타내는 값으로 추정
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitFx")
+    float HitFxAngle = 0.0f;
+
+    // 피격 FX를 내지 않음 (원작 _ignore_hit_fx)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitFx")
+    bool bIgnoreHitFx = false;
 #pragma endregion
 
 #pragma region[Ignore]

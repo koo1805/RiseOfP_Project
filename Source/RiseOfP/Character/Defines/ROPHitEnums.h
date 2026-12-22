@@ -100,3 +100,15 @@ enum class EROPGuardAttackType : uint8
     Strong,
     Heavy,
 };
+
+// 피격 FX 세기 (원작 ELSwingPowerType, _hit_fx_level)
+// 피격 FX 표에서 다섯 단계 중 하나를 고르는 데 쓴다
+UENUM(BlueprintType)
+enum class EROPHitFxLevel : uint8
+{
+    VeryLight,
+    Light,
+    Medium,
+    Heavy,
+    VeryHeavy,
+};

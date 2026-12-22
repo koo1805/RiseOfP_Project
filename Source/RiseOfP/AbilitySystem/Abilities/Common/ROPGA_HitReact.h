@@ -93,8 +93,11 @@ private:
     // 순서 : 모션 4방향 -> 모션 앞/뒤 -> (넉백 계열) 약한 넉백 -> 기본 피격 Hit
     static UAnimMontage* FindHitReactMontage(const AActor* Character, EROPHitMotionType HitMotion, ELOPDirection HitDirection, FName& OutActionName);
 
-    // 피격 움찔 Cue 실행 (서버) : 맞은 캐릭터 ASC -> 모든 클라이언트 | State.Immune.EndureAnim이면 안 함
-    static void ExecuteHitAdditiveCue(const FROPHitResult& HitResult);
+    // 피격 Cue 실행 (서버) : 맞은 캐릭터 ASC -> 모든 클라이언트. 큐 하나에 피격 FX와 움찔을 같이 싣는다
+    // - 피격 FX : 리액션 판정과 무관하게 맞을 때마다 (히트 데이터의 bIgnoreHitFx면 안 함)
+    // - 움찔   : bPlayAdditive일 때만 (State.Immune.EndureAnim이면 안 함)
+    // 둘 다 아니면 보내지 않는다
+    static void ExecuteHitCue(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bPlayAdditive);
 
     // 가드 구간(InputWindow.Apply.Guard)에서 가드 입력(State.Guard.InputPress)이 있으면 끝낸다
     // 가드는 이동 컴포넌트 상태라 반응 중엔 켜지지 않음 -> 이 어빌리티가 끝나 State.Reaction.Hit이 떨어지면 바로 가드

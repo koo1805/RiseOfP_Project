@@ -1,0 +1,53 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <Engine/DeveloperSettings.h>
+#include <Chaos/ChaosEngineInterface.h>
+#include "ROPFxSettings.generated.h"
+
+class UNiagaraSystem;
+class USoundBase;
+class UROPMaterialVaryingData;
+class UDataTable;
+
+/*
+ * 게임 전체가 공용으로 쓰는 연출 에셋 설정 (Project Settings > Game > RiseOfP FX).
+ * 원작 FXSystemDataBP(ALFXSystemData)에 해당한다. 경로만 들고 있고, 쓰는 쪽이 필요할 때 불러온다.
+ */
+UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "RiseOfP FX"))
+class RISEOFP_API UROPFxSettings : public UDeveloperSettings
+{
+    GENERATED_BODY()
+
+public:
+    UROPFxSettings();
+
+    virtual FName GetCategoryName() const override { return TEXT("Game"); }
+
+public:
+    /* 퓨리 공격 예고 : 몸 둘레의 불씨 (원작 FuryAttackParticle) */
+    UPROPERTY(Config, EditAnywhere, Category = "FuryAttack")
+    TSoftObjectPtr<UNiagaraSystem> FuryAttackParticle;
+
+    /* 퓨리 공격 예고 : 경고음 (원작 FuryAttackSound) */
+    UPROPERTY(Config, EditAnywhere, Category = "FuryAttack")
+    TSoftObjectPtr<USoundBase> FuryAttackSound;
+
+    /* 퓨리 공격 예고 : 몸이 붉게 빛나기 시작 (원작 MV_Mon_FuryAttack_01_LGS, 연결은 추정) */
+    UPROPERTY(Config, EditAnywhere, Category = "FuryAttack")
+    TSoftObjectPtr<UROPMaterialVaryingData> FuryAttackMaterialVaryingOn;
+
+    /* 퓨리 공격 예고 : 붉은 빛이 꺼짐 (원작 MV_Mon_FuryAttack_02_LGS, 연결은 추정) */
+    UPROPERTY(Config, EditAnywhere, Category = "FuryAttack")
+    TSoftObjectPtr<UROPMaterialVaryingData> FuryAttackMaterialVaryingOff;
+
+    /* 피격 FX 표 (행 = FROPHitFxRow). 로드한 표는 UROPFxSubsystem이 붙잡는다 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitFxRow"))
+    TSoftObjectPtr<UDataTable> HitFxTable;
+
+    /* 피직스 머티리얼 표면 -> 피격 FX 표의 재질 이름 (원작 Attribute 앞부분 : Metal_Slash 의 Metal). 여기에 없는 표면은 재질 층 FX가 나오지 않는다 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TMap<TEnumAsByte<EPhysicalSurface>, FName> HitFxSurfaceNames;
+};

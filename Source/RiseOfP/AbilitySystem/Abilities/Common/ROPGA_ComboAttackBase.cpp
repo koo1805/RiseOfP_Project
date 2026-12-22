@@ -185,6 +185,11 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     /* 시작 동작의 타격 기록을 비운다 (InstancedPerActor라 이전 발동의 기록이 남아 있을 수 있다) */
     StaminaConsumedHitIndices.Reset();
 
+    /* 몽타주 끝 연결의 서버 결정 기록도 비운다 */
+    CommittedFollowUpAction = NAME_None;
+    bHasReceivedFollowUp = false;
+    bFollowUpPredicted = false;
+
     /* 입력 구간 추적. 재생 직후 같은 프레임에 구간이 열릴 수 있으므로 몽타주보다 먼저 시작한다.
        추적할 몽타주는 PlayComboMontage가 재생 직전에 지정한다 */
     InputWindowTask = UROPAbilityTask_TrackInputWindow::CreateTrackInputWindowTask(this);
@@ -230,6 +235,18 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     AdvanceComboTask->OnInputWindowOpened.AddUObject(this, &ThisClass::HandleInputWindowOpened);
     AdvanceComboTask->CanAdvance.BindUObject(this, &ThisClass::HandleCanAdvance);
     AdvanceComboTask->ReadyForActivation();
+
+    /* 조작 중인 클라이언트 : 서버가 정한 몽타주 끝 연결 통보를 받는다 */
+    if (IsPredictingClient())
+    {
+        OnServerEventReceived.AddUObject(this, &ThisClass::HandleServerEvent);
+        FlushPendingServerEvents();
+    }
+    /* 서버 : 시작 동작의 몽타주 끝 연결 조건이 이미 충족돼 있으면 지금 확정해 알린다 */
+    else
+    {
+        TryCommitFollowUp(false);
+    }
 
     /* 공격 판정 태스크 (서버만) -> 플레이어 콤보는 클라이언트에서도 돌지만 판정은 서버에서만 한다 */
     if (ActorInfo && ActorInfo->IsNetAuthority())
@@ -399,7 +416,49 @@ bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) co
 
 void UROPGA_ComboAttackBase::HandleInputWindowOpened(const FGameplayTag& WindowTag)
 {
+    /* 서버가 정하는 몽타주 끝 연결의 결정 시점 */
+    if (WindowTag == ROPGameplayTags::InputWindow_Apply_FollowUpCheck)
+    {
+        HandleFollowUpCheck();
+        return;
+    }
+
     OnInputWindowOpened(WindowTag);
+}
+
+void UROPGA_ComboAttackBase::HandleFollowUpCheck()
+{
+    if (!AdvanceComboTask || !HasServerDecidedFollowUp())
+    {
+        return;
+    }
+
+    /* 지금 알고 있는 결정 : 서버는 이 자리에서 확정하고, 클라이언트는 받은 통보를 본다 (아직이면 None) */
+    FName DecidedAction = NAME_None;
+    if (!IsPredictingClient())
+    {
+        TryCommitFollowUp(true);
+        DecidedAction = CommittedFollowUpAction;
+
+        /* 넘어갈 수 있는 연결이 하나도 없다. 몽타주를 끝까지 재생하고 끝낸다 */
+        if (DecidedAction.IsNone())
+        {
+            return;
+        }
+    }
+    else if (bHasReceivedFollowUp
+        && ReceivedFollowUp.FromAction == AdvanceComboTask->GetCurrentAction()
+        && ReceivedFollowUp.AdvanceCount == AdvanceComboTask->GetAdvanceCount())
+    {
+        DecidedAction = ReceivedFollowUp.NextAction;
+    }
+
+    /* 어느 쪽으로 정해졌든 지금 넘어간다 (조건이 충족된 연결도 몽타주 끝을 기다리지 않는다).
+       원작 장미검 페이블 3타 : 성공(마무리)도 실패도 이 시점에 갈아탄다. 마무리 몽타주는 3타 애니의 0.5초부터인데
+       이 시점의 3타 애니는 0.31초라, 끝까지 재생하면 원작보다 0.19초 늦게 마무리 자세가 나온다 (원작 영상 대조).
+       클라이언트가 통보 없이 넘어간 경우는 TryPlayFollowUp이 기록해 두고, 뒤늦게 온 통보가 다르면 바로잡는다 */
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp CHECK decided=%s -> follow up now"), *DecidedAction.ToString());
+    TryPlayFollowUp();
 }
 
 void UROPGA_ComboAttackBase::HandleInputWindowClosed(const FGameplayTag& WindowTag)
@@ -698,6 +757,11 @@ void UROPGA_ComboAttackBase::HandleComboAdvanced(const FName& NextAction)
     /* 새 동작이다. 이전 동작에서 소모한 타격 기록을 비운다 */
     StaminaConsumedHitIndices.Reset();
 
+    /* 몽타주 끝 연결의 서버 결정 기록은 동작마다 새로 쓴다 */
+    CommittedFollowUpAction = NAME_None;
+    bHasReceivedFollowUp = false;
+    bFollowUpPredicted = false;
+
     /* 연결의 시작 섹션부터 재생한다 (원작 LinkSkillStartSectionOverride, 예: Link1) */
     const FName StartSection = AdvanceComboTask ? AdvanceComboTask->GetCurrentStartSection() : NAME_None;
     if (!PlayComboMontage(NextAction, StartSection))
@@ -707,6 +771,12 @@ void UROPGA_ComboAttackBase::HandleComboAdvanced(const FName& NextAction)
     }
 
     OnComboAdvanced(NextAction);
+
+    /* 서버 : 새 동작의 몽타주 끝 연결 조건이 이미 충족돼 있으면 지금 확정해 알린다 (클라이언트가 자기 몽타주 끝 전에 받는다) */
+    if (IsActive())
+    {
+        TryCommitFollowUp(false);
+    }
 }
 
 void UROPGA_ComboAttackBase::HandleComboRejected()
@@ -744,11 +814,24 @@ bool UROPGA_ComboAttackBase::TryPlayFollowUp()
         return false;
     }
 
-    /* 현재 동작의 연결 중 몽타주 끝 구간인 첫 연결 (켜져 있고 넘어갈 수 있는 것) */
     const TArray<FROPComboLink>* Links = AdvanceComboTask->GetCurrentLinks();
-    const FROPComboLink* FollowUpLink = nullptr;
-    if (Links)
+    if (!Links)
     {
+        return false;
+    }
+
+    const FName FromAction = AdvanceComboTask->GetCurrentAction();
+    const int32 FromCount = AdvanceComboTask->GetAdvanceCount();
+    const bool bServerDecided = HasServerDecidedFollowUp();
+    const bool bPredictingClient = IsPredictingClient();
+
+    const FROPComboLink* FollowUpLink = nullptr;
+    bool bPredicted = false;
+
+    if (!bServerDecided)
+    {
+        /* 평소 : 몽타주 끝 구간인 첫 연결 (켜져 있고 넘어갈 수 있는 것).
+           조작 중인 클라이언트와 서버가 각자 자기 몽타주 끝에서 같은 동작으로 넘어간다 (따로 통신하지 않는다) */
         for (const FROPComboLink& Link : *Links)
         {
             if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd && CanAdvanceToLink(Link))
@@ -758,19 +841,218 @@ bool UROPGA_ComboAttackBase::TryPlayFollowUp()
             }
         }
     }
+    else if (!bPredictingClient)
+    {
+        /* 서버가 정하는 동작, 서버 : 아직 확정 전이면 지금 확정한다 (통과하는 첫 연결) */
+        TryCommitFollowUp(true);
+        FollowUpLink = FindFollowUpLinkTo(CommittedFollowUpAction);
+    }
+    else if (bHasReceivedFollowUp && ReceivedFollowUp.FromAction == FromAction && ReceivedFollowUp.AdvanceCount == FromCount)
+    {
+        /* 서버가 정하는 동작, 클라이언트 : 통보가 와 있다 */
+        FollowUpLink = FindFollowUpLinkTo(ReceivedFollowUp.NextAction);
+    }
+    else
+    {
+        /* 서버가 정하는 동작, 클라이언트 : 통보가 아직이다. 서버 조건이 없는 첫 연결로 먼저 넘어간다 (뒤늦게 온 통보가 다르면 바로잡는다) */
+        for (const FROPComboLink& Link : *Links)
+        {
+            if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd && !IsServerDecidedLink(Link) && CanAdvanceToLink(Link))
+            {
+                FollowUpLink = &Link;
+                bPredicted = true;
+                break;
+            }
+        }
+    }
+
     if (!FollowUpLink)
     {
         return false;
     }
 
-    /* 조작 중인 클라이언트와 서버가 각자 자기 몽타주 끝에서 같은 동작으로 넘어간다 (따로 통신하지 않는다).
-       조건으로 가르는 연결(명중 여부 등)이 생기면 서버만 아는 결과를 클라이언트에 알리는 처리가 필요하다 */
     const FName NextAction = FollowUpLink->NextAction;
     AdvanceComboTask->FollowUpTo(NextAction, FollowUpLink->StartSection);
     HandleComboAdvanced(NextAction);
 
-    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp -> %s"), *NextAction.ToString());
+    /* HandleComboAdvanced가 기록을 비우므로 그 뒤에 남긴다 */
+    if (bPredicted && IsActive())
+    {
+        bFollowUpPredicted = true;
+        PredictedFromAction = FromAction;
+        PredictedFromCount = FromCount;
+    }
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp -> %s (serverDecided=%d predicted=%d)"), *NextAction.ToString(), bServerDecided ? 1 : 0, bPredicted ? 1 : 0);
     return IsActive();
+}
+
+bool UROPGA_ComboAttackBase::HasServerDecidedFollowUp() const
+{
+    const TArray<FROPComboLink>* Links = AdvanceComboTask ? AdvanceComboTask->GetCurrentLinks() : nullptr;
+    if (!Links)
+    {
+        return false;
+    }
+
+    for (const FROPComboLink& Link : *Links)
+    {
+        if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd && IsServerDecidedLink(Link))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+const FROPComboLink* UROPGA_ComboAttackBase::FindFollowUpLinkTo(const FName& NextAction) const
+{
+    const TArray<FROPComboLink>* Links = AdvanceComboTask ? AdvanceComboTask->GetCurrentLinks() : nullptr;
+    if (!Links || NextAction.IsNone())
+    {
+        return nullptr;
+    }
+
+    for (const FROPComboLink& Link : *Links)
+    {
+        if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd && Link.NextAction == NextAction)
+        {
+            return &Link;
+        }
+    }
+
+    return nullptr;
+}
+
+void UROPGA_ComboAttackBase::TryCommitFollowUp(bool bFinal)
+{
+    /* 서버만 정한다. 한 번 정한 것은 바꾸지 않는다 (클라이언트에 이미 알렸다) */
+    if (!AdvanceComboTask || !HasAuthority(&CurrentActivationInfo) || !CommittedFollowUpAction.IsNone())
+    {
+        return;
+    }
+
+    if (!HasServerDecidedFollowUp())
+    {
+        return;
+    }
+
+    const TArray<FROPComboLink>* Links = AdvanceComboTask->GetCurrentLinks();
+    const FROPComboLink* ChosenLink = nullptr;
+    for (const FROPComboLink& Link : *Links)
+    {
+        if (!Link.bEnabled || Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_MontageEnd)
+        {
+            continue;
+        }
+
+        if (IsServerDecidedLink(Link))
+        {
+            if (CheckServerLinkCondition(Link) && CanAdvanceToLink(Link))
+            {
+                ChosenLink = &Link;
+                break;
+            }
+
+            /* 조건이 아직 충족되지 않았다. 몽타주 끝 전이면 나중에 충족될 수 있으므로 정하지 않고 둔다 */
+            if (!bFinal)
+            {
+                return;
+            }
+
+            continue;
+        }
+
+        if (CanAdvanceToLink(Link))
+        {
+            ChosenLink = &Link;
+            break;
+        }
+    }
+
+    if (!ChosenLink)
+    {
+        return;
+    }
+
+    CommittedFollowUpAction = ChosenLink->NextAction;
+
+    FROPComboFollowUpPayload FollowUpPayload;
+    FollowUpPayload.FromAction = AdvanceComboTask->GetCurrentAction();
+    FollowUpPayload.AdvanceCount = AdvanceComboTask->GetAdvanceCount();
+    FollowUpPayload.NextAction = CommittedFollowUpAction;
+
+    /* 서버가 직접 조종하는 캐릭터면 보낼 곳이 없다 (false). 자기 몽타주 끝에서 확정한 동작으로 넘어가면 된다 */
+    const bool bSent = SendServerEventToClient(ROPGameplayTags::Event_Ability_Combo_FollowUp, FInstancedStruct::Make(FollowUpPayload));
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp COMMIT %s -> %s count=%d final=%d sent=%d"),
+        *FollowUpPayload.FromAction.ToString(), *FollowUpPayload.NextAction.ToString(), FollowUpPayload.AdvanceCount, bFinal ? 1 : 0, bSent ? 1 : 0);
+}
+
+void UROPGA_ComboAttackBase::HandleServerEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
+{
+    if (EventTag != ROPGameplayTags::Event_Ability_Combo_FollowUp || !AdvanceComboTask)
+    {
+        return;
+    }
+
+    const FROPComboFollowUpPayload* FollowUpPayload = Payload.GetPtr<FROPComboFollowUpPayload>();
+    if (!FollowUpPayload)
+    {
+        return;
+    }
+
+    const FName CurrentAction = AdvanceComboTask->GetCurrentAction();
+    const int32 CurrentCount = AdvanceComboTask->GetAdvanceCount();
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp RECV %s -> %s count=%d (current=%s count=%d predicted=%d)"),
+        *FollowUpPayload->FromAction.ToString(), *FollowUpPayload->NextAction.ToString(), FollowUpPayload->AdvanceCount,
+        *CurrentAction.ToString(), CurrentCount, bFollowUpPredicted ? 1 : 0);
+
+    /* 아직 그 동작에 있다 : 기억해 두고 자기 몽타주 끝에서 쓴다 */
+    if (FollowUpPayload->FromAction == CurrentAction && FollowUpPayload->AdvanceCount == CurrentCount)
+    {
+        ReceivedFollowUp = *FollowUpPayload;
+        bHasReceivedFollowUp = true;
+        return;
+    }
+
+    /* 통보 없이 먼저 넘어간 뒤에 왔다 : 서버가 정한 동작이 다르면 그 동작으로 바꿔 재생한다.
+       그 사이 입력으로 또 넘어갔으면(횟수가 다름) 손대지 않는다 */
+    const bool bMatchesPrediction = bFollowUpPredicted
+        && FollowUpPayload->FromAction == PredictedFromAction
+        && FollowUpPayload->AdvanceCount == PredictedFromCount
+        && CurrentCount == PredictedFromCount + 1;
+    if (!bMatchesPrediction || FollowUpPayload->NextAction == CurrentAction)
+    {
+        bFollowUpPredicted = false;
+        return;
+    }
+
+    /* 먼저 넘어간 동작이 지금까지 재생된 시간. 서버는 같은 시점에 바로 정한 동작을 시작했으므로,
+       바꿔 재생할 동작을 이만큼 앞에서부터 시작해야 서버와 같은 위치가 된다 (처음부터 재생하면 그만큼 늦는다) */
+    UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+    const UAnimMontage* PredictedMontage = FindActionMontage(CurrentAction);
+    const float PredictedElapsed = (AnimInstance && PredictedMontage && AnimInstance->Montage_IsPlaying(PredictedMontage))
+        ? AnimInstance->Montage_GetPosition(PredictedMontage)
+        : 0.f;
+
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FollowUp CORRECT %s -> %s (skip %.3f)"),
+        *CurrentAction.ToString(), *FollowUpPayload->NextAction.ToString(), PredictedElapsed);
+
+    /* 넘김 횟수는 그대로 두고 동작만 바꾼다 (서버는 한 번만 넘어갔다) */
+    const FName CorrectedAction = FollowUpPayload->NextAction;
+    AdvanceComboTask->ReplaceCurrentAction(CorrectedAction, NAME_None);
+    HandleComboAdvanced(CorrectedAction);
+
+    /* 통보가 한참 늦게 온 경우까지 따라잡지는 않는다 (그만큼의 동작과 노티파이를 건너뛰게 된다) */
+    const float MaxCorrectionSkip = 0.3f;
+    UAnimMontage* CorrectedMontage = FindActionMontage(CorrectedAction);
+    if (IsActive() && AnimInstance && CorrectedMontage && PredictedElapsed > KINDA_SMALL_NUMBER && AnimInstance->Montage_IsPlaying(CorrectedMontage))
+    {
+        AnimInstance->Montage_SetPosition(CorrectedMontage, FMath::Min(PredictedElapsed, MaxCorrectionSkip));
+    }
 }
 
 void UROPGA_ComboAttackBase::OnComboMontageCancelled()

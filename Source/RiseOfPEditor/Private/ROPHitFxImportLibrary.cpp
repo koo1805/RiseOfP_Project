@@ -1,0 +1,280 @@
+﻿// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "ROPHitFxImportLibrary.h"
+#include "ROPEditorSettings.h"
+#include <Data/HitFx/ROPHitFxRow.h>
+#include <Engine/DataTable.h>
+#include <NiagaraSystem.h>
+#include <Misc/FileHelper.h>
+#include <Misc/PackageName.h>
+#include <Misc/Paths.h>
+#include <Dom/JsonObject.h>
+#include <Serialization/JsonReader.h>
+#include <Serialization/JsonSerializer.h>
+
+namespace ROPHitFxImport
+{
+    namespace
+    {
+        struct FImportIssues
+        {
+            /* "field = value" -> row count */
+            TMap<FString, int32> UnknownValues;
+
+            /* Niagara systems referenced by the table / the ones that do not exist in the project yet */
+            TSet<FString> Systems;
+            TSet<FString> MissingSystems;
+        };
+
+        /* "ELHitFXType::E_BASE" -> "BASE" */
+        FString GetEnumName(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
+        {
+            FString Value;
+            if (!Object.IsValid() || !Object->TryGetStringField(Field, Value))
+            {
+                return FString();
+            }
+
+            int32 Index = INDEX_NONE;
+            if (Value.FindLastChar(TEXT(':'), Index))
+            {
+                Value.RightChopInline(Index + 1);
+            }
+
+            Value.RemoveFromStart(TEXT("E_"));
+            return Value;
+        }
+
+        void AddUnknown(FImportIssues& Issues, const TCHAR* Field, const FString& Value)
+        {
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("%s = %s"), Field, *Value))++;
+        }
+
+        EROPHitFxType ToHitFxType(const FString& Name, FImportIssues& Issues)
+        {
+            if (Name == TEXT("BASE"))       { return EROPHitFxType::Base; }
+            if (Name == TEXT("PHYSICAL"))   { return EROPHitFxType::Physical; }
+            if (Name == TEXT("ELEMENTAL"))  { return EROPHitFxType::Elemental; }
+            if (Name == TEXT("ADDITIONAL")) { return EROPHitFxType::Additional; }
+
+            AddUnknown(Issues, TEXT("HitFxType"), Name);
+            return EROPHitFxType::Base;
+        }
+
+        EROPHitFxEvent ToHitFxEvent(const FString& Name, FImportIssues& Issues)
+        {
+            if (Name == TEXT("NORMALATTACK"))    { return EROPHitFxEvent::NormalAttack; }
+            if (Name == TEXT("DEFENCE"))         { return EROPHitFxEvent::Defence; }
+            if (Name == TEXT("PHYSICALNORMAL"))  { return EROPHitFxEvent::PhysicalNormal; }
+            if (Name == TEXT("PHYSICALDEAD"))    { return EROPHitFxEvent::PhysicalDead; }
+            if (Name == TEXT("ELEMENTALNORMAL")) { return EROPHitFxEvent::ElementalNormal; }
+            if (Name == TEXT("ELEMENTALDEAD"))   { return EROPHitFxEvent::ElementalDead; }
+            if (Name == TEXT("SPECIAL"))         { return EROPHitFxEvent::Special; }
+            if (Name == TEXT("FATAL"))           { return EROPHitFxEvent::Fatal; }
+
+            AddUnknown(Issues, TEXT("Event"), Name);
+            return EROPHitFxEvent::NormalAttack;
+        }
+
+        EROPHitFxVictim ToVictimType(const FString& Name, FImportIssues& Issues)
+        {
+            if (Name == TEXT("ALL")) { return EROPHitFxVictim::All; }
+            if (Name == TEXT("PC"))  { return EROPHitFxVictim::Player; }
+            if (Name == TEXT("NPC")) { return EROPHitFxVictim::NPC; }
+
+            AddUnknown(Issues, TEXT("Victim_Type"), Name);
+            return EROPHitFxVictim::All;
+        }
+
+        /* The project uses the original surface numbers (DefaultEngine.ini PhysicsSettings) */
+        EPhysicalSurface ToSurface(const FString& Name, FImportIssues& Issues)
+        {
+            if (Name.IsEmpty() || Name == TEXT("NONE")) { return SurfaceType_Default; }
+            if (Name == TEXT("SKIN"))        { return SurfaceType10; }
+            if (Name == TEXT("PLASTIC"))     { return SurfaceType11; }
+            if (Name == TEXT("CRYSTAL"))     { return SurfaceType12; }
+            if (Name == TEXT("METAL"))       { return SurfaceType13; }
+            if (Name == TEXT("STONE"))       { return SurfaceType14; }
+            if (Name == TEXT("WOOD"))        { return SurfaceType15; }
+            if (Name == TEXT("CARCASSSKIN")) { return SurfaceType17; }
+            if (Name == TEXT("CARBON"))      { return SurfaceType20; }
+            if (Name == TEXT("ICE"))         { return SurfaceType25; }
+
+            AddUnknown(Issues, TEXT("Attacker_Material"), Name);
+            return SurfaceType_Default;
+        }
+
+        FROPHitFxEntry MakeEntry(const TSharedPtr<FJsonObject>& Row, const TCHAR* Field, FImportIssues& Issues)
+        {
+            FROPHitFxEntry Entry;
+
+            const TSharedPtr<FJsonObject>* Src = nullptr;
+            if (!Row.IsValid() || !Row->TryGetObjectField(Field, Src))
+            {
+                return Entry;
+            }
+
+            /* Niagara.AssetPathName ("None" when the cell is empty) */
+            const TSharedPtr<FJsonObject>* Niagara = nullptr;
+            FString AssetPath;
+            if ((*Src)->TryGetObjectField(TEXT("Niagara"), Niagara) && (*Niagara)->TryGetStringField(TEXT("AssetPathName"), AssetPath)
+                && !AssetPath.IsEmpty() && AssetPath != TEXT("None"))
+            {
+                Entry.Niagara = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(AssetPath));
+                Issues.Systems.Add(AssetPath);
+
+                if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AssetPath)))
+                {
+                    Issues.MissingSystems.Add(FPaths::GetBaseFilename(AssetPath));
+                }
+            }
+
+            const TArray<TSharedPtr<FJsonValue>>* Scalars = nullptr;
+            if ((*Src)->TryGetArrayField(TEXT("ScalarParameters"), Scalars))
+            {
+                for (const TSharedPtr<FJsonValue>& Value : *Scalars)
+                {
+                    const TSharedPtr<FJsonObject> Pair = Value.IsValid() ? Value->AsObject() : nullptr;
+                    FString Key;
+                    double Number = 0.0;
+                    if (Pair.IsValid() && Pair->TryGetStringField(TEXT("Key"), Key) && Pair->TryGetNumberField(TEXT("Value"), Number))
+                    {
+                        Entry.ScalarParameters.Add(FName(*Key), static_cast<float>(Number));
+                    }
+                }
+            }
+
+            const TArray<TSharedPtr<FJsonValue>>* Colors = nullptr;
+            if ((*Src)->TryGetArrayField(TEXT("ColorParameters"), Colors))
+            {
+                for (const TSharedPtr<FJsonValue>& Value : *Colors)
+                {
+                    const TSharedPtr<FJsonObject> Pair = Value.IsValid() ? Value->AsObject() : nullptr;
+                    const TSharedPtr<FJsonObject>* Color = nullptr;
+                    FString Key;
+                    if (Pair.IsValid() && Pair->TryGetStringField(TEXT("Key"), Key) && Pair->TryGetObjectField(TEXT("Value"), Color))
+                    {
+                        double R = 0.0, G = 0.0, B = 0.0, A = 1.0;
+                        (*Color)->TryGetNumberField(TEXT("R"), R);
+                        (*Color)->TryGetNumberField(TEXT("G"), G);
+                        (*Color)->TryGetNumberField(TEXT("B"), B);
+                        (*Color)->TryGetNumberField(TEXT("A"), A);
+                        Entry.ColorParameters.Add(FName(*Key), FLinearColor(R, G, B, A));
+                    }
+                }
+            }
+
+            FString Socket;
+            if ((*Src)->TryGetStringField(TEXT("SocketToAttach"), Socket) && !Socket.IsEmpty() && Socket != TEXT("None"))
+            {
+                Entry.SocketToAttach = FName(*Socket);
+            }
+
+            return Entry;
+        }
+
+        FROPHitFxRow MakeRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
+        {
+            FROPHitFxRow Row;
+
+            Row.HitFxType = ToHitFxType(GetEnumName(Src, TEXT("HitFxType")), Issues);
+            Row.Event = ToHitFxEvent(GetEnumName(Src, TEXT("Event")), Issues);
+            Row.AttackerSurface = ToSurface(GetEnumName(Src, TEXT("Attacker_Material")), Issues);
+            Row.VictimType = ToVictimType(GetEnumName(Src, TEXT("Victim_Type")), Issues);
+
+            FString Attribute;
+            if (Src->TryGetStringField(TEXT("Attribute"), Attribute) && !Attribute.IsEmpty() && Attribute != TEXT("None"))
+            {
+                Row.Attribute = FName(*Attribute);
+            }
+
+            Row.FX_VeryLight = MakeEntry(Src, TEXT("FX_VeryLight"), Issues);
+            Row.FX_Light = MakeEntry(Src, TEXT("FX_Light"), Issues);
+            Row.FX_Medium = MakeEntry(Src, TEXT("FX_Medium"), Issues);
+            Row.FX_Heavy = MakeEntry(Src, TEXT("FX_Heavy"), Issues);
+            Row.FX_VeryHeavy = MakeEntry(Src, TEXT("FX_VeryHeavy"), Issues);
+
+            return Row;
+        }
+    }
+}
+
+FString UROPHitFxImportLibrary::ImportHitFxTable(UDataTable* Table, bool bApply)
+{
+    using namespace ROPHitFxImport;
+
+    if (!Table || Table->GetRowStruct() != FROPHitFxRow::StaticStruct())
+    {
+        return TEXT("Error : table is null or its row struct is not FROPHitFxRow");
+    }
+
+    /* 1. Read the original JSON */
+    const FString JsonPath = FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitFxTable.json"));
+
+    FString Text;
+    if (!FFileHelper::LoadFileToString(Text, *JsonPath))
+    {
+        return FString::Printf(TEXT("Error : cannot read %s"), *JsonPath);
+    }
+
+    TArray<TSharedPtr<FJsonValue>> Root;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || Root.IsEmpty())
+    {
+        return FString::Printf(TEXT("Error : invalid json %s"), *JsonPath);
+    }
+
+    /* Root[0].Rows : { row name : row } */
+    const TSharedPtr<FJsonObject> Asset = Root[0]->AsObject();
+    const TSharedPtr<FJsonObject>* Rows = nullptr;
+    if (!Asset.IsValid() || !Asset->TryGetObjectField(TEXT("Rows"), Rows))
+    {
+        return TEXT("Error : Rows not found");
+    }
+
+    /* 2. Convert */
+    FImportIssues Issues;
+    TArray<TPair<FName, FROPHitFxRow>> NewRows;
+    NewRows.Reserve((*Rows)->Values.Num());
+
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Rows)->Values)
+    {
+        const TSharedPtr<FJsonObject> Src = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+        if (Src.IsValid())
+        {
+            NewRows.Emplace(FName(*Pair.Key), MakeRow(Src, Issues));
+        }
+    }
+
+    /* 3. Apply (empty, then refill) */
+    if (bApply)
+    {
+        Table->Modify();
+        Table->EmptyTable();
+
+        for (const TPair<FName, FROPHitFxRow>& Pair : NewRows)
+        {
+            Table->AddRow(Pair.Key, Pair.Value);
+        }
+
+        Table->MarkPackageDirty();
+    }
+
+    /* 4. Report */
+    FString Report = FString::Printf(TEXT("%s HitFx rows : %d -> %s\n"), bApply ? TEXT("Imported") : TEXT("Dry run"), NewRows.Num(), *GetNameSafe(Table));
+    Report += FString::Printf(TEXT("Niagara systems referenced : %d, not in the project yet : %d\n"), Issues.Systems.Num(), Issues.MissingSystems.Num());
+
+    if (!Issues.MissingSystems.IsEmpty())
+    {
+        TArray<FString> Names = Issues.MissingSystems.Array();
+        Names.Sort();
+        Report += FString::Printf(TEXT("Missing : %s\n"), *FString::Join(Names, TEXT(", ")));
+    }
+
+    for (const TPair<FString, int32>& Pair : Issues.UnknownValues)
+    {
+        Report += FString::Printf(TEXT("Unknown value : %s (%d rows, default used)\n"), *Pair.Key, Pair.Value);
+    }
+
+    return Report;
+}

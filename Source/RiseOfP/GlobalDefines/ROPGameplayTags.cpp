@@ -106,6 +106,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable_Dodge, "State.Invulnerable.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(State_Dodge_Back, "State.Dodge.Back");
     UE_DEFINE_GAMEPLAY_TAG(State_TargetLock, "State.TargetLock");
+    UE_DEFINE_GAMEPLAY_TAG(State_Mark, "State.Mark");
+    UE_DEFINE_GAMEPLAY_TAG(State_Mark_RoseSword_Blade, "State.Mark.RoseSword.Blade");
+    UE_DEFINE_GAMEPLAY_TAG(State_Mark_RoseSword_Handle, "State.Mark.RoseSword.Handle");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_InPlace, "State.Downed.InPlace");
@@ -141,6 +144,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FollowUpCheck, "InputWindow.Apply.FollowUpCheck");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow_Move, "InputWindow.Allow.Move");
 #pragma endregion
@@ -201,6 +205,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo, "Event.Ability.Combo");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo_Advance, "Event.Ability.Combo.Advance");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Combo_FollowUp, "Event.Ability.Combo.FollowUp");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Mark_Detonate, "Event.Ability.Mark.Detonate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Dodge_Chain, "Event.Ability.Dodge.Chain");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Depart, "Event.Ability.Stargazer.Depart");
@@ -305,9 +311,18 @@ namespace ROPGameplayTags
 #pragma endregion
 
 
+#pragma region [HitFx]
+    UE_DEFINE_GAMEPLAY_TAG(HitFx_Event_Guard, "HitFx.Event.Guard");
+    UE_DEFINE_GAMEPLAY_TAG(HitFx_Option_Additive, "HitFx.Option.Additive");
+    UE_DEFINE_GAMEPLAY_TAG(HitFx_Option_NoFx, "HitFx.Option.NoFx");
+#pragma endregion
+
 #pragma region [GameplayCue]
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitAdditive, "GameplayCue.Character.HitAdditive");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_PerfectGuard, "GameplayCue.Character.PerfectGuard");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_PerfectGuard_Fury, "GameplayCue.Character.PerfectGuard.Fury");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Mark_RoseSword_Explode, "GameplayCue.Mark.RoseSword.Explode");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Mark_RoseSword_ExplodeHandle, "GameplayCue.Mark.RoseSword.ExplodeHandle");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitFx, "GameplayCue.Character.HitFx");
 #pragma endregion
 }

@@ -489,23 +489,52 @@ UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROP
     return nullptr;
 }
 
-void UROPGA_HitReact::ExecuteHitAdditiveCue(const FROPHitResult& HitResult)
+void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bPlayAdditive)
 {
-    AActor* Target = HitResult.Target.Get();
-    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
-    if (nullptr == TargetASC || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Immune_EndureAnim))
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Target.Get());
+    if (nullptr == TargetASC)
     {
         return;
     }
 
-    // HitDirectionLocal (X 앞, Y 오른쪽) -> BS_Endure 축 (X 오른쪽, Y 앞)
+    const bool bPlayFx = (nullptr != SkillHitRow) && (false == SkillHitRow->bIgnoreHitFx);
+    bPlayAdditive = bPlayAdditive && (false == TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Immune_EndureAnim));
+    if (false == bPlayFx && false == bPlayAdditive)
+    {
+        return;
+    }
+
     FGameplayCueParameters CueParameters;
-    CueParameters.Normal = FVector(HitResult.HitDirectionLocal.Y, HitResult.HitDirectionLocal.X, 0.f);
-    CueParameters.RawMagnitude = 1.f;
     CueParameters.Instigator = HitResult.Attacker.Get();
     CueParameters.EffectCauser = HitResult.Attacker.Get();
 
-    TargetASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitAdditive, CueParameters);
+    // FX : 조건만 보낸다 (어느 FX를 띄울지는 각 클라이언트가 고름) -> 맞은 지점 / 공격 쪽 방향 / 세기 / 공격 종류
+    CueParameters.Location = HitResult.ImpactPoint;
+    CueParameters.Normal = HitResult.DirectionToAttack;
+
+    if (bPlayFx)
+    {
+        CueParameters.GameplayEffectLevel = static_cast<int32>(SkillHitRow->HitFxLevel);
+
+        if (SkillHitRow->PhysicalDamageType.IsValid())
+        {
+            CueParameters.AggregatedSourceTags.AddTag(SkillHitRow->PhysicalDamageType);
+        }
+    }
+    else
+    {
+        CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Option_NoFx);
+    }
+
+    // 움찔 : HitDirectionLocal (X 앞, Y 오른쪽) -> BS_Endure 축 (오른쪽 = NormalizedMagnitude, 앞 = RawMagnitude)
+    if (bPlayAdditive)
+    {
+        CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Option_Additive);
+        CueParameters.NormalizedMagnitude = HitResult.HitDirectionLocal.Y;
+        CueParameters.RawMagnitude = HitResult.HitDirectionLocal.X;
+    }
+
+    TargetASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }
 
 void UROPGA_HitReact::OnInputWindowOpened(const FGameplayTag& WindowTag)
@@ -801,11 +830,11 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     ELOPDirection HitDirection = ELOPDirection::Front;
     const EROPHitReactDecision Decision = ResolveHitReact(HitResult, SkillHitRow, HitMotion, HitDirection);
 
-    // 움찔 : 맞을 때마다 (몽타주 위에도 겹침) -> 사망/기절, 몽타주가 없는 모션(None/DisableMotion/Wire)은 제외
-    if (EROPHitReactDecision::Blocked != Decision && EROPHitReactDecision::NoMotion != Decision)
-    {
-        ExecuteHitAdditiveCue(HitResult);
-    }
+    // 피격 Cue (FX + 움찔을 큐 하나로)
+    // - FX   : 판정과 무관하게 맞을 때마다 (사망·기절시킨 타격, 슈퍼아머 중에도 나옴)
+    // - 움찔 : 맞을 때마다 (몽타주 위에도 겹침) -> 사망/기절, 몽타주가 없는 모션(None/DisableMotion/Wire)은 제외
+    const bool bPlayAdditive = (EROPHitReactDecision::Blocked != Decision && EROPHitReactDecision::NoMotion != Decision);
+    ExecuteHitCue(HitResult, SkillHitRow, bPlayAdditive);
 
     if (EROPHitReactDecision::Montage != Decision)
     {

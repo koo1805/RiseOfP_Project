@@ -5,6 +5,7 @@
 #include "ROPEditorSettings.h"
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Engine/DataTable.h>
+#include <GameplayEffect.h>
 #include <Misc/FileHelper.h>
 #include <Misc/Paths.h>
 #include <Dom/JsonObject.h>
@@ -52,6 +53,42 @@ namespace ROPSkillHitImport
             TSet<FString> MissingTags;              // tag names that are not registered
             TArray<FString> DuplicateRows;          // _code_name that appears more than once
         };
+
+        /* Original swing power -> hit FX level. Values outside the five levels (E_NONE, 99) fall back to Medium */
+        EROPHitFxLevel ToHitFxLevel(const FString& OriginalValue)
+        {
+            const FString Value = EnumValueName(OriginalValue);
+            if (Value == TEXT("E_VERYLIGHT")) { return EROPHitFxLevel::VeryLight; }
+            if (Value == TEXT("E_LIGHT")) { return EROPHitFxLevel::Light; }
+            if (Value == TEXT("E_HEAVY")) { return EROPHitFxLevel::Heavy; }
+            if (Value == TEXT("E_VERYHEAVY")) { return EROPHitFxLevel::VeryHeavy; }
+            return EROPHitFxLevel::Medium;
+        }
+
+        /* Original "projectile attached to the target on hit" -> the GameplayEffect we apply instead.
+           Only the projectiles listed here are converted (rose marks of the RoseSword fable arts). Others give no effect */
+        TSubclassOf<UGameplayEffect> ToOnHitTargetEffect(const FString& ProjectileCodeName, FImportIssues& Issues)
+        {
+            static const TMap<FString, FString> Table =
+            {
+                { TEXT("Rosesword_Fable_BLD"), TEXT("/Game/Data/GameplayEffect/Player/GE_RoseMark_Blade.GE_RoseMark_Blade_C") },
+                { TEXT("Rosesword_Fable_HND"), TEXT("/Game/Data/GameplayEffect/Player/GE_RoseMark_Handle.GE_RoseMark_Handle_C") },
+            };
+
+            const FString* ClassPath = Table.Find(ProjectileCodeName);
+            if (!ClassPath)
+            {
+                return nullptr;
+            }
+
+            UClass* EffectClass = LoadClass<UGameplayEffect>(nullptr, **ClassPath);
+            if (!EffectClass)
+            {
+                Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("on hit effect not found = %s"), **ClassPath))++;
+            }
+
+            return EffectClass;
+        }
 
         /* Original damage type -> tag. E_NONE gives an empty tag */
         FGameplayTag ToDamageTypeTag(const FString& OriginalValue, const TMap<FString, FString>& Table, const TCHAR* FieldName, FImportIssues& Issues)
@@ -212,6 +249,14 @@ namespace ROPSkillHitImport
 
             /* Fable */
             Row.FableGainRatio = GetFloat(Src, TEXT("_attack_gain_frenzy_point_ratio")) / RatioScale;
+
+            /* Hit FX (which hit effect to show : level, angle, off) */
+            Row.HitFxLevel = ToHitFxLevel(GetString(Src, TEXT("_hit_fx_level")));
+            Row.HitFxAngle = GetFloat(Src, TEXT("_hit_fx_angle"));
+            Row.bIgnoreHitFx = GetBool(Src, TEXT("_ignore_hit_fx"));
+
+            /* On hit : the original attaches a projectile to the target (_hit_generate_prj_code_name). We apply a GameplayEffect instead */
+            Row.OnHitTargetEffect = ToOnHitTargetEffect(GetString(Src, TEXT("_hit_generate_prj_code_name")), Issues);
 
             /* Ignore */
             Row.bIgnoreDodge = GetBool(Src, TEXT("_ignore_dodge"));

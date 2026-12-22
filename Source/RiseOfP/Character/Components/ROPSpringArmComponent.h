@@ -29,8 +29,12 @@ public:
     /* 그 출처의 요청 하나를 뺀다. 없으면 아무 일도 없다 */
     void PopLagOverride(int32 SourceId);
 
+    /* 회전 지연 속도의 최소값. 덮어쓰기 요청보다 느리면 영향이 없고, 0이면 해제.
+       타겟잠금 카메라가 대상을 뚫고 지나가 빨리 돌아야 할 때 컨트롤러가 매 프레임 넣는다 */
+    void SetMinRotationLagSpeed(float InMinRotationLagSpeed);
+
 private:
-    /* 남은 요청 중 가장 나중 것을 적용, 없으면 원래 값으로 */
+    /* 남은 요청 중 가장 나중 것과 최소 회전 속도를 적용, 아무 요청도 없으면 원래 값으로 */
     void RefreshLagOverride();
 
 private:
@@ -42,6 +46,9 @@ private:
     };
 
     TArray<FLagOverride> LagOverrides;
+
+    /* 회전 지연 속도 최소값 (0 = 없음) */
+    float MinRotationLagSpeed = 0.f;
 
     /* 덮어쓰기 전 원래 값 (첫 요청이 올 때 기억) */
     bool bHasSavedLag = false;

@@ -81,6 +81,7 @@ void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, co
     {
         /* InstancedPerActor라 인스턴스가 다음 발동에 다시 쓰인다. 이전 발동의 수신 연결이 남지 않게 비운다 */
         OnClientEventReceived.Clear();
+        OnServerEventReceived.Clear();
 
         /* 회복 정지 : 수신 연결을 끊고 적용해 둔 GE를 걷는다 (구간 도중에 끝나도 남지 않게) */
         UnbindStaminaRegenBlockEvent();
@@ -93,6 +94,11 @@ void UROPGameplayAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, co
             {
                 ASC->ClearPendingAbilityClientEvents(Handle, ActivationInfo.GetActivationPredictionKey());
             }
+        }
+        /* 반대 방향 : 클라이언트가 이 발동 앞으로 보관해 둔 서버 이벤트도 버린다 */
+        else if (UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+        {
+            ASC->ClearPendingAbilityServerEvents(Handle, ActivationInfo.GetActivationPredictionKey());
         }
     }
 
@@ -457,6 +463,72 @@ void UROPGameplayAbility::FlushPendingClientEvents()
         /* 클라이언트가 그 이벤트와 함께 연 예측 구간의 키로 처리한다 */
         FScopedPredictionWindow ScopedPrediction(ASC, PendingEvent.EventPredictionKey);
         ReceiveClientEvent(PendingEvent.EventTag, PendingEvent.Payload);
+    }
+}
+
+#pragma endregion
+
+#pragma region[Server Event]
+
+bool UROPGameplayAbility::IsServerEventBound() const
+{
+    return OnServerEventReceived.IsBound();
+}
+
+void UROPGameplayAbility::ReceiveServerEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
+{
+    OnServerEventReceived.Broadcast(EventTag, Payload);
+}
+
+bool UROPGameplayAbility::SendServerEventToClient(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
+{
+    if (!IsActive() || !EventTag.IsValid())
+    {
+        return false;
+    }
+
+    /* 서버가 아니거나, 서버가 직접 조종하는 캐릭터면 받을 클라이언트가 없다 */
+    if (!HasAuthority(&CurrentActivationInfo) || IsLocallyControlled())
+    {
+        return false;
+    }
+
+    UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+    if (!ASC)
+    {
+        return false;
+    }
+
+    ASC->SendAbilityServerEvent(CurrentSpecHandle, CurrentActivationInfo.GetActivationPredictionKey(), EventTag, Payload);
+
+    return true;
+}
+
+void UROPGameplayAbility::FlushPendingServerEvents()
+{
+    if (!IsActive() || HasAuthority(&CurrentActivationInfo))
+    {
+        return;
+    }
+
+    UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+    if (!ASC)
+    {
+        return;
+    }
+
+    TArray<FROPPendingAbilityClientEvent> PendingEvents;
+    ASC->TakePendingAbilityServerEvents(CurrentSpecHandle, CurrentActivationInfo.GetActivationPredictionKey(), PendingEvents);
+
+    for (const FROPPendingAbilityClientEvent& PendingEvent : PendingEvents)
+    {
+        /* 콜백에서 어빌리티가 끝났으면 나머지는 버린다 */
+        if (!IsActive())
+        {
+            break;
+        }
+
+        ReceiveServerEvent(PendingEvent.EventTag, PendingEvent.Payload);
     }
 }
 

@@ -15,6 +15,7 @@ class UROPEquipmentActorComponent;
 class UROPActionGroupComponent;
 class UROPDefenseWindowComponent;
 class UROPMaterialVaryingComponent;
+class UROPCapsuleComponent;
 class UMaterialInterface;
 class UROPItemData;
 class UAnimMontage;
@@ -93,6 +94,7 @@ protected:
     /**
      * 기절·사망한 동안 캐릭터 캡슐이 Pawn 채널을 무시하게 한다 (다른 플레이어·몬스터가 밟고 지나감, 시체가 길을 막지 않음).
      * 캡슐 콜리전 자체는 끄지 않는다 (바닥·벽 판정과 루트 모션 이동은 그대로).
+     * 상태는 캡슐(UROPCapsuleComponent)이 관리한다. 여기는 전달만 한다.
      * 기절·사망 태그가 복제되므로, 태그 변화에서 부르면 서버와 모든 클라이언트에서 같이 바뀐다.
      * (플레이어 = 상호작용 상태 갱신에서, 몬스터 = 자기 ASC의 태그 이벤트에서 부른다)
      */
@@ -106,9 +108,13 @@ public:
      * Pop은 그 ID가 목록에 있을 때만 하나 뺀다 (시작을 적용하지 않은 재생의 끝이 다른 재생의 구간을 닫지 않게).
      * 몽타주가 재생되는 모든 머신(서버, 조작 중인 클라이언트, 다른 클라이언트)에서 각자 바뀐다.
      * 캡슐 응답은 두 캡슐 중 약한 쪽을 따르므로 이쪽만 무시해도 상대 캡슐과 서로 통과한다.
+     * 상태는 캡슐(UROPCapsuleComponent)이 관리한다 : 구간이 끝날 때 다른 캐릭터와 겹쳐 있으면 떨어질 때까지 통과를 이어 간다.
      */
     void PushMoveCollisionDisable(int32 SourceId);
     void PopMoveCollisionDisable(int32 SourceId);
+
+    /* 루트 캡슐 (생성자에서 ACharacter의 기본 캡슐 자리에 UROPCapsuleComponent를 쓴다) */
+    UROPCapsuleComponent* GetROPCapsuleComponent() const;
 
 public:
     /**
@@ -133,9 +139,6 @@ public:
     void GetCopyMeshComponents(TArray<UMeshComponent*>& OutComponents) const;
 
 private:
-    /* 기절·사망 또는 충돌 끄기 구간이면 캡슐의 Pawn 응답을 Ignore로, 둘 다 아니면 원래 응답으로 */
-    void RefreshCapsulePawnIgnore();
-
     /* 숨김 구간이 하나라도 있으면 메시·장비를 숨기고, 없으면 숨긴 것만 되돌린다 */
     void RefreshMeshHidden();
 
@@ -148,14 +151,6 @@ private:
 #pragma endregion
 
 private:
-    /* Pawn 무시 이유 : 기절·사망 중인지, 열려 있는 충돌 끄기 구간들의 출처(몽타주 인스턴스 ID) */
-    bool bIgnoringPawnWhileDowned = false;
-    TArray<int32> MoveCollisionDisableSources;
-
-    /* 지금 캡슐이 Pawn을 무시하게 바꿔 둔 상태인지, 바꾸기 전 캡슐의 Pawn 응답 */
-    bool bCapsulePawnIgnored = false;
-    TEnumAsByte<ECollisionResponse> SavedCapsulePawnResponse = ECR_Block;
-
     /* 메시 숨김 : 열려 있는 숨김 구간들의 출처, 숨김 구간이 숨긴 메시 컴포넌트들(원래 숨겨져 있던 것은 넣지 않아 되돌리지 않는다) */
     TArray<int32> HideMeshSources;
     TArray<TWeakObjectPtr<UMeshComponent>> MeshesHiddenByNotify;

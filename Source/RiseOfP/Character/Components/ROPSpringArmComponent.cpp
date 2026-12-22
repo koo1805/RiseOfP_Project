@@ -9,13 +9,6 @@ UROPSpringArmComponent::UROPSpringArmComponent()
 
 void UROPSpringArmComponent::PushLagOverride(int32 SourceId, float InCameraLagSpeed, float InCameraRotationLagSpeed)
 {
-    if (!bHasSavedLag)
-    {
-        SavedCameraLagSpeed = CameraLagSpeed;
-        SavedCameraRotationLagSpeed = CameraRotationLagSpeed;
-        bHasSavedLag = true;
-    }
-
     FLagOverride& Override = LagOverrides.AddDefaulted_GetRef();
     Override.SourceId = SourceId;
     Override.CameraLagSpeed = InCameraLagSpeed;
@@ -38,22 +31,51 @@ void UROPSpringArmComponent::PopLagOverride(int32 SourceId)
     }
 }
 
+void UROPSpringArmComponent::SetMinRotationLagSpeed(float InMinRotationLagSpeed)
+{
+    const float NewMin = FMath::Max(0.f, InMinRotationLagSpeed);
+    if (FMath::IsNearlyEqual(MinRotationLagSpeed, NewMin))
+    {
+        return;
+    }
+
+    MinRotationLagSpeed = NewMin;
+    RefreshLagOverride();
+}
+
 void UROPSpringArmComponent::RefreshLagOverride()
 {
+    const bool bAnyRequest = !LagOverrides.IsEmpty() || MinRotationLagSpeed > 0.f;
+
+    /* 첫 요청이 올 때 원래 값을 기억한다 */
     if (!bHasSavedLag)
     {
-        return;
+        if (!bAnyRequest)
+        {
+            return;
+        }
+
+        SavedCameraLagSpeed = CameraLagSpeed;
+        SavedCameraRotationLagSpeed = CameraRotationLagSpeed;
+        bHasSavedLag = true;
     }
 
-    if (LagOverrides.IsEmpty())
+    float NewLagSpeed = SavedCameraLagSpeed;
+    float NewRotationLagSpeed = SavedCameraRotationLagSpeed;
+
+    if (!LagOverrides.IsEmpty())
     {
-        CameraLagSpeed = SavedCameraLagSpeed;
-        CameraRotationLagSpeed = SavedCameraRotationLagSpeed;
-        bHasSavedLag = false;
-        return;
+        const FLagOverride& Top = LagOverrides.Last();
+        NewLagSpeed = Top.CameraLagSpeed > 0.f ? Top.CameraLagSpeed : SavedCameraLagSpeed;
+        NewRotationLagSpeed = Top.CameraRotationLagSpeed > 0.f ? Top.CameraRotationLagSpeed : SavedCameraRotationLagSpeed;
     }
 
-    const FLagOverride& Top = LagOverrides.Last();
-    CameraLagSpeed = Top.CameraLagSpeed > 0.f ? Top.CameraLagSpeed : SavedCameraLagSpeed;
-    CameraRotationLagSpeed = Top.CameraRotationLagSpeed > 0.f ? Top.CameraRotationLagSpeed : SavedCameraRotationLagSpeed;
+    /* 최소 회전 속도는 덮어쓰기 요청과 상관없이 더 빠른 쪽으로만 적용된다 */
+    CameraLagSpeed = NewLagSpeed;
+    CameraRotationLagSpeed = FMath::Max(NewRotationLagSpeed, MinRotationLagSpeed);
+
+    if (!bAnyRequest)
+    {
+        bHasSavedLag = false;
+    }
 }

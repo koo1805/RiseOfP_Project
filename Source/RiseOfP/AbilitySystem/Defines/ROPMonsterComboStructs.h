@@ -28,18 +28,6 @@ enum class EROPMonsterLinkHitType : uint8
 };
 
 /**
- * 콤보 연결에 붙이는 확장 데이터의 부모 (내용 없음).
- * 연결(FROPComboLink)이 TInstancedStruct로 하나 가질 수 있다. 플레이어 연결은 비워 둔다.
- * 쓰는 쪽이 자식 구조체를 만들어 넣는다 (예 : 몬스터 연결 = FROPMonsterComboLinkExtension, ROPMonsterComboStructs.h).
- * 이 헤더(플레이어와 같이 쓰는 헤더)는 자식 구조체의 내용을 모른다.
- */
-USTRUCT(BlueprintType)
-struct FROPComboLinkExtension
-{
-    GENERATED_BODY()
-};
-
-/**
  * 몬스터 콤보 연결의 확장 데이터 (FROPComboLink::Extension에 넣는다).
  * 원작 LAnimNotifyState_NPCSkillLink의 SkillLinkOverride에 대응한다.
  *

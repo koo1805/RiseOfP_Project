@@ -1,0 +1,28 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include <CoreMinimal.h>
+#include <GameplayTagContainer.h>
+#include <AbilitySystem/Defines/ROPAbilityStructs.h>
+#include "ROPPlayerComboStructs.generated.h"
+
+/**
+ * 콤보 연결의 확장 데이터 : 이 연결은 "내가 남긴 표식"이 살아 있어야 넘어갈 수 있다 (FROPComboLink::Extension에 넣는다).
+ *
+ * 표식 = 공격에 맞은 대상에게 서버가 거는 GE (부여 태그 State.Mark.*, 건 사람은 GE의 Instigator).
+ * 표식이 있는지는 서버만 정확히 알므로, 이 확장이 붙은 몽타주 끝 연결은 서버가 정해 클라이언트에 알린다
+ * (UROPGA_ComboAttackBase의 "서버가 정하는 몽타주 끝 연결").
+ *
+ * 예 : 장미검 페이블아츠 3타 -> 마무리 (원작 3타 몽타주의 ApplyCommmand RoseSword_HitCheck).
+ *      같은 동작에 이 확장이 없는 몽타주 끝 연결을 아래에 두면 표식이 없을 때 그쪽(실패 동작)으로 간다.
+ */
+USTRUCT(BlueprintType)
+struct FROPMarkComboLinkExtension : public FROPComboLinkExtension
+{
+    GENERATED_BODY()
+
+    /* 살아 있어야 하는 표식 (표식 GE가 부여하는 태그) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "State.Mark"))
+    FGameplayTag RequiredMarkTag;
+};

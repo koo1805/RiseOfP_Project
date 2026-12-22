@@ -141,6 +141,11 @@ namespace ROPGameplayTags
     /* 뒤로 회피하는 중 (잠금 없는 뒤 대시, 뒤 구르기). 회피 -> 공격의 시작 동작을 고를 때 쓴다 (원작 E_BACK_DASH) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dodge_Back);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_TargetLock);
+    /* 표식 : 공격에 맞아 남은 표시 (서버가 맞은 쪽에 GE로 부여, 모든 클라이언트에 복제. 건 사람은 GE의 Instigator).
+       RoseSword.Blade / Handle = 장미검 페이블아츠 날 / 손잡이가 남기는 장미 표식 (원작 발사체 Rosesword_Fable_BLD / HND) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark_RoseSword_Blade);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark_RoseSword_Handle);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
@@ -195,6 +200,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableHandle);
     /* 몽타주가 끝까지 재생된 순간 (몽타주에 노티파이로 놓지 않는다). 콤보 표에서 입력 없이 이 구간을 단 연결 = 끝나면 이어 재생할 동작 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_MontageEnd);
+    /* 서버가 정하는 몽타주 끝 연결의 결정 시점 (몽타주에 이 태그의 입력 구간 노티파이를 놓는다. 입력과는 무관).
+       이 구간이 열리는 순간 조건이 충족돼 있지 않으면 몽타주 끝을 기다리지 않고 바로 조건 없는 연결(실패 쪽)로 넘어간다.
+       조건이 충족돼 있으면 몽타주를 끝까지 재생한 뒤 이어 간다. (원작 장미검 페이블 3타의 ApplyCommmand RoseSword_HitCheck 시점) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FollowUpCheck);
     /* 이동 허용 구간 (원작 AllowInput_Move). 이 구간이 열려 있을 때 이동 입력이 있으면 실행 중인 동작을 끝내고 평소 이동으로 돌아간다.
        (넘어갈 다음 동작이 없다는 점이 Apply 구간과 다르다. UROPCharacterMovementComponent의 Move Cancel 참고) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Allow);
@@ -272,6 +281,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo_Advance);
+    /* 서버 -> 조작 중인 클라이언트 : 몽타주 끝에서 이어 갈 동작을 서버가 정했다 (서버만 아는 조건으로 갈리는 연결. FROPComboFollowUpPayload) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Combo_FollowUp);
+    /* 표식 기폭 (UROPAnimNotify_DetonateMark, 서버) : OptionalObject = 보낸 노티파이 (표식 태그 / 히트 데이터 행 / 반경) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Mark_Detonate);
     /* 회피 중 다시 회피 / 구르기 요청 (조작 중인 클라이언트 -> 서버의 같은 어빌리티. FROPDodgeChainPayload) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Dodge_Chain);
     /* 별바라기 사용을 끝냄 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer) */
@@ -393,6 +406,15 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitZone_Part_WeakPoint);
 #pragma endregion
 
+#pragma region [HitFx]
+    /* 피격 FX 큐에 실어 보내는 상황 표시 : 일반 가드로 막음 (없으면 그대로 맞음) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard);
+    /* 피격 FX 큐에 실어 보내는 선택 : 맞은 캐릭터가 움찔한다 (방향 = NormalizedMagnitude 오른쪽, RawMagnitude 앞) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_Additive);
+    /* 피격 FX 큐에 실어 보내는 선택 : FX는 띄우지 않는다 (움찔만) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_NoFx);
+#pragma endregion
+
 #pragma region [GameplayCue]
     /* 피격 움찔 애디티브 (BS_Endure). 서버가 맞은 캐릭터 ASC로 실행 -> 각 클라이언트가 PlayHitAdditive
        파라미터 : Normal = (오른쪽, 앞, 0) 피격 방향, RawMagnitude = 재생 속도 */
@@ -401,5 +423,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_PerfectGuard);
     /* 퓨리 공격을 퍼펙트 가드 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_PerfectGuard_Fury);
+    /* 장미 표식 폭발 (날 페이블 마무리). 한 번 실행하는 큐 : Location = 폭발 중심, RawMagnitude = 반경(cm). 대상(표식이 붙어 있던 캐릭터)의 ASC에서 실행한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Mark_RoseSword_Explode);
+    /* 장미 표식 폭발 (손잡이 페이블). 원작은 FX 없이 소리만 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Mark_RoseSword_ExplodeHandle);
+    /* 피격 FX (타격이 확정될 때 서버가 맞은 캐릭터 ASC에서 실행). 클라이언트가 피격 FX 표를 보고 FX를 고른다 : Location = 맞은 지점, Normal = 공격 쪽 방향, GameplayEffectLevel = 세기, AggregatedSourceTags = 공격 종류 (+ HitFx.Event.Guard) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_HitFx);
 #pragma endregion
 }

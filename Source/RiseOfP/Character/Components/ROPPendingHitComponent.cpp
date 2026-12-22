@@ -308,6 +308,8 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
             EndGuardHold();
         }
         UROPGA_HitReact::SendGuardReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow, bGuardBroken);
+
+        ExecuteGuardCue(PendingHit);
     }
 
     // 피격 리액션 : 그대로 맞았을 때만
@@ -461,6 +463,30 @@ void UROPPendingHitComponent::ExecutePerfectGuardCue(const FPendingHit& PendingH
     const bool bFuryAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bFuryAttack;
     ASC->ExecuteGameplayCue(
         bFuryAttack ? ROPGameplayTags::GameplayCue_Character_PerfectGuard_Fury : ROPGameplayTags::GameplayCue_Character_PerfectGuard, CueParameters);
+}
+
+void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit) const
+{
+    if (nullptr == PendingHit.SkillHitRow || PendingHit.SkillHitRow->bIgnoreHitFx)
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    if (nullptr == ASC)
+    {
+        return;
+    }
+
+    FGameplayCueParameters CueParameters;
+    CueParameters.Location = PendingHit.HitResult.ImpactPoint;
+    CueParameters.Normal = PendingHit.HitResult.DirectionToAttack;
+    CueParameters.GameplayEffectLevel = static_cast<int32>(PendingHit.SkillHitRow->HitFxLevel);
+    CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
+    CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
+    CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard);
+
+    ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }
 
 bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) const

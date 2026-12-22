@@ -3,6 +3,7 @@
 
 #include "ROPCharacterBase.h"
 #include <Character/Components/ROPCharacterMovementComponent.h>
+#include <Character/Components/ROPCapsuleComponent.h>
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
@@ -21,7 +22,9 @@
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
-    :Super(ObjectInitializer.SetDefaultSubobjectClass<UROPCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
+    :Super(ObjectInitializer
+        .SetDefaultSubobjectClass<UROPCharacterMovementComponent>(ACharacter::CharacterMovementComponentName)
+        .SetDefaultSubobjectClass<UROPCapsuleComponent>(ACharacter::CapsuleComponentName))
 {
     MotionWarpingComponent = CreateDefaultSubobject<UMotionWarpingComponent>(TEXT("MotionWarpingComponent"));
     checkf(MotionWarpingComponent, TEXT("Invalid MotionWarpingComponent"));
@@ -121,55 +124,31 @@ bool AROPCharacterBase::IsDownedOrDead() const
 
 void AROPCharacterBase::SetIgnorePawnWhileDowned(bool bIgnore)
 {
-    if (bIgnoringPawnWhileDowned == bIgnore)
+    if (UROPCapsuleComponent* CapsuleComp = GetROPCapsuleComponent())
     {
-        return;
+        CapsuleComp->SetIgnorePawnWhileDowned(bIgnore);
     }
-
-    bIgnoringPawnWhileDowned = bIgnore;
-    RefreshCapsulePawnIgnore();
 }
 
 void AROPCharacterBase::PushMoveCollisionDisable(int32 SourceId)
 {
-    MoveCollisionDisableSources.Add(SourceId);
-    RefreshCapsulePawnIgnore();
+    if (UROPCapsuleComponent* CapsuleComp = GetROPCapsuleComponent())
+    {
+        CapsuleComp->PushMoveCollisionDisable(SourceId);
+    }
 }
 
 void AROPCharacterBase::PopMoveCollisionDisable(int32 SourceId)
 {
-    if (MoveCollisionDisableSources.RemoveSingle(SourceId) > 0)
+    if (UROPCapsuleComponent* CapsuleComp = GetROPCapsuleComponent())
     {
-        RefreshCapsulePawnIgnore();
+        CapsuleComp->PopMoveCollisionDisable(SourceId);
     }
 }
 
-void AROPCharacterBase::RefreshCapsulePawnIgnore()
+UROPCapsuleComponent* AROPCharacterBase::GetROPCapsuleComponent() const
 {
-    const bool bShouldIgnore = bIgnoringPawnWhileDowned || MoveCollisionDisableSources.Num() > 0;
-    if (bCapsulePawnIgnored == bShouldIgnore)
-    {
-        return;
-    }
-
-    UCapsuleComponent* CapsuleComp = GetCapsuleComponent();
-    if (!CapsuleComp)
-    {
-        return;
-    }
-
-    bCapsulePawnIgnored = bShouldIgnore;
-
-    if (bShouldIgnore)
-    {
-        /* 원래 응답을 기억했다가 되돌린다 (프로필이 바뀌어도 그 값 그대로 복구) */
-        SavedCapsulePawnResponse = CapsuleComp->GetCollisionResponseToChannel(ECC_Pawn);
-        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-    }
-    else
-    {
-        CapsuleComp->SetCollisionResponseToChannel(ECC_Pawn, SavedCapsulePawnResponse);
-    }
+    return Cast<UROPCapsuleComponent>(GetCapsuleComponent());
 }
 
 void AROPCharacterBase::PushHideMesh(int32 SourceId)

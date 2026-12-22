@@ -184,6 +184,12 @@ EDataValidationResult UROPActionGroupData::ValidateComboData(const FROPComboData
                     continue;
                 }
 
+                /* 몽타주 끝 연결은 위에서부터 넘어갈 수 있는 첫 연결을 고르므로 여럿 있어도 된다 (조건이 맞으면 A, 아니면 B) */
+                if (Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd)
+                {
+                    continue;
+                }
+
                 if (Links[Other].InputTag == Link.InputTag && Links[Other].ApplyWindowTag == Link.ApplyWindowTag)
                 {
                     Context.AddError(FText::FromString(FString::Printf(TEXT("%s Steps '%s' : duplicate link (%s, %s)"), Label,

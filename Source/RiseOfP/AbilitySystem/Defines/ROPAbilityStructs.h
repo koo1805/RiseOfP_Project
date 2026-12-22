@@ -12,7 +12,6 @@
 
 class UROPGameplayAbility;
 class UGameplayEffect;
-struct FROPComboLinkExtension;
 
 USTRUCT(BlueprintType)
 struct FROPAbilityGrantInfo
@@ -144,6 +143,19 @@ struct FROPDodgeChainPayload
     /* 클라이언트 기준 몇 번째 이어 가기인지 (0부터). 서버 값과 다르면 서로 다른 단계에 있다는 뜻이므로 거부한다 */
     UPROPERTY()
     int32 ChainCount = 0;
+};
+
+/**
+ * 콤보 연결에 붙이는 확장 데이터의 부모 (내용 없음).
+ * 연결(FROPComboLink)이 TInstancedStruct로 하나 가질 수 있다. 조건이 없는 연결은 비워 둔다.
+ * 쓰는 쪽이 자식 구조체를 만들어 넣는다. 이 헤더(플레이어·몬스터가 같이 쓰는 헤더)는 자식 구조체의 내용을 모른다.
+ *  - 플레이어 : ROPPlayerComboStructs.h (예 : FROPMarkComboLinkExtension = 표식이 있어야 넘어가는 연결)
+ *  - 몬스터   : ROPMonsterComboStructs.h (FROPMonsterComboLinkExtension = 거리·각도·확률 조건)
+ */
+USTRUCT(BlueprintType)
+struct FROPComboLinkExtension
+{
+    GENERATED_BODY()
 };
 
 /* 콤보 동작 하나에서 다음 동작으로 가는 연결 */
@@ -279,6 +291,25 @@ struct FROPComboAdvancePayload
     /* 클라이언트 기준 몇 번째 넘김인지 (0부터). 서버 값과 다르면 서로 다른 단계에 있다는 뜻이므로 거부한다 */
     UPROPERTY()
     int32 AdvanceCount = 0;
+};
+
+/* 몽타주 끝에서 이어 갈 동작을 서버가 정했을 때 조작 중인 클라이언트로 보내는 내용 (Event.Ability.Combo.FollowUp) */
+USTRUCT()
+struct FROPComboFollowUpPayload
+{
+    GENERATED_BODY()
+
+    /* 어느 동작의 몽타주 끝에 대한 결정인지 */
+    UPROPERTY()
+    FName FromAction;
+
+    /* 그 동작에 있을 때의 넘김 횟수 (서버 기준). 클라이언트가 같은 단계의 결정인지 확인하는 데 쓴다 */
+    UPROPERTY()
+    int32 AdvanceCount = 0;
+
+    /* 이어 갈 동작 */
+    UPROPERTY()
+    FName NextAction;
 };
 
 /* 회피 방향. 발동하는 순간 조작 중인 클라이언트가 정해서 발동 요청에 실어 보낸다 (FROPGameplayAbilityTargetData_Dodge) */
