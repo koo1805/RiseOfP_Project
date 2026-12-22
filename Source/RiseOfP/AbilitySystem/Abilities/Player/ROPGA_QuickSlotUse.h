@@ -91,9 +91,9 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "UseItem")
     FName HoldUseItemMontageName = TEXT("HoldUseItem");
 
-    /* 아이템 사용 몽타주 재생 속도 */
+    /* 아이템 사용 몽타주 재생 속도 (배율) */
     UPROPERTY(EditDefaultsOnly, Category = "UseItem", meta = (ClampMin = "0.1"))
-    float UseItemMontagePlayRate = 0.8f;
+    float UseItemMontagePlayRate = 1.0f;
 
     /* Hold 사용을 정상 종료(입력 뗌)했을 때 1개 소모할지 */
     UPROPERTY(EditDefaultsOnly, Category = "UseItem")
