@@ -108,6 +108,14 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard", meta = (ClampMin = "0.0", Units = "s"))
     float GuardKnockbackDuration = 0.0f;
+
+    // 막았을 때 가드 피격 종류 -> 가드 피격 몽타주
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
+    EROPGuardAttackType GuardAttackType = EROPGuardAttackType::Normal;
+
+    // 어느 방향에서 맞아도 가드 가능 (가드 각도 무시)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Guard")
+    bool bAllow360Guard = false;
 #pragma endregion
 
 #pragma region[Stamina]

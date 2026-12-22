@@ -3,12 +3,14 @@
 
 #include "Character/Components/ROPPendingHitComponent.h"
 #include <AbilitySystem/Abilities/Common/ROPGA_ComboAttackBase.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <Item/Data/Property/ROPItemProperty.h>
 
 #include <Engine/World.h>
 #include <Engine/NetConnection.h>
@@ -18,8 +20,7 @@
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
 #include <GameplayEffect.h>
-#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
-#include <Item/Data/Property/ROPItemProperty.h>
+#include <TimerManager.h>
 
 namespace
 {
@@ -120,13 +121,39 @@ void UROPPendingHitComponent::AddPendingHit(const FGameplayEffectSpecHandle& Spe
     {
         UE_LOG(LogROPAbility, Log, TEXT("PendingHit Add : %s -> %s (Bone : %s, M0 : %.3f, M1 : %.3f, RTT : %.0f ms (Raw : %.0f ms), Pending : %d)"),
             *GetNameSafe(HitResult.Attacker.Get()), *GetNameSafe(GetOwner()), *HitResult.HitBone.ToString(),
-            PendingHit.HitTime, PendingHit.QueryTime, RoundTripTime * 1000.f, RawRoundTripTime * 1000.f, PendingHits.Num());
+            PendingHit.HitTime, PendingHit.QueryTime, RoundTripTime * 1000.0f, RawRoundTripTime * 1000.0f, PendingHits.Num());
     }
 
     SetComponentTickEnabled(true);
 
     // 지연이 없으면 바로 확정 (리슨 호스트 등..)
     ProcessPendingHits();
+}
+
+void UROPPendingHitComponent::HoldGuardAfterReact()
+{
+    EndGuardHold();
+
+    UWorld* World = GetWorld();
+    UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetOwner());
+    const float RoundTripTime = GetOwnerRoundTripTime();
+    if (nullptr == World || nullptr == DefenseWindow || RoundTripTime <= 0.0f)
+    {
+        return;
+    }
+
+    // 왕복 지연 + 이동 패킷 간격
+    constexpr float MoveInterval = 0.05f;
+    const float HoldTime = FMath::Min(RoundTripTime + MoveInterval, MaxGuardHoldTime);
+    if (HoldTime <= 0.0f)
+    {
+        return;
+    }
+
+    DefenseWindow->OpenDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+    bGuardHoldOpened = true;
+
+    World->GetTimerManager().SetTimer(GuardHoldTimerHandle, this, &ThisClass::EndGuardHold, HoldTime, false);
 }
 
 void UROPPendingHitComponent::ProcessPendingHits()
@@ -215,7 +242,7 @@ EROPPendingHitResult UROPPendingHitComponent::ResolvePendingHit(const FPendingHi
     return EROPPendingHitResult::Hit;
 }
 
-void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow) const
+void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow)
 {
     const EROPPendingHitResult Result = ResolvePendingHit(PendingHit);
 
@@ -230,11 +257,17 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
     // 그대로 맞음 : 데미지 전부 / 가드 : 스태미나 데미지 + 줄어든 데미지
     if (EROPPendingHitResult::Hit == Result)
     {
+        EndGuardHold();
         UROPGA_ComboAttackBase::ApplyHitDamageSpec(PendingHit.SpecHandle, GetOwner());
     }
     else if (EROPPendingHitResult::Guarded == Result)
     {
-        ApplyGuardedHit(PendingHit);
+        const bool bGuardBroken = ApplyGuardedHit(PendingHit);
+        if (bGuardBroken)
+        {
+            EndGuardHold();
+        }
+        UROPGA_HitReact::SendGuardReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow, bGuardBroken);
     }
 
     // 피격 리액션 : 그대로 맞았을 때만
@@ -250,6 +283,26 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
     }
 
     OnPendingHitResolved.Broadcast(PendingHit.HitResult, PendingHit.SkillHitRow, Result);
+}
+
+void UROPPendingHitComponent::EndGuardHold()
+{
+    if (false == bGuardHoldOpened)
+    {
+        return;
+    }
+
+    if (UWorld* World = GetWorld())
+    {
+        World->GetTimerManager().ClearTimer(GuardHoldTimerHandle);
+    }
+
+    if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetOwner()))
+    {
+        DefenseWindow->CloseDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+    }
+
+    bGuardHoldOpened = false;
 }
 
 void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const
@@ -276,7 +329,7 @@ void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& Pe
             *GetNameSafe(GetOwner()), *GetNameSafe(PendingHit.HitResult.Attacker.Get()), *PendingHit.HitResult.SkillHitRowName.ToString(), Gain);
     }
 
-    if (Gain <= 0.f)
+    if (Gain <= 0.0f)
     {
         return;
     }
@@ -300,6 +353,12 @@ bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingH
         return false;
     }
 
+    // 모든 방향에서 막을 수 있는 공격
+    if (nullptr != PendingHit.SkillHitRow && PendingHit.SkillHitRow->bAllow360Guard)
+    {
+        return true;
+    }
+
     // 확정 시점의 방향 = 피격자 화면에서 공격이 닿은 때의 방향
     const FVector ToAttack = Attacker ? (Attacker->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D() : PendingHit.HitResult.DirectionToAttack.GetSafeNormal2D();
 
@@ -313,26 +372,32 @@ bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingH
     return Dot >= FMath::Cos(FMath::DegreesToRadians(GuardHalfAngle));
 }
 
-void UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) const
+bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) const
 {
     const FROPItemProperty_WeaponInfo* WeaponInfo = UROPGameplayFunctionLibrary::GetEquippedWeaponInfo(GetOwner());
-    const float DamageReduction = WeaponInfo ? WeaponInfo->PhysicalReduction / 100.f : 0.f;
-    const float StaminaReduction = WeaponInfo ? WeaponInfo->GuardStaminaReduction / 100.f : 0.f;
+    const float DamageReduction = WeaponInfo ? WeaponInfo->PhysicalReduction / 100.0f : 0.0f;
+    const float StaminaReduction = WeaponInfo ? WeaponInfo->GuardStaminaReduction / 100.0f : 0.0f;
 
     const float StaminaDamage = ApplyGuardStaminaDamage(PendingHit, StaminaReduction);
 
-    // 임시 계산식 : 데미지 x (1 - 무기 감소율) x 관통 배율, 원래 데미지를 넘지 않음
-    const float PenetrationRatio = PendingHit.SkillHitRow ? PendingHit.SkillHitRow->GuardPenetrationRatio : 1.f;
-    const float DamageScale = FMath::Clamp((1.f - DamageReduction) * PenetrationRatio, 0.f, 1.f);
+    // 가드 브레이크 : 가드를 깨는 공격 | 이번 가드로 스태미나가 0 (조건은 추정)
+    const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    const float Stamina = ASC ? ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) : 0.0f;
+    const bool bGuardBreakAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bGuardBreakAttack;
+    const bool bGuardBroken = bGuardBreakAttack || (StaminaDamage > 0.0f && Stamina <= 0.0f);
 
-    float Damage = 0.f;
+    // 임시 계산식 : 데미지 x (1 - 무기 감소율) x 관통 배율, 원래 데미지를 넘지 않음
+    const float PenetrationRatio = PendingHit.SkillHitRow ? PendingHit.SkillHitRow->GuardPenetrationRatio : 1.0f;
+    const float DamageScale = FMath::Clamp((1.0f - DamageReduction) * PenetrationRatio, 0.0f, 1.0f);
+
+    float Damage = 0.0f;
     if (PendingHit.SpecHandle.IsValid())
     {
         // 원본 스펙은 그대로 두고 복사본의 데미지만 바꿈
         FGameplayEffectSpecHandle GuardSpec(new FGameplayEffectSpec(*PendingHit.SpecHandle.Data.Get()));
-        Damage = GuardSpec.Data->GetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, false, 0.f) * DamageScale;
+        Damage = GuardSpec.Data->GetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, false, 0.0f) * DamageScale;
 
-        if (Damage > 0.f)
+        if (Damage > 0.0f)
         {
             GuardSpec.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Damage);
             UROPGA_ComboAttackBase::ApplyHitDamageSpec(GuardSpec, GetOwner());
@@ -341,12 +406,13 @@ void UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) con
 
     if (IsPendingHitDebugEnabled())
     {
-        const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
-        const float Stamina = ASC ? ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) : 0.f;
-        UE_LOG(LogROPAbility, Log, TEXT("Guarded : %s <- %s (Row : %s, Scale : %.3f, Damage : %.1f, StaminaDamage : %.1f, Stamina : %.1f)"),
+        UE_LOG(LogROPAbility, Log, TEXT("Guarded : %s <- %s (Row : %s, Scale : %.3f, Damage : %.1f, StaminaDamage : %.1f, Stamina : %.1f%s)"),
             *GetNameSafe(GetOwner()), *GetNameSafe(PendingHit.HitResult.Attacker.Get()),
-            *PendingHit.HitResult.SkillHitRowName.ToString(), DamageScale, Damage, StaminaDamage, Stamina);
+            *PendingHit.HitResult.SkillHitRowName.ToString(), DamageScale, Damage, StaminaDamage, Stamina,
+            bGuardBroken ? TEXT(", Break") : TEXT(""));
     }
+
+    return bGuardBroken;
 }
 
 float UROPPendingHitComponent::ApplyGuardStaminaDamage(const FPendingHit& PendingHit, float StaminaReduction) const
@@ -354,20 +420,20 @@ float UROPPendingHitComponent::ApplyGuardStaminaDamage(const FPendingHit& Pendin
     UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
     if (!GuardStaminaCostEffectClass || nullptr == ASC || nullptr == ASC->GetSet<UROPAttributeSetPlayer>())
     {
-        return 0.f;
+        return 0.0f;
     }
 
-    const float Ratio = PendingHit.SkillHitRow ? PendingHit.SkillHitRow->GuardStaminaDamageRatio : 1.f;
-    const float StaminaDamage = GuardStaminaDamageBase * Ratio * FMath::Clamp(1.f - StaminaReduction, 0.f, 1.f);
-    if (StaminaDamage <= 0.f)
+    const float Ratio = PendingHit.SkillHitRow ? PendingHit.SkillHitRow->GuardStaminaDamageRatio : 1.0f;
+    const float StaminaDamage = GuardStaminaDamageBase * Ratio * FMath::Clamp(1.0f - StaminaReduction, 0.0f, 1.0f);
+    if (StaminaDamage <= 0.0f)
     {
-        return 0.f;
+        return 0.0f;
     }
 
-    const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(GuardStaminaCostEffectClass, 1.f, ASC->MakeEffectContext());
+    const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(GuardStaminaCostEffectClass, 1.0f, ASC->MakeEffectContext());
     if (false == SpecHandle.IsValid())
     {
-        return 0.f;
+        return 0.0f;
     }
 
     // Stamina에 더하는 GE라 음수로 넣음
@@ -396,7 +462,7 @@ float UROPPendingHitComponent::GetOwnerRoundTripTime() const
     const APlayerController* PlayerController = OwnerPawn ? Cast<APlayerController>(OwnerPawn->GetController()) : nullptr;
     const UNetConnection* Connection = PlayerController ? PlayerController->GetNetConnection() : nullptr;
 
-    return Connection ? Connection->AvgLag : 0.f;
+    return Connection ? Connection->AvgLag : 0.0f;
 }
 
 void UROPPendingHitComponent::OnClientMoveTimeStampReset(float ResetAmount)

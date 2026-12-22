@@ -111,6 +111,10 @@ private:
     // 다운 태그(State.Reaction.Down) 붙이기/떼기 (서버·조작 중인 클라이언트 각자 루즈 태그)
     void SetDownTag(bool bAdd);
 
+    // 가드 피격 상태 시작/끝 : 이동 정지(서버/클라이언트 각자) + 가드 구간 유지(서버만, 가드 브레이크 제외)
+    void BeginGuardReact(EROPHitMotionType HitMotion);
+    void EndGuardReact();
+
     // 몽타주 끝 / 블렌드 아웃 / 끊김 -> Ability 종료
     UFUNCTION()
     void OnHitReactMontageEnded();
@@ -134,6 +138,9 @@ public:
     // 피격 이벤트 보내기 (서버) : 데미지를 적용한 뒤 부름 -> 움찔 Cue는 맞을 때마다(사망/기절/몽타주 없는 모션 제외), 피격 몽타주 이벤트는 판정이 Montage일 때만 보냄
     static void SendHitReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
+    // 가드 피격 이벤트 보내기 (서버) : 가드로 확정된 뒤 부름 -> 강인도/슈퍼아머 판정 없이 가드 피격 / 가드 브레이크 몽타주
+    static void SendGuardReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bGuardBroken);
+
     // EventMagnitude <-> 피격 모션/방향 (모션 x 4 + 방향)
     static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection);
     static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection);
@@ -154,6 +161,9 @@ private:
 
     EROPDownStage DownStage = EROPDownStage::None;
     uint8 bDownTagAdded : 1 = false;
+
+    uint8 bGuardImmobileAdded : 1 = false;
+    uint8 bGuardWindowOpened : 1 = false;
 
     FDelegateHandle GuardInputTagHandle;
 };

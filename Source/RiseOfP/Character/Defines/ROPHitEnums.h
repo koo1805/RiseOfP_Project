@@ -59,9 +59,17 @@ enum class EROPHitMotionType : uint8
 
     // 와이어로 끌어당김
     WirePulling,
+
+    // 가드 피격 (히트 데이터에는 쓰지 않음, 가드 성공 때 서버가 고름)
+    GuardHit UMETA(Hidden),
+    GuardHitStrong UMETA(Hidden),
+    GuardHitHeavy UMETA(Hidden),
+
+    // 가드 브레이크
+    GuardBreak UMETA(Hidden),
 };
 
-// 히트가 맞힐 수 있는 대상 (원작 _hostile_type)
+// 히트가 맞힐 수 있는 대상
 UENUM(BlueprintType)
 enum class EROPHitHostileType : uint8
 {
@@ -82,4 +90,13 @@ enum class EROPHitHostileType : uint8
 
     // 자기 자신 (Dash_Fall_Col 등 데미지 0인 자기 판정)
     Self,
+};
+
+// 막았을 때 가드 피격 종류
+UENUM(BlueprintType)
+enum class EROPGuardAttackType : uint8
+{
+    Normal,
+    Strong,
+    Heavy,
 };

@@ -70,6 +70,9 @@ public:
     // Hit를 보류 목록에 넣음 -> 빈 Spec(데미지 0)도 넣음 : 확정 때 HP 데미지만 건너뛰고 피격 리액션은 그대로
     void AddPendingHit(const FGameplayEffectSpecHandle& SpecHandle, const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
+    // 가드 피격이 가드 입력으로 끝남 (서버) : 클라이언트의 가드 재개가 도착할 때까지 가드 구간 유지
+    void HoldGuardAfterReact();
+
 private:
     // 보류중인 Hit 정보
     struct FPendingHit
@@ -90,7 +93,10 @@ private:
     EROPPendingHitResult ResolvePendingHit(const FPendingHit& PendingHit) const;
 
     // 확정 : 데미지 스펙 적용
-    void ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow) const;
+    void ConfirmPendingHit(const FPendingHit& PendingHit, bool bTimedOut, double ServerNow);
+
+    // 가드 구간 유지 끝
+    void EndGuardHold();
 
     // 퍼펙트 가드 성공 : 막은 플레이어(소유자)에게 든 무기의 FableGainOnPerfectGuard만큼 페이블을 채움
     void ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const;
@@ -98,8 +104,8 @@ private:
     // 공격자가 가드 각도 안(정면)에 있는지
     bool IsAttackerInGuardAngle(const FPendingHit& PendingHit) const;
 
-    // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지
-    void ApplyGuardedHit(const FPendingHit& PendingHit) const;
+    // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지, 가드가 깨졌으면 true
+    bool ApplyGuardedHit(const FPendingHit& PendingHit) const;
 
     // 가드 스태미나 데미지 적용 -> 적용한 양 반환
     float ApplyGuardStaminaDamage(const FPendingHit& PendingHit, float StaminaReduction) const;
@@ -123,6 +129,14 @@ private:
     TArray<FPendingHit> PendingHits;
 
     FDelegateHandle TimeStampResetHandle;
+
+    FTimerHandle GuardHoldTimerHandle;
+
+    uint8 bGuardHoldOpened : 1 = false;
+
+    // 가드 구간 유지 상한 (초)
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+    float MaxGuardHoldTime = 0.4f;
 
     // 보류 상한 (초) -> 왕복 지연이 이보다 크면 이 값까지만 보정
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit", meta = (ClampMin = "0.0", ClampMax = "0.5"))

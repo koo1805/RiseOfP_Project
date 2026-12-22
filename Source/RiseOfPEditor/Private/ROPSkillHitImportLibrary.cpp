@@ -141,6 +141,17 @@ namespace ROPSkillHitImport
             return EROPHitHostileType::Enemy;
         }
 
+        EROPGuardAttackType ToGuardAttackType(const FString& OriginalValue, FImportIssues& Issues)
+        {
+            const FString Value = EnumValueName(OriginalValue);
+            if (Value == TEXT("E_NORMAL")) { return EROPGuardAttackType::Normal; }
+            if (Value == TEXT("E_STRONG")) { return EROPGuardAttackType::Strong; }
+            if (Value == TEXT("E_HEAVY")) { return EROPGuardAttackType::Heavy; }
+
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("_guard_attack_type = %s"), *Value))++;
+            return EROPGuardAttackType::Normal;
+        }
+
         /* One original row -> FROPSkillHitRow */
         FROPSkillHitRow MakeRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
         {
@@ -190,6 +201,8 @@ namespace ROPSkillHitImport
             Row.GuardStaminaDamageRatio = GetFloat(Src, TEXT("_guard_stamina_damage_ratio"), RatioScale) / RatioScale;
             Row.GuardKnockbackDistance = GetFloat(Src, TEXT("_guard_knockback_distance"));
             Row.GuardKnockbackDuration = GetFloat(Src, TEXT("_guard_knockback_duration")) * MillisecondsToSeconds;
+            Row.GuardAttackType = ToGuardAttackType(GetString(Src, TEXT("_guard_attack_type")), Issues);
+            Row.bAllow360Guard = GetBool(Src, TEXT("_allow_360_guard"));
 
             /* Stamina */
             Row.ConsumeStaminaRatio = GetFloat(Src, TEXT("_consume_stamina_ratio")) / RatioScale;

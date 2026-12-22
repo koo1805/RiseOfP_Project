@@ -4,6 +4,8 @@
 #include "AbilitySystem/Abilities/Common/ROPGA_HitReact.h"
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPDefenseWindowComponent.h>
+#include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Defines/ROPHitResult.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
@@ -47,6 +49,10 @@ namespace
         case EROPHitMotionType::DownStamp:          return TEXT("Down_Stamp");
         case EROPHitMotionType::DownAway:           return TEXT("Down_Away");
         case EROPHitMotionType::DownUp:             return TEXT("Down_Up");
+        case EROPHitMotionType::GuardHit:           return TEXT("GuardHit");
+        case EROPHitMotionType::GuardHitStrong:     return TEXT("GuardHit_Strong");
+        case EROPHitMotionType::GuardHitHeavy:      return TEXT("GuardHit_Heavy");
+        case EROPHitMotionType::GuardBreak:         return TEXT("GuardHit_Break");
         default:                                    return NAME_None;
         }
     }
@@ -85,6 +91,13 @@ namespace
     {
         return EROPHitMotionType::DownDrag == HitMotion || EROPHitMotionType::DownStamp == HitMotion
             || EROPHitMotionType::DownAway == HitMotion || EROPHitMotionType::DownUp == HitMotion;
+    }
+
+    // 가드 피격 / 가드 브레이크 모션
+    bool IsGuardMotion(EROPHitMotionType HitMotion)
+    {
+        return EROPHitMotionType::GuardHit == HitMotion || EROPHitMotionType::GuardHitStrong == HitMotion
+            || EROPHitMotionType::GuardHitHeavy == HitMotion || EROPHitMotionType::GuardBreak == HitMotion;
     }
 
     // 날아가는 다운(Away/Up) 몽타주 구간 : Intro -> Loop(공중 반복) -> Lying
@@ -158,6 +171,9 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
         return;
     }
+
+    // 가드 피격 : 이동 정지 + 가드 유지
+    BeginGuardReact(HitMotion);
 
     // 피격 몽타주의 입력 구간 추적 : 재생 직후 같은 프레임에 구간이 열릴 수 있어 재생 전에 만든다
     InputWindowTask = UROPAbilityTask_TrackInputWindow::CreateTrackInputWindowTask(this, HitMontage);
@@ -241,6 +257,7 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
         GuardInputTagHandle.Reset();
         InputWindowTask = nullptr;
 
+        EndGuardReact();
         SetDownTag(false);
         DownStage = EROPDownStage::None;
         DownLyingMontage = nullptr;
@@ -406,6 +423,21 @@ UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROP
         return nullptr;
     }
 
+    // 가드 피격 : 방향 없음, 해당 몽타주가 없으면 기본 가드 피격
+    if (IsGuardMotion(HitMotion))
+    {
+        for (const FName& ActionName : { BaseName, FName(TEXT("GuardHit")) })
+        {
+            if (UAnimMontage* Montage = ActionGroupComponent->GetMontage(ActionName))
+            {
+                OutActionName = ActionName;
+                return Montage;
+            }
+        }
+
+        return nullptr;
+    }
+
     // 찾을 앞부분 : 이 모션 -> (넉백 계열) 약한 넉백 -> 기본 피격
     TArray<FName, TInlineAllocator<3>> BaseNames;
     BaseNames.Add(BaseName);
@@ -492,6 +524,16 @@ void UROPGA_HitReact::TryEndByGuardInput()
             *GetNameSafe(GetAvatarActorFromActorInfo()), HasAuthority(&CurrentActivationInfo) ? TEXT("Server") : TEXT("Client"));
     }
 
+    // 가드 피격이었으면(서버) 클라이언트가 다시 가드할 때까지 가드 구간을 이어 줌
+    if (bGuardWindowOpened)
+    {
+        const AActor* Avatar = GetAvatarActorFromActorInfo();
+        if (UROPPendingHitComponent* PendingHitComponent = Avatar ? Avatar->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
+        {
+            PendingHitComponent->HoldGuardAfterReact();
+        }
+    }
+
     // 서버/조작 중인 클라이언트가 각자 자기 몽타주의 구간에서 끝냄 (이동 캔슬과 같은 방식)
     EndHitReactNormally();
 }
@@ -550,6 +592,55 @@ void UROPGA_HitReact::SetDownTag(bool bAdd)
     }
 
     bDownTagAdded = bAdd;
+}
+
+void UROPGA_HitReact::BeginGuardReact(EROPHitMotionType HitMotion)
+{
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (nullptr == ASC || false == IsGuardMotion(HitMotion))
+    {
+        return;
+    }
+
+    // 기본 가드 피격은 루트 모션이 없어서, 막지 않으면 재생 중에 걸어 다닐 수 있음
+    if (false == bGuardImmobileAdded)
+    {
+        ASC->AddLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+        bGuardImmobileAdded = true;
+    }
+
+    // 반응 중에는 이동 컴포넌트가 가드를 끔 -> 몽타주 동안 가드 구간을 직접 열어 둠 (원작 GuardCheck, Break에는 없음)
+    if (EROPHitMotionType::GuardBreak == HitMotion || bGuardWindowOpened || false == HasAuthority(&CurrentActivationInfo))
+    {
+        return;
+    }
+
+    if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
+    {
+        DefenseWindow->OpenDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+        bGuardWindowOpened = true;
+    }
+}
+
+void UROPGA_HitReact::EndGuardReact()
+{
+    if (bGuardImmobileAdded)
+    {
+        if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+        {
+            ASC->RemoveLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
+        }
+        bGuardImmobileAdded = false;
+    }
+
+    if (bGuardWindowOpened)
+    {
+        if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
+        {
+            DefenseWindow->CloseDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+        }
+        bGuardWindowOpened = false;
+    }
 }
 
 void UROPGA_HitReact::OnHitReactMontageEnded()
@@ -696,6 +787,64 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
+}
+
+void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bGuardBroken)
+{
+    AActor* Target = HitResult.Target.Get();
+    if (nullptr == Target || false == Target->HasAuthority())
+    {
+        return;
+    }
+
+    // 줄어든 데미지로 기절/사망했으면 리액션 없음
+    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (nullptr == TargetASC 
+        || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead) 
+        || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed))
+    {
+        return;
+    }
+
+    EROPHitMotionType HitMotion = EROPHitMotionType::GuardHit;
+    if (bGuardBroken)
+    {
+        HitMotion = EROPHitMotionType::GuardBreak;
+    }
+    else if (nullptr != SkillHitRow)
+    {
+        switch (SkillHitRow->GuardAttackType)
+        {
+        case EROPGuardAttackType::Strong:
+            HitMotion = EROPHitMotionType::GuardHitStrong;
+            break;
+        case EROPGuardAttackType::Heavy:
+            HitMotion = EROPHitMotionType::GuardHitHeavy;
+            break;
+        default:
+            break;
+        }
+    }
+
+    // 몽타주가 등록되지 않았으면 가드 자세 그대로
+    FName ActionName;
+    if (nullptr == FindHitReactMontage(Target, HitMotion, HitResult.HitDirection, ActionName))
+    {
+        if (IsHitReactDebugEnabled())
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("GuardReact Skip : %s (NoMontage, Motion : %s)"),
+                *GetNameSafe(Target), *StaticEnum<EROPHitMotionType>()->GetNameStringByValue(static_cast<int64>(HitMotion)));
+        }
+        return;
+    }
+
+    FGameplayEventData PayLoad;
+    PayLoad.EventTag = ROPGameplayTags::Event_Character_Hit;
+    PayLoad.Instigator = HitResult.Attacker.Get();
+    PayLoad.Target = Target;
+    PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection);
+
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
 }
 
 float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection)
