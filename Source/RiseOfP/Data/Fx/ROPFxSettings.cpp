@@ -5,6 +5,7 @@
 #include <Sound/SoundBase.h>
 #include <Data/MaterialVarying/ROPMaterialVaryingData.h>
 #include <Engine/DataTable.h>
+#include <Camera/CameraShakeBase.h>
 
 UROPFxSettings::UROPFxSettings()
 {
@@ -15,6 +16,9 @@ UROPFxSettings::UROPFxSettings()
     FuryAttackMaterialVaryingOff = TSoftObjectPtr<UROPMaterialVaryingData>(FSoftObjectPath(TEXT("/Game/ArtAsset/FX/09_Resource/Material_Varying/MV_Mon_FuryAttack_02_LGS.MV_Mon_FuryAttack_02_LGS")));
 
     HitFxTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitFx.DT_HitFx")));
+    HitSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitSound.DT_HitSound")));
+    PerfectGuardCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard.BP_Shake_PerfectGuard_C")));
+    PerfectGuardFuryCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard_Fury.BP_Shake_PerfectGuard_Fury_C")));
 
     /* 프로젝트 표면 번호는 원작과 같다 (DefaultEngine.ini PhysicsSettings) */
     HitFxSurfaceNames.Add(SurfaceType10, TEXT("Skin"));

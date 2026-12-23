@@ -5,12 +5,14 @@
 #include <CoreMinimal.h>
 #include <GameFramework/Actor.h>
 #include <Animation/Defines/ROPSwingSoundTypes.h>
+#include <Chaos/ChaosEngineInterface.h>
 #include "ROPWeaponBase.generated.h"
 
 class USceneComponent;
 class USkeletalMeshComponent;
 class UCapsuleComponent;
 class USoundBase;
+class UPhysicalMaterial;
 
 /**
  * 무기 액터 베이스 클래스 (원작 ALWeapon / BP_Weapon_Base 대응)
@@ -51,6 +53,9 @@ public:
 
     /* 휘두름 소리를 붙일 컴포넌트와 소켓. 날 → 손잡이 순으로 SwingSoundSocketName 소켓이 있는 메시, 없으면 메시가 있는 날 / 손잡이 원점 */
     USceneComponent* GetSwingSoundAttachComponent(FName& OutSocketName) const;
+
+    /* 이 무기의 재질 표면 (피격 소리·FX 표의 공격자 재질). 지정하지 않았으면 SurfaceType_Default */
+    EPhysicalSurface GetWeaponSurfaceType() const;
 
 protected:
     /* 손잡이 / 날 메시를 소켓 기준으로 조립 (OnConstruction에서 호출) */
@@ -100,6 +105,14 @@ protected:
     /* 휘두름 소리를 붙일 무기 메시 소켓 (날 메시에서 먼저 찾는다) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Sound")
     FName SwingSoundSocketName = TEXT("Weapon_Spark");
+
+    /*
+     * 이 무기의 재질 (원작 무기 BP의 날 메시 BladeMeshComponent의 PhysMaterialOverride : PM_Metal / PM_Wood / PM_Crystal).
+     * 이 무기로 때리거나 막힐 때 나는 소리·FX를 표에서 고르는 데 쓴다. 비우면 재질을 가리지 않는 행을 쓴다.
+     * 날 메시가 없는 무기도 있고 무기 메시는 콜리전을 쓰지 않아서 메시 값이 아니라 액터 값으로 둔다.
+     */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Weapon|Material")
+    TObjectPtr<UPhysicalMaterial> WeaponPhysicalMaterial;
 
 protected:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Weapon|Component")

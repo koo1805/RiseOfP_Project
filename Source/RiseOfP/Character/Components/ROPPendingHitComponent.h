@@ -113,7 +113,7 @@ private:
     // 퍼펙트 가드 성공 : 잠금 해제 + 줄어든 스태미나 데미지
     void ApplyPerfectGuardedHit(const FPendingHit& PendingHit);
 
-    // 퍼펙트 가드 이펙트/사운드/카메라 흔들림 (모든 클라이언트)
+    // 퍼펙트 가드 이펙트/사운드/카메라 흔들림 (모든 클라이언트) : 피격 FX Cue에 퍼펙트 가드(퓨리) 표시를 실어 보냄
     void ExecutePerfectGuardCue(const FPendingHit& PendingHit) const;
 
     // 일반 가드 이펙트 (모든 클라이언트) : 피격 FX Cue에 가드 표시를 실어 보냄 -> 피격 FX 표의 Guard 행

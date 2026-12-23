@@ -3,7 +3,9 @@
 
 #include "ROPHitFxImportLibrary.h"
 #include "ROPEditorSettings.h"
-#include <Data/HitFx/ROPHitFxRow.h>
+#include <Data/Fx/ROPHitFxRow.h>
+#include <Data/Fx/ROPHitSoundRow.h>
+#include <Sound/SoundBase.h>
 #include <Engine/DataTable.h>
 #include <NiagaraSystem.h>
 #include <Misc/FileHelper.h>
@@ -197,6 +199,72 @@ namespace ROPHitFxImport
 
             return Row;
         }
+
+        EROPHitSoundEvent ToHitSoundEvent(const FString& Name, FImportIssues& Issues)
+        {
+            if (Name == TEXT("NORMALATTACK"))         { return EROPHitSoundEvent::NormalAttack; }
+            if (Name == TEXT("ELEMENTATTACK"))        { return EROPHitSoundEvent::ElementAttack; }
+            if (Name == TEXT("FATAL"))                { return EROPHitSoundEvent::Fatal; }
+            if (Name == TEXT("PHYSICALGUARD"))        { return EROPHitSoundEvent::PhysicalGuard; }
+            if (Name == TEXT("ELEMENTGUARD"))         { return EROPHitSoundEvent::ElementGuard; }
+            if (Name == TEXT("PHYSICALPERFECTGUARD")) { return EROPHitSoundEvent::PhysicalPerfectGuard; }
+            if (Name == TEXT("ELEMENTPERFECTGUARD"))  { return EROPHitSoundEvent::ElementPerfectGuard; }
+            if (Name == TEXT("GUARDPARRY"))           { return EROPHitSoundEvent::GuardParry; }
+            if (Name == TEXT("DASHPARRY"))            { return EROPHitSoundEvent::DashParry; }
+            if (Name == TEXT("GUARDBREAK"))           { return EROPHitSoundEvent::GuardBreak; }
+            if (Name == TEXT("WEAPONBREAK"))          { return EROPHitSoundEvent::WeaponBreak; }
+            if (Name == TEXT("PARALYZATION"))         { return EROPHitSoundEvent::Paralyzation; }
+            if (Name == TEXT("DEAD"))                 { return EROPHitSoundEvent::Dead; }
+            if (Name == TEXT("CRITICAL"))             { return EROPHitSoundEvent::Critical; }
+            if (Name == TEXT("COUNTER"))              { return EROPHitSoundEvent::Counter; }
+
+            AddUnknown(Issues, TEXT("Event"), Name);
+            return EROPHitSoundEvent::NormalAttack;
+        }
+
+        /* SFX_*.AssetPathName ("None" when the cell is empty) */
+        TSoftObjectPtr<USoundBase> MakeSound(const TSharedPtr<FJsonObject>& Row, const TCHAR* Field, FImportIssues& Issues)
+        {
+            const TSharedPtr<FJsonObject>* Src = nullptr;
+            FString AssetPath;
+            if (!Row.IsValid() || !Row->TryGetObjectField(Field, Src) || !(*Src)->TryGetStringField(TEXT("AssetPathName"), AssetPath)
+                || AssetPath.IsEmpty() || AssetPath == TEXT("None"))
+            {
+                return TSoftObjectPtr<USoundBase>();
+            }
+
+            Issues.Systems.Add(AssetPath);
+            if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AssetPath)))
+            {
+                Issues.MissingSystems.Add(AssetPath);
+            }
+
+            return TSoftObjectPtr<USoundBase>(FSoftObjectPath(AssetPath));
+        }
+
+        FROPHitSoundRow MakeSoundRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
+        {
+            FROPHitSoundRow Row;
+
+            Row.Event = ToHitSoundEvent(GetEnumName(Src, TEXT("Event")), Issues);
+            Row.AttackerSurface = ToSurface(GetEnumName(Src, TEXT("AttackerMaterial")), Issues);
+            Row.Surface = ToSurface(GetEnumName(Src, TEXT("Material")), Issues);
+            Row.VictimType = ToVictimType(GetEnumName(Src, TEXT("Victim_Type")), Issues);
+
+            FString Attribute;
+            if (Src->TryGetStringField(TEXT("Attribute"), Attribute) && !Attribute.IsEmpty() && Attribute != TEXT("None"))
+            {
+                Row.Attribute = FName(*Attribute);
+            }
+
+            Row.SFX_VeryLight = MakeSound(Src, TEXT("SFX_VeryLight"), Issues);
+            Row.SFX_Light = MakeSound(Src, TEXT("SFX_Light"), Issues);
+            Row.SFX_Medium = MakeSound(Src, TEXT("SFX_Medium"), Issues);
+            Row.SFX_Heavy = MakeSound(Src, TEXT("SFX_Heavy"), Issues);
+            Row.SFX_VeryHeavy = MakeSound(Src, TEXT("SFX_VeryHeavy"), Issues);
+
+            return Row;
+        }
     }
 }
 
@@ -269,6 +337,84 @@ FString UROPHitFxImportLibrary::ImportHitFxTable(UDataTable* Table, bool bApply)
         TArray<FString> Names = Issues.MissingSystems.Array();
         Names.Sort();
         Report += FString::Printf(TEXT("Missing : %s\n"), *FString::Join(Names, TEXT(", ")));
+    }
+
+    for (const TPair<FString, int32>& Pair : Issues.UnknownValues)
+    {
+        Report += FString::Printf(TEXT("Unknown value : %s (%d rows, default used)\n"), *Pair.Key, Pair.Value);
+    }
+
+    return Report;
+}
+
+FString UROPHitFxImportLibrary::ImportHitSoundTable(UDataTable* Table, bool bApply)
+{
+    using namespace ROPHitFxImport;
+
+    if (!Table || Table->GetRowStruct() != FROPHitSoundRow::StaticStruct())
+    {
+        return TEXT("Error : table is null or its row struct is not FROPHitSoundRow");
+    }
+
+    /* 1. Read the original JSON */
+    const FString JsonPath = FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitSFXTable.json"));
+
+    FString Text;
+    if (!FFileHelper::LoadFileToString(Text, *JsonPath))
+    {
+        return FString::Printf(TEXT("Error : cannot read %s"), *JsonPath);
+    }
+
+    TArray<TSharedPtr<FJsonValue>> Root;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || Root.IsEmpty())
+    {
+        return FString::Printf(TEXT("Error : invalid json %s"), *JsonPath);
+    }
+
+    const TSharedPtr<FJsonObject> Asset = Root[0]->AsObject();
+    const TSharedPtr<FJsonObject>* Rows = nullptr;
+    if (!Asset.IsValid() || !Asset->TryGetObjectField(TEXT("Rows"), Rows))
+    {
+        return TEXT("Error : Rows not found");
+    }
+
+    /* 2. Convert */
+    FImportIssues Issues;
+    TArray<TPair<FName, FROPHitSoundRow>> NewRows;
+    NewRows.Reserve((*Rows)->Values.Num());
+
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : (*Rows)->Values)
+    {
+        const TSharedPtr<FJsonObject> Src = Pair.Value.IsValid() ? Pair.Value->AsObject() : nullptr;
+        if (Src.IsValid())
+        {
+            NewRows.Emplace(FName(*Pair.Key), MakeSoundRow(Src, Issues));
+        }
+    }
+
+    /* 3. Apply (empty, then refill) */
+    if (bApply)
+    {
+        Table->Modify();
+        Table->EmptyTable();
+
+        for (const TPair<FName, FROPHitSoundRow>& Pair : NewRows)
+        {
+            Table->AddRow(Pair.Key, Pair.Value);
+        }
+
+        Table->MarkPackageDirty();
+    }
+
+    /* 4. Report (missing sounds as full object paths, one per line : usable as an import list) */
+    FString Report = FString::Printf(TEXT("%s HitSound rows : %d -> %s\n"), bApply ? TEXT("Imported") : TEXT("Dry run"), NewRows.Num(), *GetNameSafe(Table));
+    Report += FString::Printf(TEXT("Sounds referenced : %d, not in the project yet : %d\n"), Issues.Systems.Num(), Issues.MissingSystems.Num());
+
+    TArray<FString> Missing = Issues.MissingSystems.Array();
+    Missing.Sort();
+    for (const FString& Path : Missing)
+    {
+        Report += FString::Printf(TEXT("Missing : %s\n"), *Path);
     }
 
     for (const TPair<FString, int32>& Pair : Issues.UnknownValues)

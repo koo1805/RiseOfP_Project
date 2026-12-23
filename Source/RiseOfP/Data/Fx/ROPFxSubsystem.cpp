@@ -12,12 +12,14 @@
 #include <Misc/PackageName.h>
 #include <NiagaraSystem.h>
 #include <Sound/SoundBase.h>
+#include <Camera/CameraShakeBase.h>
 
 void UROPFxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
     Super::Initialize(Collection);
 
-    LoadHitFxTable();
+    const UROPFxSettings* Settings = GetDefault<UROPFxSettings>();
+    HitFxTable = LoadTable(Settings->HitFxTable, FROPHitFxRow::StaticStruct());
 
     /* 연출 에셋은 데디케이티드 서버에서 쓰지 않는다 */
     const UGameInstance* GameInstance = GetGameInstance();
@@ -27,23 +29,32 @@ void UROPFxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     }
 
     /* 시작할 때 한 번 (전투 중에는 불러오지 않는다) */
-    const UROPFxSettings* Settings = GetDefault<UROPFxSettings>();
     FuryAttackParticle = Settings->FuryAttackParticle.LoadSynchronous();
     FuryAttackSound = Settings->FuryAttackSound.LoadSynchronous();
     FuryAttackMaterialVaryingOn = Settings->FuryAttackMaterialVaryingOn.LoadSynchronous();
     FuryAttackMaterialVaryingOff = Settings->FuryAttackMaterialVaryingOff.LoadSynchronous();
 
     LoadHitFxSystems();
+
+    HitSoundTable = LoadTable(Settings->HitSoundTable, FROPHitSoundRow::StaticStruct());
+    LoadHitSounds();
+
+    PerfectGuardCameraShake = Settings->PerfectGuardCameraShake.LoadSynchronous();
+    PerfectGuardFuryCameraShake = Settings->PerfectGuardFuryCameraShake.LoadSynchronous();
 }
 
 void UROPFxSubsystem::Deinitialize()
 {
+    PerfectGuardCameraShake = nullptr;
+    PerfectGuardFuryCameraShake = nullptr;
     FuryAttackParticle = nullptr;
     FuryAttackSound = nullptr;
     FuryAttackMaterialVaryingOn = nullptr;
     FuryAttackMaterialVaryingOff = nullptr;
     HitFxSystems.Reset();
     HitFxTable = nullptr;
+    HitSounds.Reset();
+    HitSoundTable = nullptr;
 
     Super::Deinitialize();
 }
@@ -147,24 +158,6 @@ const FROPHitFxRow* UROPFxSubsystem::FindHitFxRow(EROPHitFxType Type, EROPHitFxE
     return BestRow;
 }
 
-void UROPFxSubsystem::LoadHitFxTable()
-{
-    const UROPFxSettings* Settings = GetDefault<UROPFxSettings>();
-    HitFxTable = Settings->HitFxTable.LoadSynchronous();
-
-    /* 표가 아직 없는 프로젝트 상태에서도 돌아가야 해서 경고만 남긴다 (피격 FX가 안 나올 뿐) */
-    if (nullptr == HitFxTable)
-    {
-        UE_LOG(LogROPAbility, Warning, TEXT("FxSubsystem : hit fx table load failed [%s]"), *Settings->HitFxTable.ToString());
-    }
-    else if (HitFxTable->GetRowStruct() != FROPHitFxRow::StaticStruct())
-    {
-        /* 행 구조체가 다르면 조회가 엉뚱한 메모리를 읽는다 -> 쓰지 않는다 */
-        UE_LOG(LogROPAbility, Error, TEXT("FxSubsystem : row struct of [%s] is not FROPHitFxRow"), *Settings->HitFxTable.ToString());
-        HitFxTable = nullptr;
-    }
-}
-
 void UROPFxSubsystem::LoadHitFxSystems()
 {
     if (nullptr == HitFxTable)
@@ -201,4 +194,124 @@ void UROPFxSubsystem::LoadHitFxSystems()
     }
 
     UE_LOG(LogROPAbility, Log, TEXT("FxSubsystem : loaded %d hit fx systems"), HitFxSystems.Num());
+}
+
+USoundBase* UROPFxSubsystem::FindHitSound(const FROPHitSoundQuery& Query) const
+{
+    if (nullptr == HitSoundTable)
+    {
+        return nullptr;
+    }
+
+    const EROPHitFxVictim VictimType = Query.bVictimIsPlayer ? EROPHitFxVictim::Player : EROPHitFxVictim::NPC;
+
+    /* 점수가 가장 높은 행 : 맞은 재질 일치 +4, 공격자 재질 일치 +2, 맞은 쪽 종류 일치 +1. 값이 다른 행은 후보가 아니다 (Default / All 행만 대신 쓸 수 있다) */
+    const FROPHitSoundRow* BestRow = nullptr;
+    int32 BestScore = -1;
+
+    for (const TPair<FName, uint8*>& Pair : HitSoundTable->GetRowMap())
+    {
+        const FROPHitSoundRow* Row = reinterpret_cast<const FROPHitSoundRow*>(Pair.Value);
+        if (nullptr == Row || Row->Event != Query.Event || Row->Attribute != Query.Attribute)
+        {
+            continue;
+        }
+
+        int32 Score = 0;
+
+        if (Row->Surface == Query.Surface)
+        {
+            Score += 4;
+        }
+        else if (Row->Surface != SurfaceType_Default)
+        {
+            continue;
+        }
+
+        if (Row->AttackerSurface == Query.AttackerSurface)
+        {
+            Score += 2;
+        }
+        else if (Row->AttackerSurface != SurfaceType_Default)
+        {
+            continue;
+        }
+
+        if (Row->VictimType == VictimType)
+        {
+            Score += 1;
+        }
+        else if (Row->VictimType != EROPHitFxVictim::All)
+        {
+            continue;
+        }
+
+        if (Score > BestScore)
+        {
+            BestScore = Score;
+            BestRow = Row;
+        }
+    }
+
+    /* 시작할 때 불러 둔 것만 돌려준다 (여기서 불러오지 않는다) */
+    return BestRow ? BestRow->GetSound(Query.Level).Get() : nullptr;
+}
+
+void UROPFxSubsystem::LoadHitSounds()
+{
+    if (nullptr == HitSoundTable)
+    {
+        return;
+    }
+
+    /* 표 전체에서 소리 경로를 모은다. 아직 가져오지 않은 소리(패키지 없음)는 뺀다 */
+    TSet<FSoftObjectPath> Paths;
+    for (const TPair<FName, uint8*>& Pair : HitSoundTable->GetRowMap())
+    {
+        const FROPHitSoundRow* Row = reinterpret_cast<const FROPHitSoundRow*>(Pair.Value);
+        if (nullptr == Row)
+        {
+            continue;
+        }
+
+        for (const TSoftObjectPtr<USoundBase>* Sound : { &Row->SFX_VeryLight, &Row->SFX_Light, &Row->SFX_Medium, &Row->SFX_Heavy, &Row->SFX_VeryHeavy })
+        {
+            const FSoftObjectPath& Path = Sound->ToSoftObjectPath();
+            if (Path.IsValid() && FPackageName::DoesPackageExist(Path.GetLongPackageName()))
+            {
+                Paths.Add(Path);
+            }
+        }
+    }
+
+    for (const FSoftObjectPath& Path : Paths)
+    {
+        if (USoundBase* Sound = Cast<USoundBase>(Path.TryLoad()))
+        {
+            HitSounds.Add(Sound);
+        }
+    }
+
+    UE_LOG(LogROPAbility, Log, TEXT("FxSubsystem : loaded %d hit sounds"), HitSounds.Num());
+}
+
+const UDataTable* UROPFxSubsystem::LoadTable(const TSoftObjectPtr<UDataTable>& TablePath, const UScriptStruct* RowStruct)
+{
+    const UDataTable* Table = TablePath.LoadSynchronous();
+
+    /* 표가 아직 없는 프로젝트 상태에서도 돌아가야 해서 경고만 남긴다 (그 연출이 안 나올 뿐) */
+    if (nullptr == Table)
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("FxSubsystem : table load failed [%s]"), *TablePath.ToString());
+        return nullptr;
+    }
+
+    /* 행 구조체가 다르면 조회가 엉뚱한 메모리를 읽는다 -> 쓰지 않는다 */
+    if (Table->GetRowStruct() != RowStruct)
+    {
+        UE_LOG(LogROPAbility, Error, TEXT("FxSubsystem : row struct of [%s] is not %s"), *TablePath.ToString(), *GetNameSafe(RowStruct));
+        return nullptr;
+    }
+
+    return Table;
 }

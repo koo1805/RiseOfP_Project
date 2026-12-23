@@ -6,6 +6,7 @@
 #include <Components/SkeletalMeshComponent.h>
 #include <Components/CapsuleComponent.h>
 #include <Sound/SoundBase.h>
+#include <PhysicalMaterials/PhysicalMaterial.h>
 
 AROPWeaponBase::AROPWeaponBase()
 {
@@ -146,6 +147,11 @@ USoundBase* AROPWeaponBase::FindSwingSound(EROPSkillMotionType MotionType, EROPS
 {
     const FROPSwingSoundSet* Found = SwingSounds.Find(MotionType);
     return Found ? Found->GetSound(Weight) : nullptr;
+}
+
+EPhysicalSurface AROPWeaponBase::GetWeaponSurfaceType() const
+{
+    return WeaponPhysicalMaterial ? WeaponPhysicalMaterial->SurfaceType.GetValue() : SurfaceType_Default;
 }
 
 USceneComponent* AROPWeaponBase::GetSwingSoundAttachComponent(FName& OutSocketName) const

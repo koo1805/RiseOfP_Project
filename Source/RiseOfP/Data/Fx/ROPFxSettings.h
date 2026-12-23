@@ -11,6 +11,7 @@ class UNiagaraSystem;
 class USoundBase;
 class UROPMaterialVaryingData;
 class UDataTable;
+class UCameraShakeBase;
 
 /*
  * 게임 전체가 공용으로 쓰는 연출 에셋 설정 (Project Settings > Game > RiseOfP FX).
@@ -47,7 +48,26 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitFxRow"))
     TSoftObjectPtr<UDataTable> HitFxTable;
 
+    /* 피격 소리 표 (행 = FROPHitSoundRow). 로드한 표는 UROPFxSubsystem이 붙잡는다 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitSoundRow"))
+    TSoftObjectPtr<UDataTable> HitSoundTable;
+
     /* 피직스 머티리얼 표면 -> 피격 FX 표의 재질 이름 (원작 Attribute 앞부분 : Metal_Slash 의 Metal). 여기에 없는 표면은 재질 층 FX가 나오지 않는다 */
     UPROPERTY(Config, EditAnywhere, Category = "HitFx")
     TMap<TEnumAsByte<EPhysicalSurface>, FName> HitFxSurfaceNames;
+
+    /*
+     * 퍼펙트 가드 소리 : 막은 쪽 무기(없으면 몸)의 재질에 맞는 행이 없을 때 대신 쓰는 재질.
+     * 원작 표의 퍼펙트 가드 행은 금속 / 나무 / 결정 / 카커스 살뿐이라, 그 밖의 재질(탄소 몸 등)은 이 재질의 소리를 낸다 (원작에 없는 보정)
+     */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TEnumAsByte<EPhysicalSurface> PerfectGuardFallbackSurface = SurfaceType13;
+
+    /* 퍼펙트 가드에 성공한 본인 화면의 카메라 흔들림 (원작 피격 표에는 흔들림 칸이 없다) */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TSoftClassPtr<UCameraShakeBase> PerfectGuardCameraShake;
+
+    /* 퓨리 공격을 퍼펙트 가드로 막은 본인 화면의 카메라 흔들림 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TSoftClassPtr<UCameraShakeBase> PerfectGuardFuryCameraShake;
 };

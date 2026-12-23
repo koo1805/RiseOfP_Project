@@ -454,15 +454,18 @@ void UROPPendingHitComponent::ExecutePerfectGuardCue(const FPendingHit& PendingH
         return;
     }
 
+    // 피격 FX Cue에 퍼펙트 가드 표시를 실어 보냄 -> FX·소리는 표의 PerfectGuard / FuryAttack 행, 카메라 흔들림은 막은 본인만
     FGameplayCueParameters CueParameters;
     CueParameters.Location = PendingHit.HitResult.ImpactPoint;
     CueParameters.Normal = PendingHit.HitResult.DirectionToAttack;
+    CueParameters.GameplayEffectLevel = static_cast<int32>(PendingHit.SkillHitRow ? PendingHit.SkillHitRow->HitFxLevel : EROPHitFxLevel::Medium);
     CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
     CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
 
     const bool bFuryAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bFuryAttack;
-    ASC->ExecuteGameplayCue(
-        bFuryAttack ? ROPGameplayTags::GameplayCue_Character_PerfectGuard_Fury : ROPGameplayTags::GameplayCue_Character_PerfectGuard, CueParameters);
+    CueParameters.AggregatedSourceTags.AddTag(bFuryAttack ? ROPGameplayTags::HitFx_Event_PerfectGuard_Fury : ROPGameplayTags::HitFx_Event_PerfectGuard);
+
+    ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }
 
 void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit) const

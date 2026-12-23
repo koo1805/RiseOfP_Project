@@ -29,4 +29,8 @@ public:
     /* Table must be a DataTable whose row struct is FROPHitFxRow. Returns the report string */
     UFUNCTION(BlueprintCallable, Category = "ROP|HitFx")
     static FString ImportHitFxTable(UDataTable* Table, bool bApply);
+
+    /* Original HitSFXTable.json -> Table (row struct FROPHitSoundRow). Same rules as ImportHitFxTable. Not imported : HitSoundType (implied by Event) */
+    UFUNCTION(BlueprintCallable, Category = "ROP|HitFx")
+    static FString ImportHitSoundTable(UDataTable* Table, bool bApply);
 };

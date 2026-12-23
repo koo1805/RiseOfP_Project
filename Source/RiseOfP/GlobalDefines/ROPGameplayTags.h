@@ -409,6 +409,10 @@ namespace ROPGameplayTags
 #pragma region [HitFx]
     /* 피격 FX 큐에 실어 보내는 상황 표시 : 일반 가드로 막음 (없으면 그대로 맞음) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard);
+    /* 퍼펙트 가드로 막음 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_PerfectGuard);
+    /* 퓨리 공격을 퍼펙트 가드로 막음 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_PerfectGuard_Fury);
     /* 피격 FX 큐에 실어 보내는 선택 : 맞은 캐릭터가 움찔한다 (방향 = NormalizedMagnitude 오른쪽, RawMagnitude 앞) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_Additive);
     /* 피격 FX 큐에 실어 보내는 선택 : FX는 띄우지 않는다 (움찔만) */
