@@ -11,6 +11,7 @@
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
+class UROPViewModelCurrency;
 class UROPViewModelEquipment;
 class UROPViewModelQuickSlot;
 class UROPInventoryUILayoutData;
@@ -398,6 +399,10 @@ private:
     UPROPERTY()
     TObjectPtr<UROPViewModelEquipment> EquipmentViewModel;
     
+    /* 로컬 플레이어의 재화 */
+    UPROPERTY()
+    TObjectPtr<UROPViewModelCurrency> CurrencyViewModel;
+    
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
     TArray<TObjectPtr<UROPViewModelUIScreen>> OpenUIScreens;
@@ -534,6 +539,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 장비 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetEquipment의 이름과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName EquipmentViewModelName = TEXT("Equipment");
+    
+    /* 위젯이 전역 컬렉션에서 재화 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetProfileErgo::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName CurrencyViewModelName = TEXT("Currency");
 
     /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")

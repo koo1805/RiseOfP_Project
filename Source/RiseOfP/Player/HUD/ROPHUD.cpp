@@ -41,6 +41,7 @@
 #include <UI/ViewModel/ROPViewModelInventory.h>
 #include <UI/ViewModel/ROPViewModelQuickSlot.h>
 #include <UI/ViewModel/ROPViewModelEquipment.h>
+#include <UI/ViewModel/ROPViewModelCurrency.h>
 #include <Engine/GameViewportClient.h>
 #include <UnrealClient.h>
 
@@ -140,6 +141,10 @@ void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
     if (InventoryViewModel)
     {
         InventoryViewModel->UnbindInventory();
+    }
+    if (CurrencyViewModel)
+    {
+        CurrencyViewModel->UnbindCurrency();
     }
     ReleaseViewModels();
 
@@ -396,6 +401,10 @@ void AROPHUD::CreateViewModels()
     EquipmentViewModel = NewObject<UROPViewModelEquipment>(this);
     EquipmentViewModel->Initialize(InventoryViewModel);
     Register(UROPViewModelEquipment::StaticClass(), EquipmentViewModelName, EquipmentViewModel);
+    
+    /* 재화 (컴포넌트 연결은 PlayerState가 정해질 때) */
+    CurrencyViewModel = NewObject<UROPViewModelCurrency>(this);
+    Register(UROPViewModelCurrency::StaticClass(), CurrencyViewModelName, CurrencyViewModel);
 
     /* 파티원 칸 (자기를 뺀 플레이어) */
     PartyMemberViewModels.Reset();
@@ -429,7 +438,8 @@ void AROPHUD::ReleaseViewModels()
                                                         GameMenuViewModel,
                                                         InventoryViewModel,
                                                         QuickSlotViewModel,
-                                                        EquipmentViewModel,};
+                                                        EquipmentViewModel,
+                                                        CurrencyViewModel,};
 
         for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
         {
@@ -465,6 +475,7 @@ void AROPHUD::ReleaseViewModels()
         EquipmentViewModel->Deinitialize();
     }
     EquipmentViewModel = nullptr;
+    CurrencyViewModel = nullptr;
     OpenUIScreens.Reset();
     PartyMemberViewModels.Reset();
 }
@@ -849,6 +860,13 @@ void AROPHUD::OnPlayerStateChanged(APlayerState* PrevState, APlayerState* Curren
         {
             InventoryViewModel->UnbindInventory();
         }
+    }
+    
+    /* 재화 : PlayerState의 재화 컴포넌트에 연결 (없으면 해제) */
+    if (CurrencyViewModel)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(CurrentState);
+        CurrencyViewModel->BindCurrency(ROPPlayerState ? ROPPlayerState->GetCurrencyManagerComponent() : nullptr);
     }
     
     const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(CurrentState);
