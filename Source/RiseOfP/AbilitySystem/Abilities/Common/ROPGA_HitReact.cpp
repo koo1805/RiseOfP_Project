@@ -699,9 +699,19 @@ void UROPGA_HitReact::OnGuardReactTimeEnded()
         return;
     }
 
-    // 가드 키를 누르고 있으면(서버) 클라이언트가 다시 가드할 때까지 가드 구간을 이어 줌
+    /* 가드 키를 누르고 있으면(서버) 클라이언트가 다시 가드할 때까지 가드 구간을 이어 줌
     const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
     if (bGuardWindowOpened && ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Guard_InputPress))
+    {
+        const AActor* Avatar = GetAvatarActorFromActorInfo();
+        if (UROPPendingHitComponent* PendingHitComponent = Avatar ? Avatar->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
+        {
+            PendingHitComponent->HoldGuardAfterReact();
+        }
+    }           //*/
+
+    // 서버의 가드 피격은 왕복 지연만큼 먼저 끝남 -> 키를 뗐어도 플레이어 화면의 가드 피격이 끝날 때까지 가드 구간을 이어 줌
+    if (bGuardWindowOpened)
     {
         const AActor* Avatar = GetAvatarActorFromActorInfo();
         if (UROPPendingHitComponent* PendingHitComponent = Avatar ? Avatar->FindComponentByClass<UROPPendingHitComponent>() : nullptr)
