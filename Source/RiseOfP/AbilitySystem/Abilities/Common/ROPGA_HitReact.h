@@ -148,6 +148,9 @@ public:
     // 가드 피격 이벤트 보내기 (서버) : 가드로 확정된 뒤 부름 -> 강인도/슈퍼아머 판정 없이 가드 피격 / 가드 브레이크 몽타주
     static void SendGuardReactEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bGuardBroken, bool bPerfectGuard = false);
 
+    // 튕김 이벤트 보내기 (서버) : 플레이어가 무기보다 단단한 부위를 때렸으면 공격자에게 튕김 몽타주
+    static void SendRepulseEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
     // EventMagnitude <-> 피격 모션/방향/시간 (모션 x 4 + 방향 + 128 x 밀리초), 시간은 가드 피격만 사용
     static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
     static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);

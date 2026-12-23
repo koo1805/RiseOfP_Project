@@ -495,6 +495,9 @@ void UROPGA_ComboAttackBase::ApplyHitDamage(const FROPHitResult& HitResult, cons
 
     // 피격 리액션 (데미지 적용 뒤 > 쓰러지는 히트는 기절/사망이 먼저 막음)
     UROPGA_HitReact::SendHitReactEvent(HitResult, SkillHitRow);
+
+    // 튕김 : 단단한 부위를 때렸으면 공격자가 튕김 (이 공격이 끊기므로 맨 마지막에)
+    UROPGA_HitReact::SendRepulseEvent(HitResult, SkillHitRow);
 }
 
 FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const

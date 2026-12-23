@@ -228,6 +228,10 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0"))
     float FableCharge = 0.0f;
 
+    /* 이 값보다 단단한 부위를 때리면 튕김 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0"))
+    int32 RepulseLevel = 0;
+
     /* 가드 능력 (감소율은 %) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0", ClampMax = "100.0"))
     float PhysicalReduction = 0.0f;

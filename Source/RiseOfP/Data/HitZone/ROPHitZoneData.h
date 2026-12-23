@@ -54,6 +54,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZone")
     uint8 bWeakPoint : 1 = false;
 
+    // 단단함 : 공격한 무기의 RepulseLevel보다 크면 공격자가 튕김 (0 = 튕기지 않음)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZone", meta = (ClampMin = "0"))
+    int32 RepulseLevel = 0;
+
     // 데미지 타입 저항 배율 태그 -> (Slash 0.5 / Fire 1.2 등등)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "HitZone|Resistance", meta = (Categories = "Damage.Type", ForceInlineRow))
     TMap<FGameplayTag, float> Resistances;

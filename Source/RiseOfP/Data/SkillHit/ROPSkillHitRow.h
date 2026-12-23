@@ -132,6 +132,23 @@ public:
     bool ShouldIgnoreDodge() const { return bIgnoreDodge || bFuryAttack; }
 #pragma endregion
 
+#pragma region[Repulse]
+public:
+    // 튕김 방향, None이면 튕기지 않는 공격
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repulse")
+    EROPRepulseDirection RepulseDirection = EROPRepulseDirection::None;
+
+    // 단단한 대상 / 벽 / 가드한 대상에 튕기지 않음
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repulse")
+    bool bIgnoreRepulseHit = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repulse")
+    bool bIgnoreRepulseEnv = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Repulse")
+    bool bIgnoreRepulseGuard = false;
+#pragma endregion
+
 #pragma region[Stamina]
 public:
     // 스태미나 소모 배율 -> 무기 기준 소모량에 곱함

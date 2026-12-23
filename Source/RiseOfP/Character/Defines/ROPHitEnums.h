@@ -67,6 +67,9 @@ enum class EROPHitMotionType : uint8
 
     // 가드 브레이크
     GuardBreak UMETA(Hidden),
+
+    // 튕김 (히트 데이터에는 쓰지 않음, 단단한 부위를 때린 공격자에게 서버가 보냄)
+    Repulse UMETA(Hidden),
 };
 
 // 히트가 맞힐 수 있는 대상
@@ -111,4 +114,13 @@ enum class EROPHitFxLevel : uint8
     Medium,
     Heavy,
     VeryHeavy,
+};
+
+// 튕김 방향 (원작 _repulse_direction), None이면 튕기지 않는 공격
+UENUM(BlueprintType)
+enum class EROPRepulseDirection : uint8
+{
+    None,
+    Left,
+    Right,
 };

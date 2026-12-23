@@ -6,13 +6,16 @@
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
+#include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Defines/ROPHitResult.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
+#include <Data/HitZone/ROPHitZoneData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Item/Data/Property/ROPItemProperty.h>
 
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
 #include <Abilities/Tasks/AbilityTask_WaitDelay.h>
@@ -53,6 +56,7 @@ namespace
         case EROPHitMotionType::GuardHitStrong:     return TEXT("GuardHit_Strong");
         case EROPHitMotionType::GuardHitHeavy:      return TEXT("GuardHit_Heavy");
         case EROPHitMotionType::GuardBreak:         return TEXT("GuardHit_Break");
+        case EROPHitMotionType::Repulse:            return TEXT("NPCHit_Repulse");
         default:                                    return NAME_None;
         }
     }
@@ -933,6 +937,60 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
     PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection, Duration);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
+}
+
+void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
+{
+    AActor* Attacker = HitResult.Attacker.Get();
+    const AActor* Target = HitResult.Target.Get();
+    if (nullptr == Attacker || nullptr == Target || false == Attacker->HasAuthority())
+    {
+        return;
+    }
+
+    // 튕기지 않는 공격
+    if (nullptr == SkillHitRow || EROPRepulseDirection::None == SkillHitRow->RepulseDirection || SkillHitRow->bIgnoreRepulseHit)
+    {
+        return;
+    }
+
+    // 무기가 없으면(몬스터, 맨손) 튕기지 않음
+    const FROPItemProperty_WeaponInfo* WeaponInfo = UROPGameplayFunctionLibrary::GetEquippedWeaponInfo(Attacker);
+    const UROPHurtboxComponent* Hurtbox = Target->FindComponentByClass<UROPHurtboxComponent>();
+    if (nullptr == WeaponInfo || nullptr == Hurtbox)
+    {
+        return;
+    }
+
+    const int32 TargetLevel = Hurtbox->ResolveHitZone(HitResult.HitBone).RepulseLevel;
+    if (TargetLevel <= WeaponInfo->RepulseLevel)
+    {
+        return;
+    }
+
+    // 이미 피격/튕김 중이면 다시 시작하지 않음 (한 번에 여러 대상을 때린 경우)
+    const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Attacker);
+    if (nullptr == AttackerASC || AttackerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Hit))
+    {
+        return;
+    }
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Repulse : %s -> %s (Row : %s, Bone : %s, Target : %d, Weapon : %d)"),
+            *GetNameSafe(Attacker), *GetNameSafe(Target), *HitResult.SkillHitRowName.ToString(),
+            *HitResult.HitBone.ToString(), TargetLevel, WeaponInfo->RepulseLevel);
+    }
+
+    const ELOPDirection Direction = (EROPRepulseDirection::Left == SkillHitRow->RepulseDirection) ? ELOPDirection::Left : ELOPDirection::Right;
+
+    FGameplayEventData Payload;
+    Payload.EventTag = ROPGameplayTags::Event_Character_Hit;
+    Payload.Instigator = Target;
+    Payload.Target = Attacker;
+    Payload.EventMagnitude = PackHitReact(EROPHitMotionType::Repulse, Direction);
+
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
 }
 
 float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)

@@ -189,6 +189,17 @@ namespace ROPSkillHitImport
             return EROPGuardAttackType::Normal;
         }
 
+        EROPRepulseDirection ToRepulseDirection(const FString& OriginalValue, FImportIssues& Issues)
+        {
+            const FString Value = EnumValueName(OriginalValue);
+            if (Value == TEXT("E_NONE")) { return EROPRepulseDirection::None; }
+            if (Value == TEXT("E_LEFT")) { return EROPRepulseDirection::Left; }
+            if (Value == TEXT("E_RIGHT")) { return EROPRepulseDirection::Right; }
+
+            Issues.UnknownValues.FindOrAdd(FString::Printf(TEXT("_repulse_direction = %s"), *Value))++;
+            return EROPRepulseDirection::None;
+        }
+
         /* One original row -> FROPSkillHitRow */
         FROPSkillHitRow MakeRow(const TSharedPtr<FJsonObject>& Src, FImportIssues& Issues)
         {
@@ -242,6 +253,12 @@ namespace ROPSkillHitImport
             Row.GuardHitDuration = GetFloat(Src, TEXT("_guard_hit_duration")) * MillisecondsToSeconds;
             Row.bAllow360Guard = GetBool(Src, TEXT("_allow_360_guard"));
             Row.bFuryAttack = GetBool(Src, TEXT("_fury_attack"));
+
+            /* Repulse */
+            Row.RepulseDirection = ToRepulseDirection(GetString(Src, TEXT("_repulse_direction")), Issues);
+            Row.bIgnoreRepulseHit = GetBool(Src, TEXT("_ignore_repulse_hit"));
+            Row.bIgnoreRepulseEnv = GetBool(Src, TEXT("_ignore_repulse_env"));
+            Row.bIgnoreRepulseGuard = GetBool(Src, TEXT("_ignore_repulse_guard"));
 
             /* Stamina */
             Row.ConsumeStaminaRatio = GetFloat(Src, TEXT("_consume_stamina_ratio")) / RatioScale;
