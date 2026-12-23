@@ -19,7 +19,7 @@ class UCameraShakeBase;
  * - 무엇을 쓸지(경로)는 UROPFxSettings(Project Settings > Game > RiseOfP FX)에 있고, 불러온 에셋은 여기서 붙잡는다
  *   (DeveloperSettings는 경로만 든다. UROPSkillHitSubsystem과 같은 구조)
  * - 게임이 시작될 때 한 번 불러 둔다 -> 전투 중에 쓰는 쪽(노티파이·큐)은 불러오지 않고 받아 가기만 한다
- * - 데디케이티드 서버는 연출을 띄우지 않으므로 FX·소리는 불러오지 않는다 (피격 FX 표만 든다)
+ * - 데디케이티드 서버는 연출을 띄우지 않으므로 FX·소리는 불러오지 않는다 (피격 FX 표와 무기 전용 표만 든다)
  * - GameInstance마다 하나. 피격 FX는 각 클라이언트가 표를 보고 스스로 고른다
  */
 UCLASS()
@@ -77,8 +77,8 @@ private:
     /* 층·상황·세부 이름이 맞는 행 하나 (공격자 재질 일치 > Default, 맞은 쪽 종류 일치 > All) */
     const FROPHitFxRow* FindHitFxRow(EROPHitFxType Type, EROPHitFxEvent Event, FName Attribute, const FROPHitFxQuery& Query) const;
 
-    /* 피격 FX 표가 가리키는 시스템 중 프로젝트에 있는 것을 불러 붙잡는다 */
-    void LoadHitFxSystems();
+    /* 표(피격 FX 표, 무기 전용 표)가 가리키는 시스템 중 프로젝트에 있는 것을 불러 붙잡는다 */
+    void LoadHitFxSystems(const UDataTable* Table);
 
 private:
     /* 로드한 피격 FX 표 (GC가 지우지 않게 붙잡음) */
@@ -112,8 +112,8 @@ public:
     USoundBase* FindHitSound(const FROPHitSoundQuery& Query) const;
 
 private:
-    /* 피격 소리 표가 가리키는 소리 중 프로젝트에 있는 것을 불러 붙잡는다 */
-    void LoadHitSounds();
+    /* 표(피격 소리 표, 무기 전용 표)가 가리키는 소리 중 프로젝트에 있는 것을 불러 붙잡는다 */
+    void LoadHitSounds(const UDataTable* Table);
 
 private:
     /* 로드한 피격 소리 표 (GC가 지우지 않게 붙잡음) */
@@ -123,6 +123,29 @@ private:
     /* 미리 불러 둔 피격 소리 (GC가 지우지 않게 붙잡음) */
     UPROPERTY(Transient)
     TArray<TObjectPtr<USoundBase>> HitSounds;
+#pragma endregion
+
+#pragma region [Custom Hit]
+public:
+    /*
+     * 무기 전용 피격 연출 (원작 WeaponCustomHitFxData / WeaponCustomHitSFxData) : 히트 데이터 행마다 FX 한 줄 / 소리 한 줄.
+     * 서버는 전용 줄이 있는 타격이면 피격 큐의 이펙트 컨텍스트(FROPGameplayEffectContext::SkillHitRowName)에 히트 데이터 행 이름을 실어 보내고,
+     * 각 클라이언트가 그 이름으로 자기 표에서 찾는다. 표(에셋 경로만 든 가벼운 데이터)는 서버도 든다.
+     */
+    bool HasCustomHit(FName SkillHitRowName) const;
+
+    /* 그 타격에 덧붙는 전용 FX 행. 없으면 nullptr */
+    const FROPHitFxRow* FindCustomHitFxRow(FName SkillHitRowName) const;
+
+    /* 그 타격의 피격 소리를 대신하는 전용 소리 행. 없으면 nullptr */
+    const FROPHitSoundRow* FindCustomHitSoundRow(FName SkillHitRowName) const;
+
+private:
+    UPROPERTY(Transient)
+    TObjectPtr<const UDataTable> CustomHitFxTable;
+
+    UPROPERTY(Transient)
+    TObjectPtr<const UDataTable> CustomHitSoundTable;
 #pragma endregion
 
 #pragma region [Table]

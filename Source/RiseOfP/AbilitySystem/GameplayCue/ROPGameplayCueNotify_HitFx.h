@@ -16,11 +16,13 @@
  *  - Location             : 맞은 지점
  *  - Normal               : 맞은 지점 -> 공격 쪽 방향. FX의 +X가 이 방향을 향한다 (맞은 표면에서 튀어나오는 방향)
  *  - GameplayEffectLevel  : 세기 (EROPHitFxLevel, 히트 데이터 HitFxLevel)
- *  - AggregatedSourceTags : 공격 종류(Damage.Type.Physical.*) / 막았으면 HitFx.Event.Guard · PerfectGuard · PerfectGuard.Fury / FX 없이 움찔만이면 HitFx.Option.NoFx
+ *  - AggregatedSourceTags : 공격 종류(Damage.Type.Physical.*) / 막았으면 HitFx.Event.Guard(가드가 깨졌으면 + Guard.Break : 소리만 GuardBreak 행) · PerfectGuard · PerfectGuard.Fury / FX 없이 움찔만이면 HitFx.Option.NoFx
  *  - Instigator           : 공격자
+ *  - EffectContext        : 무기 전용 FX·소리가 있는 타격에만 FROPGameplayEffectContext (SkillHitRowName = 히트 데이터 행 이름)
  *  맞은 쪽 재질과 맞은 쪽이 플레이어인지는 클라이언트가 그 캐릭터에서, 공격자 무기 재질은 공격자가 든 무기 액터에서 직접 읽는다.
  *
  * 소리 : FX와 같은 조건으로 피격 소리 표(UROPFxSubsystem::FindHitSound)에서 하나를 골라 맞은 지점에서 낸다. FX를 띄우지 않는 타격(HitFx.Option.NoFx)은 소리도 없다.
+ *  이 타격으로 쓰러졌으면(HitFx.Option.Dead) 막타 소리(Dead 행)를 그 위에 겹쳐 낸다.
  *
  * 움찔 : AggregatedSourceTags에 HitFx.Option.Additive가 있을 때만 UROPAnimInstance::PlayHitAdditive
  *  - NormalizedMagnitude = 오른쪽, RawMagnitude = 앞 (BS_Endure 축). 재생 속도는 1

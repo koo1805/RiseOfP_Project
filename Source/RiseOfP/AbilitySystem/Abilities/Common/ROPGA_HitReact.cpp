@@ -11,8 +11,11 @@
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
+#include <AbilitySystem/ROPGameplayEffectContext.h>
+#include <Data/Fx/ROPFxSubsystem.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Data/HitZone/ROPHitZoneData.h>
+#include <Data/SkillHit/ROPSkillHitSubsystem.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Item/Data/Property/ROPItemProperty.h>
@@ -36,7 +39,7 @@ namespace
     }
 
     // 방향 종류 수 (ELOPDirection : Front / Left / Right / Back)
-    constexpr int32 DirectionCount = 4;
+    //constexpr int32 DirectionCount = 4;
 
     // 피격 모션 -> 동작 이름 앞부분 (원작 몽타주 이름 MT_<앞부분>_<방향>)
     // 전신 몽타주가 없는 모션(Endure = 가벼운 경직 4-5, DisableMotion, Wire*)은 None
@@ -117,7 +120,7 @@ namespace
     constexpr float PerfectGuardHitDurationRatio = 0.7f;
 
     // 피격 값 묶음에서 시간이 시작하는 자리
-    constexpr int32 HitReactDurationBase = 128;
+    //constexpr int32 HitReactDurationBase = 128;
 }
 
 UROPGA_HitReact::UROPGA_HitReact()
@@ -159,9 +162,22 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 
     float ReactDuration = 0.0f;
 
+    /*
     if (nullptr != TriggerEventData)
     {
         UnpackHitReact(TriggerEventData->EventMagnitude, HitMotion, HitDirection, ReactDuration);
+    }       //*/
+
+    const FROPGameplayEffectContext* HitContext = TriggerEventData ? FROPGameplayEffectContext::Get(TriggerEventData->ContextHandle) : nullptr;
+    if (HitContext && EROPHitMotionType::None != HitContext->HitReactMotion)
+    {
+        HitMotion = HitContext->HitReactMotion;
+        HitDirection = HitContext->HitReactDirection;
+        ReactDuration = HitContext->HitReactDuration;
+    }
+    else
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("HitReact : no hit react context (%s)"), *GetNameSafe(GetAvatarActorFromActorInfo()));
     }
 
     // 서버/조작 중인 클라이언트가 이벤트 데이터로 같은 몽타주를 고른다
@@ -520,6 +536,21 @@ void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSk
     {
         CueParameters.GameplayEffectLevel = static_cast<int32>(SkillHitRow->HitFxLevel);
 
+        // 무기 전용 FX·소리 (페이블 아츠 명중 등) : 전용 줄이 있는 타격이면 히트 데이터 행 이름을 컨텍스트에 실어 보냄 -> 각 클라이언트가 전용 표에서 찾는다
+        const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(HitResult.Target.Get());
+        const UROPFxSubsystem* FxSubsystem = UROPFxSubsystem::Get(HitResult.Target.Get());
+        const FName SkillHitRowName = SkillHitSubsystem ? SkillHitSubsystem->FindSkillHitRowName(SkillHitRow) : NAME_None;
+        if (FxSubsystem && FxSubsystem->HasCustomHit(SkillHitRowName))
+        {
+            CueParameters.EffectContext = FGameplayEffectContextHandle(UAbilitySystemGlobals::Get().AllocGameplayEffectContext());
+
+            // 전역 클래스가 UROPAbilitySystemGlobals가 아니면 다른 타입이 온다 -> 확인하고 쓴다
+            if (FROPGameplayEffectContext* ROPContext = FROPGameplayEffectContext::Get(CueParameters.EffectContext))
+            {
+                ROPContext->SkillHitRowName = SkillHitRowName;
+            }
+        }
+
         if (SkillHitRow->PhysicalDamageType.IsValid())
         {
             CueParameters.AggregatedSourceTags.AddTag(SkillHitRow->PhysicalDamageType);
@@ -528,6 +559,12 @@ void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSk
     else
     {
         CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Option_NoFx);
+    }
+
+    // 막타 : 이 타격으로 쓰러졌으면 -> 피격 소리 위에 막타 소리를 겹친다 (큐가 표의 Dead 행에서 찾음)
+    if (bPlayFx && (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead) || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed)))
+    {
+        CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Option_Dead);
     }
 
     // 움찔 : HitDirectionLocal (X 앞, Y 오른쪽) -> BS_Endure 축 (오른쪽 = NormalizedMagnitude, 앞 = RawMagnitude)
@@ -868,7 +905,8 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     Payload.EventTag = ROPGameplayTags::Event_Character_Hit;
     Payload.Instigator = HitResult.Attacker.Get();
     Payload.Target = Target;
-    Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
+    //Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
+    Payload.ContextHandle = MakeHitReactContext(HitMotion, HitDirection);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
 }
@@ -934,7 +972,8 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
     PayLoad.EventTag = ROPGameplayTags::Event_Character_Hit;
     PayLoad.Instigator = HitResult.Attacker.Get();
     PayLoad.Target = Target;
-    PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection, Duration);
+    //PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection, Duration);
+    PayLoad.ContextHandle = MakeHitReactContext(HitMotion, HitResult.HitDirection, Duration);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
 }
@@ -988,11 +1027,27 @@ void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FRO
     Payload.EventTag = ROPGameplayTags::Event_Character_Hit;
     Payload.Instigator = Target;
     Payload.Target = Attacker;
-    Payload.EventMagnitude = PackHitReact(EROPHitMotionType::Repulse, Direction);
+    //Payload.EventMagnitude = PackHitReact(EROPHitMotionType::Repulse, Direction);
+    Payload.ContextHandle = MakeHitReactContext(EROPHitMotionType::Repulse, Direction);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
 }
 
+FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)
+{
+    FGameplayEffectContextHandle ContextHandle(UAbilitySystemGlobals::Get().AllocGameplayEffectContext());
+
+    if (FROPGameplayEffectContext* ROPContext = FROPGameplayEffectContext::Get(ContextHandle))
+    {
+        ROPContext->HitReactMotion = HitMotion;
+        ROPContext->HitReactDirection = HitDirection;
+        ROPContext->HitReactDuration = Duration;
+    }
+
+    return ContextHandle;
+}
+
+/*
 float UROPGA_HitReact::PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)
 {
     const int32 Base = static_cast<int32>(HitMotion) * DirectionCount + static_cast<int32>(HitDirection);
@@ -1007,4 +1062,4 @@ void UROPGA_HitReact::UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitM
     OutHitMotion = static_cast<EROPHitMotionType>(Base / DirectionCount);
     OutHitDirection = static_cast<ELOPDirection>(Base % DirectionCount);
     OutDuration = static_cast<float>(Packed / HitReactDurationBase) * 0.001f;
-}
+}       //*/

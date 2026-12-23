@@ -123,10 +123,14 @@ namespace ROPHitFxImport
             if ((*Src)->TryGetObjectField(TEXT("Niagara"), Niagara) && (*Niagara)->TryGetStringField(TEXT("AssetPathName"), AssetPath)
                 && !AssetPath.IsEmpty() && AssetPath != TEXT("None"))
             {
-                Entry.Niagara = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(AssetPath));
                 Issues.Systems.Add(AssetPath);
 
-                if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AssetPath)))
+                /* 프로젝트에 아직 없는 시스템은 빈 칸으로 둔다 (없는 에셋을 가리키는 참조를 표에 남기지 않는다 : 에셋 검사·쿠킹 경고 방지). 만든 뒤 다시 임포트하면 연결된다 */
+                if (FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AssetPath)))
+                {
+                    Entry.Niagara = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(AssetPath));
+                }
+                else
                 {
                     Issues.MissingSystems.Add(FPaths::GetBaseFilename(AssetPath));
                 }
@@ -237,6 +241,9 @@ namespace ROPHitFxImport
             if (!FPackageName::DoesPackageExist(FPackageName::ObjectPathToPackageName(AssetPath)))
             {
                 Issues.MissingSystems.Add(AssetPath);
+
+                /* 프로젝트에 아직 없는 소리는 빈 칸으로 둔다 (위 나이아가라와 같은 이유) */
+                return TSoftObjectPtr<USoundBase>();
             }
 
             return TSoftObjectPtr<USoundBase>(FSoftObjectPath(AssetPath));
@@ -270,6 +277,11 @@ namespace ROPHitFxImport
 
 FString UROPHitFxImportLibrary::ImportHitFxTable(UDataTable* Table, bool bApply)
 {
+    return ImportHitFxTableFromFile(Table, FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitFxTable.json")), bApply);
+}
+
+FString UROPHitFxImportLibrary::ImportHitFxTableFromFile(UDataTable* Table, const FString& JsonPath, bool bApply)
+{
     using namespace ROPHitFxImport;
 
     if (!Table || Table->GetRowStruct() != FROPHitFxRow::StaticStruct())
@@ -277,8 +289,7 @@ FString UROPHitFxImportLibrary::ImportHitFxTable(UDataTable* Table, bool bApply)
         return TEXT("Error : table is null or its row struct is not FROPHitFxRow");
     }
 
-    /* 1. Read the original JSON */
-    const FString JsonPath = FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitFxTable.json"));
+    /* 1. Read the JSON (original table export, or a file in the same shape) */
 
     FString Text;
     if (!FFileHelper::LoadFileToString(Text, *JsonPath))
@@ -349,6 +360,11 @@ FString UROPHitFxImportLibrary::ImportHitFxTable(UDataTable* Table, bool bApply)
 
 FString UROPHitFxImportLibrary::ImportHitSoundTable(UDataTable* Table, bool bApply)
 {
+    return ImportHitSoundTableFromFile(Table, FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitSFXTable.json")), bApply);
+}
+
+FString UROPHitFxImportLibrary::ImportHitSoundTableFromFile(UDataTable* Table, const FString& JsonPath, bool bApply)
+{
     using namespace ROPHitFxImport;
 
     if (!Table || Table->GetRowStruct() != FROPHitSoundRow::StaticStruct())
@@ -356,8 +372,7 @@ FString UROPHitFxImportLibrary::ImportHitSoundTable(UDataTable* Table, bool bApp
         return TEXT("Error : table is null or its row struct is not FROPHitSoundRow");
     }
 
-    /* 1. Read the original JSON */
-    const FString JsonPath = FPaths::Combine(UROPEditorSettings::Get()->FModelContentRoot.Path, TEXT("DataPackage/DataTable/HitSFXTable.json"));
+    /* 1. Read the JSON (original table export, or a file in the same shape) */
 
     FString Text;
     if (!FFileHelper::LoadFileToString(Text, *JsonPath))

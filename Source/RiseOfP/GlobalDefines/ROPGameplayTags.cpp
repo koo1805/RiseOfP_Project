@@ -318,10 +318,12 @@ namespace ROPGameplayTags
 
 #pragma region [HitFx]
     UE_DEFINE_GAMEPLAY_TAG(HitFx_Event_Guard, "HitFx.Event.Guard");
+    UE_DEFINE_GAMEPLAY_TAG(HitFx_Event_Guard_Break, "HitFx.Event.Guard.Break");
     UE_DEFINE_GAMEPLAY_TAG(HitFx_Event_PerfectGuard, "HitFx.Event.PerfectGuard");
     UE_DEFINE_GAMEPLAY_TAG(HitFx_Event_PerfectGuard_Fury, "HitFx.Event.PerfectGuard.Fury");
     UE_DEFINE_GAMEPLAY_TAG(HitFx_Option_Additive, "HitFx.Option.Additive");
     UE_DEFINE_GAMEPLAY_TAG(HitFx_Option_NoFx, "HitFx.Option.NoFx");
+    UE_DEFINE_GAMEPLAY_TAG(HitFx_Option_Dead, "HitFx.Option.Dead");
 #pragma endregion
 
 #pragma region [GameplayCue]

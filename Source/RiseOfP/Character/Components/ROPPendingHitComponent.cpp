@@ -309,7 +309,7 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
         }
         UROPGA_HitReact::SendGuardReactEvent(PendingHit.HitResult, PendingHit.SkillHitRow, bGuardBroken);
 
-        ExecuteGuardCue(PendingHit);
+        ExecuteGuardCue(PendingHit, bGuardBroken);
     }
 
     // 피격 리액션 : 그대로 맞았을 때만
@@ -468,7 +468,7 @@ void UROPPendingHitComponent::ExecutePerfectGuardCue(const FPendingHit& PendingH
     ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }
 
-void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit) const
+void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit, bool bGuardBroken) const
 {
     if (nullptr == PendingHit.SkillHitRow || PendingHit.SkillHitRow->bIgnoreHitFx)
     {
@@ -488,6 +488,12 @@ void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit) con
     CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
     CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
     CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard);
+
+    // 가드가 깨졌으면 표시를 덧붙임 -> 소리는 소리 표의 GuardBreak 행
+    if (bGuardBroken)
+    {
+        CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard_Break);
+    }
 
     ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }

@@ -117,7 +117,8 @@ private:
     void ExecutePerfectGuardCue(const FPendingHit& PendingHit) const;
 
     // 일반 가드 이펙트 (모든 클라이언트) : 피격 FX Cue에 가드 표시를 실어 보냄 -> 피격 FX 표의 Guard 행
-    void ExecuteGuardCue(const FPendingHit& PendingHit) const;
+    // bGuardBroken : 이번 가드로 가드가 깨짐 -> 소리는 소리 표의 GuardBreak 행 (FX는 Guard 행 그대로)
+    void ExecuteGuardCue(const FPendingHit& PendingHit, bool bGuardBroken) const;
 
     // 가드 성공 : 스태미나 데미지 -> 줄어든 HP 데미지, 가드가 깨졌으면 true
     bool ApplyGuardedHit(const FPendingHit& PendingHit) const;

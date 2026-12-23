@@ -21,6 +21,10 @@ void UROPFxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     const UROPFxSettings* Settings = GetDefault<UROPFxSettings>();
     HitFxTable = LoadTable(Settings->HitFxTable, FROPHitFxRow::StaticStruct());
 
+    /* 무기 전용 표 : 서버도 든다 (전용 줄이 있는 타격인지 서버가 알아야 큐에 행 이름을 싣는다) */
+    CustomHitFxTable = LoadTable(Settings->CustomHitFxTable, FROPHitFxRow::StaticStruct());
+    CustomHitSoundTable = LoadTable(Settings->CustomHitSoundTable, FROPHitSoundRow::StaticStruct());
+
     /* 연출 에셋은 데디케이티드 서버에서 쓰지 않는다 */
     const UGameInstance* GameInstance = GetGameInstance();
     if (nullptr == GameInstance || GameInstance->IsDedicatedServerInstance())
@@ -34,10 +38,18 @@ void UROPFxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     FuryAttackMaterialVaryingOn = Settings->FuryAttackMaterialVaryingOn.LoadSynchronous();
     FuryAttackMaterialVaryingOff = Settings->FuryAttackMaterialVaryingOff.LoadSynchronous();
 
-    LoadHitFxSystems();
+    LoadHitFxSystems(HitFxTable);
 
     HitSoundTable = LoadTable(Settings->HitSoundTable, FROPHitSoundRow::StaticStruct());
-    LoadHitSounds();
+    LoadHitSounds(HitSoundTable);
+
+    /* 무기 전용 표가 가리키는 에셋도 같이 불러 둔다 */
+    LoadHitFxSystems(CustomHitFxTable);
+    LoadHitSounds(CustomHitSoundTable);
+
+    UE_LOG(LogROPAbility, Log, TEXT("FxSubsystem : loaded %d hit fx systems, %d hit sounds (custom rows : fx %d, sound %d)"),
+        HitFxSystems.Num(), HitSounds.Num(),
+        CustomHitFxTable ? CustomHitFxTable->GetRowMap().Num() : 0, CustomHitSoundTable ? CustomHitSoundTable->GetRowMap().Num() : 0);
 
     PerfectGuardCameraShake = Settings->PerfectGuardCameraShake.LoadSynchronous();
     PerfectGuardFuryCameraShake = Settings->PerfectGuardFuryCameraShake.LoadSynchronous();
@@ -55,6 +67,8 @@ void UROPFxSubsystem::Deinitialize()
     HitFxTable = nullptr;
     HitSounds.Reset();
     HitSoundTable = nullptr;
+    CustomHitFxTable = nullptr;
+    CustomHitSoundTable = nullptr;
 
     Super::Deinitialize();
 }
@@ -158,16 +172,16 @@ const FROPHitFxRow* UROPFxSubsystem::FindHitFxRow(EROPHitFxType Type, EROPHitFxE
     return BestRow;
 }
 
-void UROPFxSubsystem::LoadHitFxSystems()
+void UROPFxSubsystem::LoadHitFxSystems(const UDataTable* Table)
 {
-    if (nullptr == HitFxTable)
+    if (nullptr == Table)
     {
         return;
     }
 
     /* 표 전체에서 시스템 경로를 모은다. 아직 만들지 않은 시스템(패키지 없음)은 뺀다 */
     TSet<FSoftObjectPath> Paths;
-    for (const TPair<FName, uint8*>& Pair : HitFxTable->GetRowMap())
+    for (const TPair<FName, uint8*>& Pair : Table->GetRowMap())
     {
         const FROPHitFxRow* Row = reinterpret_cast<const FROPHitFxRow*>(Pair.Value);
         if (nullptr == Row)
@@ -189,11 +203,9 @@ void UROPFxSubsystem::LoadHitFxSystems()
     {
         if (UNiagaraSystem* System = Cast<UNiagaraSystem>(Path.TryLoad()))
         {
-            HitFxSystems.Add(System);
+            HitFxSystems.AddUnique(System);
         }
     }
-
-    UE_LOG(LogROPAbility, Log, TEXT("FxSubsystem : loaded %d hit fx systems"), HitFxSystems.Num());
 }
 
 USoundBase* UROPFxSubsystem::FindHitSound(const FROPHitSoundQuery& Query) const
@@ -257,16 +269,16 @@ USoundBase* UROPFxSubsystem::FindHitSound(const FROPHitSoundQuery& Query) const
     return BestRow ? BestRow->GetSound(Query.Level).Get() : nullptr;
 }
 
-void UROPFxSubsystem::LoadHitSounds()
+void UROPFxSubsystem::LoadHitSounds(const UDataTable* Table)
 {
-    if (nullptr == HitSoundTable)
+    if (nullptr == Table)
     {
         return;
     }
 
     /* 표 전체에서 소리 경로를 모은다. 아직 가져오지 않은 소리(패키지 없음)는 뺀다 */
     TSet<FSoftObjectPath> Paths;
-    for (const TPair<FName, uint8*>& Pair : HitSoundTable->GetRowMap())
+    for (const TPair<FName, uint8*>& Pair : Table->GetRowMap())
     {
         const FROPHitSoundRow* Row = reinterpret_cast<const FROPHitSoundRow*>(Pair.Value);
         if (nullptr == Row)
@@ -288,11 +300,34 @@ void UROPFxSubsystem::LoadHitSounds()
     {
         if (USoundBase* Sound = Cast<USoundBase>(Path.TryLoad()))
         {
-            HitSounds.Add(Sound);
+            HitSounds.AddUnique(Sound);
         }
     }
+}
 
-    UE_LOG(LogROPAbility, Log, TEXT("FxSubsystem : loaded %d hit sounds"), HitSounds.Num());
+bool UROPFxSubsystem::HasCustomHit(FName SkillHitRowName) const
+{
+    return (nullptr != FindCustomHitFxRow(SkillHitRowName)) || (nullptr != FindCustomHitSoundRow(SkillHitRowName));
+}
+
+const FROPHitFxRow* UROPFxSubsystem::FindCustomHitFxRow(FName SkillHitRowName) const
+{
+    if (nullptr == CustomHitFxTable || SkillHitRowName.IsNone())
+    {
+        return nullptr;
+    }
+
+    return CustomHitFxTable->FindRow<FROPHitFxRow>(SkillHitRowName, TEXT("ROPFxSubsystem"), false);
+}
+
+const FROPHitSoundRow* UROPFxSubsystem::FindCustomHitSoundRow(FName SkillHitRowName) const
+{
+    if (nullptr == CustomHitSoundTable || SkillHitRowName.IsNone())
+    {
+        return nullptr;
+    }
+
+    return CustomHitSoundTable->FindRow<FROPHitSoundRow>(SkillHitRowName, TEXT("ROPFxSubsystem"), false);
 }
 
 const UDataTable* UROPFxSubsystem::LoadTable(const TSoftObjectPtr<UDataTable>& TablePath, const UScriptStruct* RowStruct)

@@ -5,6 +5,7 @@
 #include <Animation/ROPAnimInstance.h>
 #include <Character/Player/ROPPlayerCharacter.h>
 #include <Components/SkeletalMeshComponent.h>
+#include <AbilitySystem/ROPGameplayEffectContext.h>
 #include <Data/Fx/ROPFxSettings.h>
 #include <Data/Fx/ROPFxSubsystem.h>
 #include <Character/Components/ROPEquipmentActorComponent.h>
@@ -72,6 +73,46 @@ bool UROPGameplayCueNotify_HitFx::OnExecute_Implementation(AActor* MyTarget, con
     TArray<const FROPHitFxEntry*> Entries;
     FxSubsystem->GatherHitFx(Query, Entries);
 
+    /* 무기 전용 FX (원작 WeaponCustomHitFxData) : 이 타격의 히트 데이터 행에 전용 줄이 있으면 표의 FX 위에 덧붙인다. 막은 타격에는 없다 */
+    const FROPGameplayEffectContext* ROPContext = FROPGameplayEffectContext::Get(Parameters.EffectContext);
+    const FName CustomHitRowName = (ROPContext && false == bGuarded) ? ROPContext->SkillHitRowName : NAME_None;
+    if (const FROPHitFxRow* CustomFxRow = FxSubsystem->FindCustomHitFxRow(CustomHitRowName))
+    {
+        /*
+         * 전용 표는 세기 칸이 일부만 채워져 있다 (원작 장미검 손잡이 페이블 : 히트 행의 세기는 VeryHeavy인데 전용 FX는 Light 칸에만 있음).
+         * 그 세기 칸이 비었으면 가장 가까운 채워진 칸을 쓴다. 원작 규칙은 코드라 모름 -> 원작 영상에서 손잡이 타격마다 붉은 섬광이 보이는 것에 맞춘 추정
+         */
+        static const EROPHitFxLevel Levels[] = { EROPHitFxLevel::VeryLight, EROPHitFxLevel::Light, EROPHitFxLevel::Medium, EROPHitFxLevel::Heavy, EROPHitFxLevel::VeryHeavy };
+        const int32 LevelCount = UE_ARRAY_COUNT(Levels);
+        int32 WantedIndex = 2;
+        for (int32 Index = 0; Index < LevelCount; ++Index)
+        {
+            if (Levels[Index] == Query.Level)
+            {
+                WantedIndex = Index;
+                break;
+            }
+        }
+
+        const FROPHitFxEntry* CustomEntry = nullptr;
+        for (int32 Offset = 0; Offset < LevelCount && nullptr == CustomEntry; ++Offset)
+        {
+            for (const int32 Index : { WantedIndex - Offset, WantedIndex + Offset })
+            {
+                if (Index >= 0 && Index < LevelCount && false == CustomFxRow->GetEntry(Levels[Index]).Niagara.IsNull())
+                {
+                    CustomEntry = &CustomFxRow->GetEntry(Levels[Index]);
+                    break;
+                }
+            }
+        }
+
+        if (CustomEntry)
+        {
+            Entries.Add(CustomEntry);
+        }
+    }
+
     /* FX의 +X = 맞은 지점에서 공격 쪽 (맞은 표면에서 튀어나오는 방향) */
     const FVector Location = Parameters.Location;
     const FRotator Rotation = Parameters.Normal.IsNearlyZero() ? FRotator::ZeroRotator : FVector(Parameters.Normal).Rotation();
@@ -122,20 +163,35 @@ bool UROPGameplayCueNotify_HitFx::OnExecute_Implementation(AActor* MyTarget, con
      * 그대로 맞음 = 맞은 몸의 재질이 가른다. 가드 = 공격을 받아 낸 것(막은 쪽 무기, 없으면 막은 쪽 몸)의 재질이 가른다 (원작 행 구성으로 본 추정)
      */
     FROPHitSoundQuery SoundQuery;
-    SoundQuery.Event = bPerfectGuard ? EROPHitSoundEvent::PhysicalPerfectGuard : bGuarded ? EROPHitSoundEvent::PhysicalGuard : EROPHitSoundEvent::NormalAttack;
+    const bool bGuardBroken = Parameters.AggregatedSourceTags.HasTagExact(ROPGameplayTags::HitFx_Event_Guard_Break);
+    SoundQuery.Event = bPerfectGuard ? EROPHitSoundEvent::PhysicalPerfectGuard : bGuardBroken ? EROPHitSoundEvent::GuardBreak : bGuarded ? EROPHitSoundEvent::PhysicalGuard : EROPHitSoundEvent::NormalAttack;
     SoundQuery.Attribute = bFuryPerfectGuard ? FName(TEXT("FuryAttack")) : bGuarded ? FName() : Query.AttackName;
     SoundQuery.AttackerSurface = WeaponSurface;
     SoundQuery.Surface = VictimSurface;
     SoundQuery.bVictimIsPlayer = Query.bVictimIsPlayer;
     SoundQuery.Level = Query.Level;
 
-    if (bGuarded)
+    /* 가드가 깨진 소리는 재질을 가리지 않는 한 줄뿐이다 (원작 표) */
+    if (bGuardBroken)
+    {
+        SoundQuery.Surface = SurfaceType_Default;
+    }
+    else if (bGuarded)
     {
         const EPhysicalSurface GuardWeaponSurface = GetWeaponSurface(MyTarget);
         SoundQuery.Surface = (SurfaceType_Default != GuardWeaponSurface) ? GuardWeaponSurface : VictimSurface;
     }
 
     USoundBase* Sound = (bGuarded || false == SoundQuery.Attribute.IsNone()) ? FxSubsystem->FindHitSound(SoundQuery) : nullptr;
+
+    /* 무기 전용 소리 (원작 WeaponCustomHitSFxData) : 전용 줄이 있으면 표의 피격 소리 대신 낸다 */
+    if (const FROPHitSoundRow* CustomSoundRow = FxSubsystem->FindCustomHitSoundRow(CustomHitRowName))
+    {
+        if (USoundBase* CustomSound = CustomSoundRow->GetSound(SoundQuery.Level).Get())
+        {
+            Sound = CustomSound;
+        }
+    }
 
     /* 퍼펙트 가드 : 원작 표에 그 재질의 행이 없으면(무기 없이 막은 탄소 몸 등) 설정의 대신 쓰는 재질로 한 번 더 찾는다 */
     if (nullptr == Sound && bPerfectGuard)
@@ -147,6 +203,22 @@ bool UROPGameplayCueNotify_HitFx::OnExecute_Implementation(AActor* MyTarget, con
     if (Sound)
     {
         UGameplayStatics::PlaySoundAtLocation(MyTarget, Sound, Location);
+    }
+
+    /* 막타 : 원작 표에서 덧붙는 소리(ADDITIONAL)라 피격 소리 위에 겹쳐 낸다. 원작 표에는 약한 두 단계에만 소리가 있다 */
+    USoundBase* DeadSound = nullptr;
+    if (Parameters.AggregatedSourceTags.HasTagExact(ROPGameplayTags::HitFx_Option_Dead))
+    {
+        FROPHitSoundQuery DeadQuery;
+        DeadQuery.Event = EROPHitSoundEvent::Dead;
+        DeadQuery.bVictimIsPlayer = Query.bVictimIsPlayer;
+        DeadQuery.Level = Query.Level;
+
+        DeadSound = FxSubsystem->FindHitSound(DeadQuery);
+        if (DeadSound)
+        {
+            UGameplayStatics::PlaySoundAtLocation(MyTarget, DeadSound, Location);
+        }
     }
 
     /* 퍼펙트 가드 : 막은 본인 화면만 흔든다 */
@@ -163,9 +235,9 @@ bool UROPGameplayCueNotify_HitFx::OnExecute_Implementation(AActor* MyTarget, con
 
     if (CVarHitFxDebug.GetValueOnGameThread() > 0)
     {
-        UE_LOG(LogROPAbility, Log, TEXT("HitFx : %s | additive=%d (right %.2f, front %.2f) | %s attack=%s surface=%s weapon=%d player=%d level=%d -> %s| sound=%s"),
-            *GetNameSafe(MyTarget), bPlayAdditive ? 1 : 0, Parameters.NormalizedMagnitude, Parameters.RawMagnitude, bGuarded ? TEXT("Defence") : TEXT("Hit"), *Query.AttackName.ToString(), *Query.VictimSurfaceName.ToString(), static_cast<int32>(WeaponSurface),
-            Query.bVictimIsPlayer ? 1 : 0, static_cast<int32>(Query.Level), DebugSystems.IsEmpty() ? TEXT("(none) ") : *DebugSystems, *GetNameSafe(Sound));
+        UE_LOG(LogROPAbility, Log, TEXT("HitFx : %s | additive=%d (right %.2f, front %.2f) | %s attack=%s surface=%s weapon=%d player=%d level=%d -> %s| sound=%s dead=%s custom=%s"),
+            *GetNameSafe(MyTarget), bPlayAdditive ? 1 : 0, Parameters.NormalizedMagnitude, Parameters.RawMagnitude, bGuardBroken ? TEXT("GuardBreak") : bGuarded ? TEXT("Defence") : TEXT("Hit"), *Query.AttackName.ToString(), *Query.VictimSurfaceName.ToString(), static_cast<int32>(WeaponSurface),
+            Query.bVictimIsPlayer ? 1 : 0, static_cast<int32>(Query.Level), DebugSystems.IsEmpty() ? TEXT("(none) ") : *DebugSystems, *GetNameSafe(Sound), *GetNameSafe(DeadSound), *CustomHitRowName.ToString());
     }
 
     return true;

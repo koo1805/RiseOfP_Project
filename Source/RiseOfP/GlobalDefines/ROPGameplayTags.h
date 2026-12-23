@@ -272,7 +272,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Revive);
-    /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. EventMagnitude = 피격 모션·방향 */
+    /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. ContextHandle = 피격 모션·방향·시간 (FROPGameplayEffectContext) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Hit);
     /* 기절 몽타주 끝 노티파이가 보낸다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Downed_Settled);
@@ -414,6 +414,8 @@ namespace ROPGameplayTags
 #pragma region [HitFx]
     /* 피격 FX 큐에 실어 보내는 상황 표시 : 일반 가드로 막음 (없으면 그대로 맞음) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard);
+    /* 일반 가드로 막았지만 가드가 깨짐 (HitFx.Event.Guard에 덧붙는 하위 태그) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard_Break);
     /* 퍼펙트 가드로 막음 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_PerfectGuard);
     /* 퓨리 공격을 퍼펙트 가드로 막음 */
@@ -422,6 +424,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_Additive);
     /* 피격 FX 큐에 실어 보내는 선택 : FX는 띄우지 않는다 (움찔만) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_NoFx);
+    /* 피격 FX 큐에 실어 보내는 선택 : 이 타격으로 쓰러졌다 (기절·사망) -> 막타 소리를 덧붙인다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Option_Dead);
 #pragma endregion
 
 #pragma region [GameplayCue]

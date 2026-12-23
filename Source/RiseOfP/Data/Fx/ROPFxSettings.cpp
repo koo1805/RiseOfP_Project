@@ -17,6 +17,8 @@ UROPFxSettings::UROPFxSettings()
 
     HitFxTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitFx.DT_HitFx")));
     HitSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitSound.DT_HitSound")));
+    CustomHitFxTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitFx_Custom.DT_HitFx_Custom")));
+    CustomHitSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitSound_Custom.DT_HitSound_Custom")));
     PerfectGuardCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard.BP_Shake_PerfectGuard_C")));
     PerfectGuardFuryCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard_Fury.BP_Shake_PerfectGuard_Fury_C")));
 

@@ -48,7 +48,7 @@ enum class EROPDownStage : uint8
     - 몬스터 > 플레이어 : 방어 유예 컴포넌트가 Hit로 확정할 때 (UROPPendingHitComponent)
     - 플레이어 > 몬스터 : 콤보 Ability가 데미지를 바로 적용할 때 (UROPGA_ComboAttackBase)
 
-    이벤트 데이터는 작게 : EventMagnitude 하나에 피격 모션(히트 데이터 HitMotionType)과 피격 방향(HitDirection)을 담음
+    이벤트 데이터는 작게 : ContextHandle(FROPGameplayEffectContext)에 피격 모션(히트 데이터 HitMotionType)과 피격 방향(HitDirection)을 담음
     서버가 발동하고 조작 중인 클라이언트도 실행한다(ServerInitiated) > 이벤트 데이터가 양쪽에 같이 감
     
     사망(State.Dead)/기절(State.Downed) 중에는 발동하지 않음
@@ -152,8 +152,11 @@ public:
     static void SendRepulseEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
     // EventMagnitude <-> 피격 모션/방향/시간 (모션 x 4 + 방향 + 128 x 밀리초), 시간은 가드 피격만 사용
-    static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
-    static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);
+    //static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
+    //static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);
+
+    // 피격 모션/방향/시간을 담은 이펙트 컨텍스트 만들기 (이벤트의 ContextHandle로 보냄), 시간은 가드 피격만 사용
+    static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
 
 private:
     UPROPERTY()

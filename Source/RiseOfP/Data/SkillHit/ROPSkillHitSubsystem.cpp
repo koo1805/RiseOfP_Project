@@ -24,10 +24,19 @@ void UROPSkillHitSubsystem::Initialize(FSubsystemCollectionBase& Collection)
         UE_LOG(LogROPAbility, Error, TEXT("SkillHitSubsystem : skill hit table load failed [%s]"),
             *Settings->SkillHitTable.ToString());
     }
+    else if (SkillHitTable->GetRowStruct() == FROPSkillHitRow::StaticStruct())
+    {
+        // 행 포인터 -> 행 이름 (피격 큐가 무기 전용 연출을 찾을 때 씀)
+        for (const TPair<FName, uint8*>& Pair : SkillHitTable->GetRowMap())
+        {
+            RowNames.Add(reinterpret_cast<const FROPSkillHitRow*>(Pair.Value), Pair.Key);
+        }
+    }
 }
 
 void UROPSkillHitSubsystem::Deinitialize()
 {
+    RowNames.Reset();
     SkillHitTable = nullptr;
 
     Super::Deinitialize();
@@ -60,4 +69,10 @@ const FROPSkillHitRow* UROPSkillHitSubsystem::FindSkillHitRow(FName RowName) con
 
     // 행이 없을 때의 로그는 부르는 쪽(히트 태스크)에서 남김
     return SkillHitTable->FindRow<FROPSkillHitRow>(RowName, TEXT("ROPSkillHitSubsystem"), false);
+}
+
+FName UROPSkillHitSubsystem::FindSkillHitRowName(const FROPSkillHitRow* Row) const
+{
+    const FName* RowName = Row ? RowNames.Find(Row) : nullptr;
+    return RowName ? *RowName : NAME_None;
 }

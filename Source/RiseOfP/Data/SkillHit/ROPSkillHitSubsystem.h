@@ -45,6 +45,9 @@ public:
        돌려준 포인터는 이 서브시스템이 살아 있는 동안 유효 */
     const FROPSkillHitRow* FindSkillHitRow(FName RowName) const;
 
+    /* 행 포인터로 행 이름 찾기 (FindSkillHitRow가 돌려준 포인터만) -> 없으면 None */
+    FName FindSkillHitRowName(const FROPSkillHitRow* Row) const;
+
     /* 보관 중인 테이블 (로드 실패면 nullptr) */
     const UDataTable* GetSkillHitTable() const { return SkillHitTable; }
 #pragma endregion
@@ -53,4 +56,7 @@ private:
     /* 로드한 히트 데이터 테이블 (GC가 지우지 않게 붙잡음) */
     UPROPERTY(Transient)
     TObjectPtr<const UDataTable> SkillHitTable;
+
+    /* 행 포인터 -> 행 이름 (로드할 때 한 번 만든다. 테이블은 실행 중에 바뀌지 않는다) */
+    TMap<const FROPSkillHitRow*, FName> RowNames;
 };

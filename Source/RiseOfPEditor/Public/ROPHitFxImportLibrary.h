@@ -33,4 +33,12 @@ public:
     /* Original HitSFXTable.json -> Table (row struct FROPHitSoundRow). Same rules as ImportHitFxTable. Not imported : HitSoundType (implied by Event) */
     UFUNCTION(BlueprintCallable, Category = "ROP|HitFx")
     static FString ImportHitSoundTable(UDataTable* Table, bool bApply);
+
+    /* Same as the two above, but from any JSON file in the same shape ([{ Rows : { name : row } }]).
+       Used for the per-weapon custom hit tables (row name = skill hit row name, Saved/KratImport/hitfx/build_custom_hit_tables.ps1) */
+    UFUNCTION(BlueprintCallable, Category = "ROP|HitFx")
+    static FString ImportHitFxTableFromFile(UDataTable* Table, const FString& JsonPath, bool bApply);
+
+    UFUNCTION(BlueprintCallable, Category = "ROP|HitFx")
+    static FString ImportHitSoundTableFromFile(UDataTable* Table, const FString& JsonPath, bool bApply);
 };

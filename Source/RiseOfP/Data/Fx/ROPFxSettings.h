@@ -52,6 +52,17 @@ public:
     UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitSoundRow"))
     TSoftObjectPtr<UDataTable> HitSoundTable;
 
+    /*
+     * 무기 전용 피격 FX 표 (행 = FROPHitFxRow, 행 이름 = 히트 데이터 행 이름).
+     * 원작 ObjectManagementSystemDataBP의 WeaponCustomHitFxData / SlaveArmCustomHitFxData : 특정 타격(페이블 아츠 등)에만 덧붙는 FX
+     */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitFxRow"))
+    TSoftObjectPtr<UDataTable> CustomHitFxTable;
+
+    /* 무기 전용 피격 소리 표 (행 = FROPHitSoundRow, 행 이름 = 히트 데이터 행 이름). 원작 WeaponCustomHitSFxData / SlaveArmCustomHitSFxData : 그 타격의 피격 소리를 대신한다 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx", meta = (RequiredAssetDataTags = "RowStructure=/Script/RiseOfP.ROPHitSoundRow"))
+    TSoftObjectPtr<UDataTable> CustomHitSoundTable;
+
     /* 피직스 머티리얼 표면 -> 피격 FX 표의 재질 이름 (원작 Attribute 앞부분 : Metal_Slash 의 Metal). 여기에 없는 표면은 재질 층 FX가 나오지 않는다 */
     UPROPERTY(Config, EditAnywhere, Category = "HitFx")
     TMap<TEnumAsByte<EPhysicalSurface>, FName> HitFxSurfaceNames;
