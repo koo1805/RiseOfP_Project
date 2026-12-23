@@ -12,6 +12,15 @@ bool FROPApplyGameplayEffectInfo::IsValid() const
     return ApplyGameplayEffectClass != nullptr;
 }
 
+void FROPComboStart::PostSerialize(const FArchive& Ar)
+{
+    if (Ar.IsLoading() && RequiredTag_DEPRECATED.IsValid())
+    {
+        RequiredTags.AddTag(RequiredTag_DEPRECATED);
+        RequiredTag_DEPRECATED = FGameplayTag();
+    }
+}
+
 FName FROPComboData::FindStartAction(const FGameplayTag& InputTag, const FGameplayTagContainer& OwnerTags) const
 {
     for (const FROPComboStart& Start : Starts)
@@ -21,7 +30,7 @@ FName FROPComboData::FindStartAction(const FGameplayTag& InputTag, const FGamepl
             continue;
         }
 
-        if (Start.RequiredTag.IsValid() && !OwnerTags.HasTag(Start.RequiredTag))
+        if (!OwnerTags.HasAll(Start.RequiredTags))
         {
             continue;
         }

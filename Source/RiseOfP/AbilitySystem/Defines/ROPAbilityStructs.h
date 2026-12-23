@@ -210,13 +210,29 @@ struct FROPComboStart
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "Input.Ability"))
     FGameplayTag InputTag;
 
-    /* 캐릭터가 이 태그를 갖고 있을 때만 해당한다. 비워 두면 조건 없음 (질주 공격 등에 사용) */
+    /* 캐릭터가 이 태그들을 전부 갖고 있을 때만 해당한다. 비워 두면 조건 없음 (질주 공격, 가드 + 펼친 형태 등에 사용) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    FGameplayTag RequiredTag;
+    FGameplayTagContainer RequiredTags;
+
+    /* 예전 데이터 (태그 하나). 불러올 때 RequiredTags로 옮긴다 */
+    UPROPERTY()
+    FGameplayTag RequiredTag_DEPRECATED;
 
     /* 시작할 동작 (ActionMontages의 동작 이름) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FName StartAction;
+
+    /* 예전 데이터의 RequiredTag를 RequiredTags로 옮긴다 */
+    void PostSerialize(const FArchive& Ar);
+};
+
+template<>
+struct TStructOpsTypeTraits<FROPComboStart> : public TStructOpsTypeTraitsBase2<FROPComboStart>
+{
+    enum
+    {
+        WithPostSerialize = true
+    };
 };
 
 /**
@@ -251,7 +267,7 @@ struct FROPComboData
 {
     GENERATED_BODY()
 
-    /* 시작 동작 목록. 위에서부터 검사하므로 조건(RequiredTag)이 있는 항목을 위에 둔다 */
+    /* 시작 동작 목록. 위에서부터 검사하므로 조건(RequiredTags)이 있는 항목을 위에 둔다 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     TArray<FROPComboStart> Starts;
 

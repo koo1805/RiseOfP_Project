@@ -146,6 +146,9 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark_RoseSword_Blade);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Mark_RoseSword_Handle);
+
+    // 무기 형태 변환 (변형 대검 : 펼친 형태일 때 붙는다. 형태 GE가 부여)
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Weapon_Transform);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);

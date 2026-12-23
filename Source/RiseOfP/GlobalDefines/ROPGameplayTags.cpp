@@ -109,6 +109,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Mark, "State.Mark");
     UE_DEFINE_GAMEPLAY_TAG(State_Mark_RoseSword_Blade, "State.Mark.RoseSword.Blade");
     UE_DEFINE_GAMEPLAY_TAG(State_Mark_RoseSword_Handle, "State.Mark.RoseSword.Handle");
+
+    UE_DEFINE_GAMEPLAY_TAG(State_Weapon_Transform, "State.Weapon.Transform");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_InPlace, "State.Downed.InPlace");
