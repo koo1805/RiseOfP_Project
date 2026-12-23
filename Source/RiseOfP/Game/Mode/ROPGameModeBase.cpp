@@ -9,6 +9,8 @@
 #include <Game/State/ROPGameStateBase.h>
 #include <Player/HUD/ROPHUD.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <GlobalDefines/ROPGameplayTags.h>
+#include <Player/Currency/ROPCurrencyManagerComponent.h>
 
 AROPGameModeBase::AROPGameModeBase()
 {
@@ -19,6 +21,28 @@ AROPGameModeBase::AROPGameModeBase()
     HUDClass = AROPHUD::StaticClass();
 
     bUseSeamlessTravel = true;
+}
+
+void AROPGameModeBase::GrantErgoToAllPlayers(int32 Amount)
+{
+    if (Amount <= 0 || !GameState)
+    {
+        return;
+    }
+
+    for (APlayerState* PlayerState : GameState->PlayerArray)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+        if (!ROPPlayerState || ROPPlayerState->IsInactive() || ROPPlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        if (UROPCurrencyManagerComponent* CurrencyManagerComponent = ROPPlayerState->GetCurrencyManagerComponent())
+        {
+            CurrencyManagerComponent->AddCurrency(ROPGameplayTags::Currency_Ergo, Amount);
+        }
+    }
 }
 
 FString AROPGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal)

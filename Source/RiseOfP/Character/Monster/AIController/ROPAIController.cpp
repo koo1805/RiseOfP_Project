@@ -39,6 +39,12 @@ void AROPAIController::OnPossess(APawn* InPawn)
 {
     Super::OnPossess(InPawn);
     RunAI();
+    /* 블랙보드에 전멸되었다는 표시 전달. */
+    if (AROPGSInGame* GS = GetWorld()->GetGameState<AROPGSInGame>())
+    {
+        GS->OnInGamePhaseChanged.AddUniqueDynamic(
+            this, &ThisClass::OnInGamePhaseChanged);
+    }
     BindReactionTags(InPawn);
 }
 
@@ -46,6 +52,13 @@ void AROPAIController::OnUnPossess()
 {
     UnbindReactionTags();
     StopAI();
+    
+    if (AROPGSInGame* GS = GetWorld()->GetGameState<AROPGSInGame>())
+    {
+        GS->OnInGamePhaseChanged.RemoveDynamic(
+            this, &ThisClass::OnInGamePhaseChanged);
+    }
+
     CandidateCharacter.Reset();
     Super::OnUnPossess();
 }
@@ -219,6 +232,18 @@ void AROPAIController::RefreshReactionSuspend()
     if (bLog)
     {
         UE_LOG(LogROPCharacter, Log, TEXT("Falling [%s] | AI tree %s"), *GetNameSafe(GetPawn()), bCanResume ? TEXT("RESUME") : TEXT("NOT RESUMED (downed or dead)"));
+    }
+}
+
+void AROPAIController::OnInGamePhaseChanged(
+    EROPInGamePhase NewPhase,
+    EROPInGamePhase OldPhase)
+{
+    if (UBlackboardComponent* BB = GetBlackboardComponent())
+    {
+        BB->SetValueAsBool(
+            BBKey::IsPartyWipedKey,
+            NewPhase == EROPInGamePhase::Wiped);
     }
 }
 

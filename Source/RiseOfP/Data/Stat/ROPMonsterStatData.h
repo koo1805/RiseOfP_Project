@@ -29,6 +29,10 @@ struct FROPMonsterStatData : public FTableRowBase
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly)
     float MaxGroggyGauge = 0.f;*/
+    
+    /* 처치 시 플레이어 한 명이 받는 에르고 (원작 NPCInfo의 _exp) */
+    UPROPERTY(EditDefaultsOnly, meta = (ClampMin = "0"))
+    int32 ErgoReward = 0;
 };
 
 /* 몬스터 스탯 데이터 초기화 구조체 */

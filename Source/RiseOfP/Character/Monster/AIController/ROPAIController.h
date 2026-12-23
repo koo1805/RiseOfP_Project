@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 #include <AIController.h>
 #include <GameplayTagContainer.h>
+#include <Game/State/InGame/ROPGSInGame.h>
 #include "ROPAIController.generated.h"
 
 class UAIPerceptionComponent;
@@ -47,6 +48,10 @@ private:
     UFUNCTION()
     void PerceptionUpdated(const TArray<AActor*>& Actor);
 
+    /* 플레이어 전멸 시 발동할 델리케이트용 함수. */
+    UFUNCTION()
+    void OnInGamePhaseChanged(EROPInGamePhase NewPhase, EROPInGamePhase OldPhase);
+
 private:
     /**
      * 낙하 / 착지 / 피격 중 트리 중단 (서버).
@@ -61,6 +66,7 @@ private:
     void UnbindReactionTags();
     void HandleReactionTagChanged(const FGameplayTag Tag, int32 NewCount);
     void RefreshReactionSuspend();
+
 
 private:
     // 낙하 / 착지 / 피격 태그를 감시 중인 ASC와 연결 핸들

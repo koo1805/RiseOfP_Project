@@ -368,6 +368,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots_2);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_QuickSlots_LowerSlots_3);
 #pragma endregion
+    
+#pragma region [Curreny]
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Currency);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Currency_Ergo);
+#pragma endregion
 
 #pragma region [Damage]
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Damage);

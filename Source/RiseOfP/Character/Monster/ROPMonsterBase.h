@@ -75,6 +75,9 @@ protected:
 private:
     /* State.Downed / State.Dead 태그 변화 → 기절·사망한 동안 캡슐이 Pawn을 무시 (시체가 길을 막지 않음). 모든 머신 */
     void HandleDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount);
+    
+    /* Server - 스탯 테이블의 에르고를 모든 플레이어에게 지급 */
+    void GrantErgoReward() const;
 #pragma endregion
 
 #pragma region[Equipment]

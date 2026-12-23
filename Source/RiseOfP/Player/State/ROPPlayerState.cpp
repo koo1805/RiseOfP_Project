@@ -14,6 +14,8 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Net/UnrealNetwork.h>
 
+#include "Player/Currency/ROPCurrencyManagerComponent.h"
+
 AROPPlayerState::AROPPlayerState()
 {
     //플레이어 캐릭터의 경우 플레이어 상태 내에 AbilitySystemComponent를 생성한다. 
@@ -29,6 +31,9 @@ AROPPlayerState::AROPPlayerState()
 
     /* 플레이어 인벤토리 컴포넌트 생성 */
     InventoryManagerComponent = CreateDefaultSubobject<UROPInventoryManagerComponent>(TEXT("InventoryManagerComponent"));
+    
+    /* 플레이어 재화 컴포넌트 생성 */
+    CurrencyManagerComponent = CreateDefaultSubobject<UROPCurrencyManagerComponent>(TEXT("CurrencyManagerComponent"));
 
     //해당 Actor의 초당 리플리케이션 횟수
     //PlayerState의 기본 넷 업데이트 빈도는 1로 설정되어 있기때문에 
@@ -112,6 +117,15 @@ void AROPPlayerState::CopyProperties(APlayerState* PlayerState)
     Super::CopyProperties(PlayerState);
 
     //TODO : 맵전환 후 새로운 PlayerState에 기존 PlayerState의 값들을 복사해주어야 한다.
+    
+    /* 새 PlayerState에 기존 플레이어 재화량 값 복사해오기 */
+    if (AROPPlayerState* NewPlayerState = Cast<AROPPlayerState>(PlayerState))
+    {
+        if (NewPlayerState->CurrencyManagerComponent)
+        {
+            NewPlayerState->CurrencyManagerComponent->CopyFrom(CurrencyManagerComponent);
+        }
+    }
 
     ROP_LOG(LogROPPlayer, Log, TEXT("End, Current[%s], Other[%s]"), *GetPlayerName(), *PlayerState->GetPlayerName());
 }

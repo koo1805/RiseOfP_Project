@@ -17,6 +17,14 @@ class RISEOFP_API AROPGameModeBase : public AGameModeBase
 	
 public:
     AROPGameModeBase();
+    
+public:
+    /* 
+     * 게임 규칙이므로 GameMode에 작성
+     * 서버 전용: 접속 중인 모든 플레이어에게 같은 양의 에르고를 준다 (나누지 않음, 기절·사망한 플레이어 포함)
+     * 몬스터가 사망하는 부분에서 호출하기 위해 public으로 선언
+     */
+    void GrantErgoToAllPlayers(int32 Amount);
 
 protected:
     /*

@@ -8,6 +8,7 @@
 #include <Data/Stat/ROPPlayerStat.h>
 #include "ROPPlayerState.generated.h"
 
+class UROPCurrencyManagerComponent;
 class UROPAbilitySystemComponent;
 class UROPInventoryManagerComponent;
 struct FGameplayTag;
@@ -88,6 +89,7 @@ private:
 #pragma region[Member Functions]
 public:
     UROPInventoryManagerComponent* GetInventoryManagerComponent() const { return InventoryManagerComponent; }
+    UROPCurrencyManagerComponent* GetCurrencyManagerComponent() const { return CurrencyManagerComponent; }
 
 private:
     /* 플레이어 Pawn Possessed 이벤트 처리 함수 */
@@ -147,4 +149,8 @@ private:
     /* 인벤토리 (아이템 보유, 장비 슬롯, 활성 무기 슬롯). 캐릭터가 바뀌어도 유지되도록 PlayerState에 둔다 */
     UPROPERTY(VisibleAnywhere, Category = "Inventory")
     TObjectPtr<UROPInventoryManagerComponent> InventoryManagerComponent;
+    
+    /* 재화 (에르고). 캐릭터가 바뀌어도 유지되도록 PlayerState에 둔다 */
+    UPROPERTY(VisibleAnywhere, Category = "Currency")
+    TObjectPtr<UROPCurrencyManagerComponent> CurrencyManagerComponent;
 };

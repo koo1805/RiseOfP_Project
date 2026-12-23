@@ -17,4 +17,5 @@ namespace BBKey
     inline const FName RoamLocationKey(TEXT("RoamLocation"));
     inline const FName SkillRangeFailKey = TEXT("bSkillRangeFail");
     inline const FName IsOpeningStandoffKey = TEXT("bIsOpeningStandoff");
+    inline const FName IsPartyWipedKey = TEXT("bIsPartyWiped");
 }

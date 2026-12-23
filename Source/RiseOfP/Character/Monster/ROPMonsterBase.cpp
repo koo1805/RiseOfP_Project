@@ -20,6 +20,7 @@
 #include <Character/Components/ROPEquipmentActorComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Components/ROPHeadTagComponent.h>
+#include <Game/Mode/ROPGameModeBase.h>
 
 AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     :Super(ObjectInitializer)
@@ -215,6 +216,27 @@ void AROPMonsterBase::BeginPlay()
 void AROPMonsterBase::HandleDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
     SetIgnorePawnWhileDowned(IsDownedOrDead());
+    
+    /* 사망 Ability는 끝나지 않아 State.Dead는 한 번만 붙는다 → 보상도 한 번 */
+    if (HasAuthority() && NewCount > 0 && Tag == ROPGameplayTags::State_Dead)
+    {
+        GrantErgoReward();
+    }
+}
+
+void AROPMonsterBase::GrantErgoReward() const
+{
+    if (InitialStatData.StatDataTableHandle.IsNull())
+    {
+        return;
+    }
+
+    const FROPMonsterStatData* StatData = InitialStatData.StatDataTableHandle.GetRow<FROPMonsterStatData>(TEXT("GrantErgoReward"));
+    AROPGameModeBase* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AROPGameModeBase>() : nullptr;
+    if (StatData && GameMode)
+    {
+        GameMode->GrantErgoToAllPlayers(StatData->ErgoReward);
+    }
 }
 #pragma endregion
 

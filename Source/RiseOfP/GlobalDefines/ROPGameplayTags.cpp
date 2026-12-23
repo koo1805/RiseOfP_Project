@@ -274,6 +274,11 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_2, "Item.EquipmentSlots.QuickSlots.LowerSlots.2");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_LowerSlots_3, "Item.EquipmentSlots.QuickSlots.LowerSlots.3");
 #pragma endregion
+    
+#pragma region [Currency]
+    UE_DEFINE_GAMEPLAY_TAG(Currency, "Currency");
+    UE_DEFINE_GAMEPLAY_TAG(Currency_Ergo, "Currency.Ergo");
+#pragma endregion 
 
     // 데미지 판정에 사용할 태그
 #pragma region [Damage]
