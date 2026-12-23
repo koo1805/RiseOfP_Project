@@ -331,6 +331,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Open);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Close);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_HitCheck_Repulse);
 
     /* 스태미나 회복 정지 구간 (UROPAnimNotifyState_StaminaRegenBlock, 서버) : OptionalObject = 보낸 몽타주 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_StaminaRegenBlock);

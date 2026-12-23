@@ -2,7 +2,9 @@
 
 
 #include "AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h"
+#include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h>
+#include <Animation/AnimNotifyState/ROPAnimNotifyState_Repulse.h>
 #include <Character/ROPCharacterBase.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Data/HitZone/ROPHitZoneData.h>
@@ -179,6 +181,12 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
     // 닫힘 신호가 안 온 구간 정리 (판정 전에 처리)
     CloseStaleWindows();
+
+    // 벽 튕김 : 튕기면 이 공격이 끊기고 태스크도 끝날 수 있음 -> 바로 나감
+    if (TickRepulseCheck())
+    {
+        return;
+    }
 
     if (ActiveWindows.IsEmpty())
     {
@@ -531,6 +539,7 @@ void UROPAbilityTask_HitTrace::OnDestroy(bool bInOwnerFinished)
     HitCheckEventHandle.Reset();
     ActiveWindows.Reset();
     HitRecords.Reset();
+    RepulseCheck = FRepulseCheck();
     OnHit.Clear();
 
     Super::OnDestroy(bInOwnerFinished);
@@ -541,6 +550,12 @@ void UROPAbilityTask_HitTrace::OnHitCheckEvent(FGameplayTag EventTag, const FGam
 {
     if (nullptr == Payload)
     {
+        return;
+    }
+
+    if (EventTag == ROPGameplayTags::Event_HitCheck_Repulse)
+    {
+        StartRepulseCheck(Cast<UROPAnimNotifyState_Repulse>(Payload->OptionalObject.Get()));
         return;
     }
 
@@ -695,6 +710,109 @@ void UROPAbilityTask_HitTrace::CloseStaleWindows()
         // 히트 기록 정리까지 같은함수로 진행
         CloseWindow(Notify, Mesh);
     }
+}
+
+void UROPAbilityTask_HitTrace::StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify)
+{
+    const UWorld* World = GetWorld();
+    if (nullptr == Notify || nullptr == World)
+    {
+        return;
+    }
+
+    FRepulseCheck NewCheck;
+    if (false == Notify->GetTracePoints(GetAvatarActor(), NewCheck.PrevStart, NewCheck.PrevEnd))
+    {
+        if (CVarROPHitTraceDebug.GetValueOnGameThread() >= 1)
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ObjectRepulse Skip : %s (No Weapon or Socket)"), *GetNameSafe(GetAvatarActor()));
+        }
+        return;
+    }
+
+    NewCheck.Notify = Notify;
+    NewCheck.EndTime = World->GetTimeSeconds() + Notify->CheckDuration;
+    RepulseCheck = NewCheck;
+}
+
+bool UROPAbilityTask_HitTrace::TickRepulseCheck()
+{
+    const UROPAnimNotifyState_Repulse* Notify = RepulseCheck.Notify.Get();
+    if (nullptr == Notify)
+    {
+        return false;
+    }
+
+    UWorld* World = GetWorld();
+    AActor* Attacker = GetAvatarActor();
+    const UAnimMontage* NotifyMontage = Notify->GetTypedOuter<UAnimMontage>();
+    const UAnimMontage* CurrentMontage = Ability ? Ability->GetCurrentMontage() : nullptr;
+
+    // 다음 공격으로 넘어갔거나 무기가 없어졌으면 그만
+    FVector Start = FVector::ZeroVector;
+    FVector End = FVector::ZeroVector;
+    if (nullptr == World || nullptr == Attacker
+        || (nullptr != CurrentMontage && NotifyMontage != CurrentMontage)
+        || false == Notify->GetTracePoints(Attacker, Start, End))
+    {
+        RepulseCheck = FRepulseCheck();
+        return false;
+    }
+
+    const bool bDebug = CVarROPHitTraceDebug.GetValueOnGameThread() >= 1;
+
+    // 이동 거리 20cm마다 한 칸 (최대 12칸)
+    constexpr double StepLength = 20.0;
+    constexpr int32 MaxStepCount = 12;
+    const double MoveDistance = FMath::Max(FVector::Dist(RepulseCheck.PrevStart, Start), FVector::Dist(RepulseCheck.PrevEnd, End));
+    const int32 StepCount = FMath::Clamp(FMath::CeilToInt32(MoveDistance / StepLength), 1, MaxStepCount);
+
+    for (int32 Step = 1; Step <= StepCount; ++Step)
+    {
+        const double Alpha = static_cast<double>(Step) / StepCount;
+        const FVector StepStart = FMath::Lerp(RepulseCheck.PrevStart, Start, Alpha);
+        const FVector StepEnd = FMath::Lerp(RepulseCheck.PrevEnd, End, Alpha);
+
+        FHitResult Hit;
+        const bool bHit = Notify->TraceObject(Attacker, StepStart, StepEnd, Hit);
+
+        if (bDebug)
+        {
+            DrawDebugLine(World, StepStart, StepEnd, bHit ? FColor::Red : FColor::Cyan, false, 2.0f, 0, 1.0f);
+        }
+
+        if (false == bHit)
+        {
+            continue;
+        }
+
+        if (bDebug)
+        {
+            DrawDebugPoint(World, Hit.ImpactPoint, 12.0f, FColor::Red, false, 2.0f);
+            UE_LOG(LogROPAbility, Log, TEXT("ObjectRepulse : %s (Anim : %s, Hit : Yes, Object : %s, Component : %s, NormalZ : %.2f, Step : %d / %d)"),
+                *GetNameSafe(Attacker), *GetNameSafe(NotifyMontage), *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()),
+                Hit.ImpactNormal.Z, Step, StepCount);
+        }
+
+        // 이벤트를 보내면 이 태스크가 끝날 수 있으므로 먼저 비움
+        RepulseCheck = FRepulseCheck();
+        UROPGA_HitReact::SendObjectRepulseEvent(Attacker, Hit.GetActor());
+        return true;
+    }
+
+    RepulseCheck.PrevStart = Start;
+    RepulseCheck.PrevEnd = End;
+
+    if (World->GetTimeSeconds() >= RepulseCheck.EndTime)
+    {
+        if (bDebug)
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("ObjectRepulse : %s (Anim : %s, Hit : No)"), *GetNameSafe(Attacker), *GetNameSafe(NotifyMontage));
+        }
+        RepulseCheck = FRepulseCheck();
+    }
+
+    return false;
 }
 
 bool UROPAbilityTask_HitTrace::IsWindowStale(const FActiveWindow& Window)

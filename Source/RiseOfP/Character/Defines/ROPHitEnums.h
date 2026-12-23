@@ -70,6 +70,9 @@ enum class EROPHitMotionType : uint8
 
     // 튕김 (히트 데이터에는 쓰지 않음, 단단한 부위를 때린 공격자에게 서버가 보냄)
     Repulse UMETA(Hidden),
+
+    // 벽 튕김 (히트 데이터에는 쓰지 않음, 무기가 벽·물체에 닿은 공격자에게 서버가 보냄)
+    ObjectRepulse UMETA(Hidden),
 };
 
 // 히트가 맞힐 수 있는 대상

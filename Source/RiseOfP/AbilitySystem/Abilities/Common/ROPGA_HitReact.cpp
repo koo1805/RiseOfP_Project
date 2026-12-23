@@ -60,6 +60,7 @@ namespace
         case EROPHitMotionType::GuardHitHeavy:      return TEXT("GuardHit_Heavy");
         case EROPHitMotionType::GuardBreak:         return TEXT("GuardHit_Break");
         case EROPHitMotionType::Repulse:            return TEXT("NPCHit_Repulse");
+        case EROPHitMotionType::ObjectRepulse:      return TEXT("Repulse");
         default:                                    return NAME_None;
         }
     }
@@ -485,6 +486,12 @@ UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROP
     if (EROPHitMotionType::Knockback == HitMotion || EROPHitMotionType::KnockbackStrong == HitMotion)
     {
         BaseNames.AddUnique(FName(TEXT("KnockBack_Weak")));
+    }
+
+    // 벽 튕김 몽타주가 없으면 단단한 부위 튕김 몽타주
+    if (EROPHitMotionType::ObjectRepulse == HitMotion)
+    {
+        BaseNames.AddUnique(FName(TEXT("NPCHit_Repulse")));
     }
 
     BaseNames.AddUnique(FName(TEXT("Hit")));
@@ -1029,6 +1036,30 @@ void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FRO
     Payload.Target = Attacker;
     //Payload.EventMagnitude = PackHitReact(EROPHitMotionType::Repulse, Direction);
     Payload.ContextHandle = MakeHitReactContext(EROPHitMotionType::Repulse, Direction);
+
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
+}
+
+void UROPGA_HitReact::SendObjectRepulseEvent(AActor* Attacker, const AActor* HitObject)
+{
+    if (nullptr == Attacker || false == Attacker->HasAuthority())
+    {
+        return;
+    }
+
+    // 이미 피격/튕김 중이면 다시 시작하지 않음
+    const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Attacker);
+    if (nullptr == AttackerASC || AttackerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Hit))
+    {
+        return;
+    }
+
+    // 벽 튕김 동작은 Repulse_R 하나 (왼쪽 없음)
+    FGameplayEventData Payload;
+    Payload.EventTag = ROPGameplayTags::Event_Character_Hit;
+    Payload.Instigator = HitObject;
+    Payload.Target = Attacker;
+    Payload.ContextHandle = MakeHitReactContext(EROPHitMotionType::ObjectRepulse, ELOPDirection::Right);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
 }

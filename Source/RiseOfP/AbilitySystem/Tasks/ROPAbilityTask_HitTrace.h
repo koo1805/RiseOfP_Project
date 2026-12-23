@@ -11,9 +11,10 @@
 #include "ROPAbilityTask_HitTrace.generated.h"
 
 // 전방 선언
+class UROPHurtboxComponent;
 class USkeletalMeshComponent;
 class UROPAnimNotifyState_HitCheckBase;
-class UROPHurtboxComponent;
+class UROPAnimNotifyState_Repulse;
 
 struct FGameplayEventData;
 struct FROPSkillHitRow;
@@ -132,6 +133,17 @@ private:
         FVector AttackMove = FVector::ZeroVector;
     };
 
+    // 벽 튕김 검사 (Repulse 노티파이가 시작시킴, 한 번에 하나)
+    struct FRepulseCheck
+    {
+        TWeakObjectPtr<const UROPAnimNotifyState_Repulse> Notify;
+        double EndTime = 0.0;
+
+        // 지난 틱의 날 위치
+        FVector PrevStart = FVector::ZeroVector;
+        FVector PrevEnd = FVector::ZeroVector;
+    };
+
 private:
     // 판정 노티파이 이벤트 (Event.HitCheck.Open / Close)
     void OnHitCheckEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
@@ -141,6 +153,12 @@ private:
 
     // 몽타주가 끝났거나 다른 몽타주에 밀려났는데 닫히지 않은 구간을 닫음 (이런 재생은 노티파이가 Close를 보내지 않음)
     void CloseStaleWindows();
+
+    // 벽 튕김 검사 시작
+    void StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify);
+
+    // 지난 틱 -> 이번 틱에 날이 지나간 자리를 검사 -> 튕겼으면 true (공격이 끊기므로 이번 틱 판정은 안 함)
+    bool TickRepulseCheck();
 
     // 구간을 연 몽타주 재생이 끝났거나 밀려났는지 여부 반환 함수
     static bool IsWindowStale(const FActiveWindow& Window);
@@ -169,6 +187,8 @@ private:
 private:
     TArray<FActiveWindow> ActiveWindows;
     TArray<FHitRecord> HitRecords;
+
+    FRepulseCheck RepulseCheck;
 
     int32 NextWindowId = 0;
 

@@ -236,6 +236,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck, "Event.HitCheck");
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Open, "Event.HitCheck.Open");
     UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Close, "Event.HitCheck.Close");
+    UE_DEFINE_GAMEPLAY_TAG(Event_HitCheck_Repulse, "Event.HitCheck.Repulse");
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock, "Event.StaminaRegenBlock");
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Open, "Event.StaminaRegenBlock.Open");
     UE_DEFINE_GAMEPLAY_TAG(Event_StaminaRegenBlock_Close, "Event.StaminaRegenBlock.Close");

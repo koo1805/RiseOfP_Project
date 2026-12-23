@@ -151,6 +151,9 @@ public:
     // 튕김 이벤트 보내기 (서버) : 플레이어가 무기보다 단단한 부위를 때렸으면 공격자에게 튕김 몽타주
     static void SendRepulseEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
+    // 벽 튕김 이벤트 보내기 (서버) : 무기가 벽·물체에 닿았으면 공격자에게 벽 튕김 몽타주
+    static void SendObjectRepulseEvent(AActor* Attacker, const AActor* HitObject);
+
     // EventMagnitude <-> 피격 모션/방향/시간 (모션 x 4 + 방향 + 128 x 밀리초), 시간은 가드 피격만 사용
     //static float PackHitReact(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
     //static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);
