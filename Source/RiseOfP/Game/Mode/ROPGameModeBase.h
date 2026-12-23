@@ -7,6 +7,7 @@
 #include <GameFramework/PlayerController.h>
 #include "ROPGameModeBase.generated.h"
 
+struct FROPDropItem;
 /**
  * 
  */
@@ -25,6 +26,9 @@ public:
      * 몬스터가 사망하는 부분에서 호출하기 위해 public으로 선언
      */
     void GrantErgoToAllPlayers(int32 Amount);
+    
+    /* 서버 전용: 접속 중인 모든 플레이어에게 같은 아이템을 각각 준다 (나누지 않음, 기절·사망한 플레이어 포함) */
+    void GrantItemsToAllPlayers(const TArray<FROPDropItem>& Items);
 
 protected:
     /*

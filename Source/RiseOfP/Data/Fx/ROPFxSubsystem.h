@@ -103,6 +103,25 @@ private:
     TSubclassOf<UCameraShakeBase> PerfectGuardFuryCameraShake;
 #pragma endregion
 
+#pragma region [Guard]
+public:
+    /* 일반 가드로 막은 본인 화면의 카메라 흔들림 (가드 브레이크 > 강한 공격 > 기본) */
+    TSubclassOf<UCameraShakeBase> GetGuardCameraShake(bool bGuardBroken, bool bStrongAttack) const
+    {
+        return bGuardBroken ? GuardBreakCameraShake : bStrongAttack ? GuardStrongCameraShake : GuardCameraShake;
+    }
+
+private:
+    UPROPERTY(Transient)
+    TSubclassOf<UCameraShakeBase> GuardCameraShake;
+
+    UPROPERTY(Transient)
+    TSubclassOf<UCameraShakeBase> GuardStrongCameraShake;
+
+    UPROPERTY(Transient)
+    TSubclassOf<UCameraShakeBase> GuardBreakCameraShake;
+#pragma endregion
+
 #pragma region [Hit Sound]
 public:
     /*

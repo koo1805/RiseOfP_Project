@@ -78,6 +78,9 @@ private:
     
     /* Server - 스탯 테이블의 에르고를 모든 플레이어에게 지급 */
     void GrantErgoReward() const;
+    
+    /* Server - 드랍 컴포넌트가 있으면 아이템을 떨어뜨린다 */
+    void DropItems() const;
 #pragma endregion
 
 #pragma region[Equipment]

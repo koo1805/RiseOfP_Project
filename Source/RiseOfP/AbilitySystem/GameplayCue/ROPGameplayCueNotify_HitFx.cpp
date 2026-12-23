@@ -221,23 +221,27 @@ bool UROPGameplayCueNotify_HitFx::OnExecute_Implementation(AActor* MyTarget, con
         }
     }
 
-    /* 퍼펙트 가드 : 막은 본인 화면만 흔든다 */
-    if (bPerfectGuard)
+    /* 가드 | 퍼펙트 가드 : 막은 본인 화면만 흔든다 */
+    TSubclassOf<UCameraShakeBase> PlayedCameraShake;
+    if (bGuarded)
     {
         const APawn* VictimPawn = Cast<APawn>(MyTarget);
         APlayerController* PlayerController = (VictimPawn && VictimPawn->IsLocallyControlled()) ? Cast<APlayerController>(VictimPawn->GetController()) : nullptr;
-        const TSubclassOf<UCameraShakeBase> CameraShake = FxSubsystem->GetPerfectGuardCameraShake(bFuryPerfectGuard);
+
+        const bool bGuardStrong = Parameters.AggregatedSourceTags.HasTagExact(ROPGameplayTags::HitFx_Event_Guard_Strong);
+        const TSubclassOf<UCameraShakeBase> CameraShake = bPerfectGuard ? FxSubsystem->GetPerfectGuardCameraShake(bFuryPerfectGuard) : FxSubsystem->GetGuardCameraShake(bGuardBroken, bGuardStrong);
         if (PlayerController && PlayerController->PlayerCameraManager && CameraShake)
         {
             PlayerController->PlayerCameraManager->StartCameraShake(CameraShake);
+            PlayedCameraShake = CameraShake;
         }
     }
 
     if (CVarHitFxDebug.GetValueOnGameThread() > 0)
     {
-        UE_LOG(LogROPAbility, Log, TEXT("HitFx : %s | additive=%d (right %.2f, front %.2f) | %s attack=%s surface=%s weapon=%d player=%d level=%d -> %s| sound=%s dead=%s custom=%s"),
+        UE_LOG(LogROPAbility, Log, TEXT("HitFx : %s | additive=%d (right %.2f, front %.2f) | %s attack=%s surface=%s weapon=%d player=%d level=%d -> %s| sound=%s dead=%s custom=%s shake=%s"),
             *GetNameSafe(MyTarget), bPlayAdditive ? 1 : 0, Parameters.NormalizedMagnitude, Parameters.RawMagnitude, bGuardBroken ? TEXT("GuardBreak") : bGuarded ? TEXT("Defence") : TEXT("Hit"), *Query.AttackName.ToString(), *Query.VictimSurfaceName.ToString(), static_cast<int32>(WeaponSurface),
-            Query.bVictimIsPlayer ? 1 : 0, static_cast<int32>(Query.Level), DebugSystems.IsEmpty() ? TEXT("(none) ") : *DebugSystems, *GetNameSafe(Sound), *GetNameSafe(DeadSound), *CustomHitRowName.ToString());
+            Query.bVictimIsPlayer ? 1 : 0, static_cast<int32>(Query.Level), DebugSystems.IsEmpty() ? TEXT("(none) ") : *DebugSystems, *GetNameSafe(Sound), *GetNameSafe(DeadSound), *CustomHitRowName.ToString(), * GetNameSafe(PlayedCameraShake.Get()));
     }
 
     return true;

@@ -53,12 +53,19 @@ void UROPFxSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
     PerfectGuardCameraShake = Settings->PerfectGuardCameraShake.LoadSynchronous();
     PerfectGuardFuryCameraShake = Settings->PerfectGuardFuryCameraShake.LoadSynchronous();
+
+    GuardCameraShake = Settings->GuardCameraShake.LoadSynchronous();
+    GuardStrongCameraShake = Settings->GuardStrongCameraShake.LoadSynchronous();
+    GuardBreakCameraShake = Settings->GuardBreakCameraShake.LoadSynchronous();
 }
 
 void UROPFxSubsystem::Deinitialize()
 {
     PerfectGuardCameraShake = nullptr;
     PerfectGuardFuryCameraShake = nullptr;
+    GuardCameraShake = nullptr;
+    GuardStrongCameraShake = nullptr;
+    GuardBreakCameraShake = nullptr;
     FuryAttackParticle = nullptr;
     FuryAttackSound = nullptr;
     FuryAttackMaterialVaryingOn = nullptr;

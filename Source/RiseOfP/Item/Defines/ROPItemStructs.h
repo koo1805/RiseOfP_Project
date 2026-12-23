@@ -111,3 +111,49 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Item", meta = (Categories = "Item.EquipmentSlots"))
     FGameplayTag EquipSlotTag;
 };
+
+/* 드랍 아이템 (종류 + 수량) */
+USTRUCT(BlueprintType)
+struct FROPDropItem
+{
+    GENERATED_BODY()
+
+public:
+    /* 아이템 ID */
+    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (AllowedTypes = "ROPItem"))
+    FPrimaryAssetId ItemId;
+
+    /* 수량 */
+    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (ClampMin = "1", UIMin = "1"))
+    int32 Quantity = 1;
+};
+
+/* 드랍 묶음 안의 후보 아이템 */
+USTRUCT(BlueprintType)
+struct FROPWeightedDropItem
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditDefaultsOnly, Category = "Drop")
+    FROPDropItem Item;
+
+    /* 묶음 안에서 뽑힐 비중. 0이면 뽑히지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (ClampMin = "0", UIMin = "0"))
+    float Weight = 1.f;
+};
+
+/* 드랍 묶음. 뽑히면 Items 중 하나가 비중에 따라 나온다 */
+USTRUCT(BlueprintType)
+struct FROPDropGroup
+{
+    GENERATED_BODY()
+
+public:
+    /* 추첨 1회당 이 묶음이 뽑힐 확률 (0.3 = 30%) */
+    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (ClampMin = "0", ClampMax = "1", UIMin = "0", UIMax = "1"))
+    float DropChance = 0.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "Drop")
+    TArray<FROPWeightedDropItem> Items;
+};

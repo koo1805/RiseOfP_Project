@@ -22,6 +22,8 @@
 #include <Character/Components/ROPHeadTagComponent.h>
 #include <Game/Mode/ROPGameModeBase.h>
 
+#include "Item/Components/ROPItemDropComponent.h"
+
 AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     :Super(ObjectInitializer)
 {
@@ -221,6 +223,7 @@ void AROPMonsterBase::HandleDownedOrDeadTagChanged(const FGameplayTag Tag, int32
     if (HasAuthority() && NewCount > 0 && Tag == ROPGameplayTags::State_Dead)
     {
         GrantErgoReward();
+        DropItems();
     }
 }
 
@@ -236,6 +239,14 @@ void AROPMonsterBase::GrantErgoReward() const
     if (StatData && GameMode)
     {
         GameMode->GrantErgoToAllPlayers(StatData->ErgoReward);
+    }
+}
+
+void AROPMonsterBase::DropItems() const
+{
+    if (UROPItemDropComponent* DropComponent = FindComponentByClass<UROPItemDropComponent>())
+    {
+        DropComponent->DropItems();
     }
 }
 #pragma endregion

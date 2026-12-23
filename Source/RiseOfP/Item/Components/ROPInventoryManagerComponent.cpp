@@ -181,6 +181,34 @@ int32 UROPInventoryManagerComponent::AddItem(const FPrimaryAssetId& ItemId, int3
     }
 }
 
+void UROPInventoryManagerComponent::GrantItems(const TArray<FROPDropItem>& Items)
+{
+    if (!HasAuthority())
+    {
+        return;
+    }
+
+    TArray<FROPDropItem> AcquiredItems;
+    for (const FROPDropItem& Item : Items)
+    {
+        /* 이미 가진 Unique, 가득 찬 기본 소모품은 0이 반환된다 → 알리지 않는다 */
+        const int32 AddedQuantity = AddItem(Item.ItemId, Item.Quantity);
+        if (AddedQuantity <= 0)
+        {
+            continue;
+        }
+
+        FROPDropItem& AcquiredItem = AcquiredItems.AddDefaulted_GetRef();
+        AcquiredItem.ItemId = Item.ItemId;
+        AcquiredItem.Quantity = AddedQuantity;
+    }
+
+    if (!AcquiredItems.IsEmpty())
+    {
+        ClientNotifyItemsAcquired(AcquiredItems);
+    }
+}
+
 int32 UROPInventoryManagerComponent::RemoveItem(const FGuid& EntryId, int32 Quantity)
 {
     if (!HasAuthority() || Quantity <= 0)
@@ -593,6 +621,18 @@ void UROPInventoryManagerComponent::ServerRequestSwitchQuickSlotGroup_Implementa
 
     /* 처리 결과와 상관없이 갱신 (예측 정리 / 전환 대기 해제). 같은 프레임에 바뀐 ActiveSlots와 함께 도착한다 */
     QuickSlotRequestId = RequestId;
+}
+#pragma endregion
+
+#pragma region[Client Notify Functions]
+void UROPInventoryManagerComponent::ClientNotifyItemsAcquired_Implementation(const TArray<FROPDropItem>& AcquiredItems)
+{
+    for (const FROPDropItem& Item : AcquiredItems)
+    {
+        ROP_SUBLOG(LogROPItem, Log, TEXT("[Drop] Acquired %s x%d"), *Item.ItemId.ToString(), Item.Quantity);
+    }
+
+    // TODO 4단계 : 획득 팝업 표시
 }
 #pragma endregion
 

@@ -21,6 +21,9 @@ UROPFxSettings::UROPFxSettings()
     CustomHitSoundTable = TSoftObjectPtr<UDataTable>(FSoftObjectPath(TEXT("/Game/Data/Table/DT_HitSound_Custom.DT_HitSound_Custom")));
     PerfectGuardCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard.BP_Shake_PerfectGuard_C")));
     PerfectGuardFuryCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_PerfectGuard_Fury.BP_Shake_PerfectGuard_Fury_C")));
+    GuardCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_Guard_Normal.BP_Shake_Guard_Normal_C")));
+    GuardStrongCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_Guard_Strong.BP_Shake_Guard_Strong_C")));
+    GuardBreakCameraShake = TSoftClassPtr<UCameraShakeBase>(FSoftObjectPath(TEXT("/Game/Blueprints/CombatBP/CameraShake/BP_Shake_Guard_Break.BP_Shake_Guard_Break_C")));
 
     /* 프로젝트 표면 번호는 원작과 같다 (DefaultEngine.ini PhysicsSettings) */
     HitFxSurfaceNames.Add(SurfaceType10, TEXT("Skin"));

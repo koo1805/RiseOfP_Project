@@ -494,6 +494,11 @@ void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit, boo
     {
         CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard_Break);
     }
+    // 강한 공격(Strong / Heavy)을 막음 -> 카메라 흔들림만 Strong
+    else if (EROPGuardAttackType::Normal != PendingHit.SkillHitRow->GuardAttackType)
+    {
+        CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard_Strong);
+    }
 
     ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Character_HitFx, CueParameters);
 }

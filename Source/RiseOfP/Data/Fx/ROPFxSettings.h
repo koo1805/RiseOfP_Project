@@ -81,4 +81,16 @@ public:
     /* 퓨리 공격을 퍼펙트 가드로 막은 본인 화면의 카메라 흔들림 */
     UPROPERTY(Config, EditAnywhere, Category = "HitFx")
     TSoftClassPtr<UCameraShakeBase> PerfectGuardFuryCameraShake;
+
+    /* 일반 가드로 막은 본인 화면의 카메라 흔들림 (원작 CameraShakeTable Guard_Normal / Guard_Strong / Guard_Break) */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TSoftClassPtr<UCameraShakeBase> GuardCameraShake;
+
+    /* 강한 공격(Strong / Heavy)을 막았을 때. 원작 표에 Heavy용이 없어 Strong을 같이 쓴다 (추정) */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TSoftClassPtr<UCameraShakeBase> GuardStrongCameraShake;
+
+    /* 가드가 깨졌을 때 */
+    UPROPERTY(Config, EditAnywhere, Category = "HitFx")
+    TSoftClassPtr<UCameraShakeBase> GuardBreakCameraShake;
 };

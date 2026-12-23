@@ -12,6 +12,8 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Currency/ROPCurrencyManagerComponent.h>
 
+#include "Item/Components/ROPInventoryManagerComponent.h"
+
 AROPGameModeBase::AROPGameModeBase()
 {
     GameStateClass = AROPGameStateBase::StaticClass();
@@ -41,6 +43,28 @@ void AROPGameModeBase::GrantErgoToAllPlayers(int32 Amount)
         if (UROPCurrencyManagerComponent* CurrencyManagerComponent = ROPPlayerState->GetCurrencyManagerComponent())
         {
             CurrencyManagerComponent->AddCurrency(ROPGameplayTags::Currency_Ergo, Amount);
+        }
+    }
+}
+
+void AROPGameModeBase::GrantItemsToAllPlayers(const TArray<FROPDropItem>& Items)
+{
+    if (Items.IsEmpty() || !GameState)
+    {
+        return;
+    }
+
+    for (APlayerState* PlayerState : GameState->PlayerArray)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+        if (!ROPPlayerState || ROPPlayerState->IsInactive() || ROPPlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        if (UROPInventoryManagerComponent* InventoryManagerComponent = ROPPlayerState->GetInventoryManagerComponent())
+        {
+            InventoryManagerComponent->GrantItems(Items);
         }
     }
 }

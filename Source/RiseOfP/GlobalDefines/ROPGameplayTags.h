@@ -424,6 +424,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard);
     /* 일반 가드로 막았지만 가드가 깨짐 (HitFx.Event.Guard에 덧붙는 하위 태그) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard_Break);
+    /* 일반 가드로 강한 공격(GuardAttackType Strong / Heavy)을 막음 (HitFx.Event.Guard에 덧붙는 하위 태그) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_Guard_Strong);
     /* 퍼펙트 가드로 막음 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitFx_Event_PerfectGuard);
     /* 퓨리 공격을 퍼펙트 가드로 막음 */
