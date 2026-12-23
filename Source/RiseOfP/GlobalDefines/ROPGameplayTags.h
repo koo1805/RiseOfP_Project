@@ -250,6 +250,9 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_HealRatio);
     /* 페이블 증감량 (GE_FableGain의 SetByCaller, 충전 양수 / 페이블아츠 소모 음수) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Fable_Gain);
+    /* 재화 아이템 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency_Amount);
 #pragma endregion
 
 #pragma region [Event]
@@ -351,6 +354,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_FableCatalyst);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_S);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_M);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons_1);
