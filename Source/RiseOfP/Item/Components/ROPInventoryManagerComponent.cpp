@@ -632,7 +632,7 @@ void UROPInventoryManagerComponent::ClientNotifyItemsAcquired_Implementation(con
         ROP_SUBLOG(LogROPItem, Log, TEXT("[Drop] Acquired %s x%d"), *Item.ItemId.ToString(), Item.Quantity);
     }
 
-    // TODO 4단계 : 획득 팝업 표시
+    OnItemsAcquired.Broadcast(AcquiredItems);
 }
 #pragma endregion
 

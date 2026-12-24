@@ -105,7 +105,7 @@ void UROPItemDropData::AddDropItem(TArray<FROPDropItem>& OutItems, const FROPDro
 #if WITH_EDITOR
 EDataValidationResult UROPItemDropData::IsDataValid(FDataValidationContext& Context) const
 {
-    EDataValidationResult Result = Super::IsDataValid(Context);
+    EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
     auto AddValidationError = [&Context, &Result](const FString& Message)
     {

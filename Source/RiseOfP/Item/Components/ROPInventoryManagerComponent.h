@@ -47,6 +47,9 @@ DECLARE_MULTICAST_DELEGATE_ThreeParams(FROPOnActiveSlotChanged, const FGameplayT
  */
 DECLARE_MULTICAST_DELEGATE_TwoParams(FROPOnActiveEquipmentItemChanged, const FGameplayTag& /* GroupTag */, const FPrimaryAssetId& /* ItemId */);
 
+/* 아이템을 획득했을 때 (소유 클라이언트에서만 발생. Quantity는 실제로 추가된 수량) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnItemsAcquired, const TArray<FROPDropItem>& /* AcquiredItems */);
+
 /**
  * 인벤토리 관리 컴포넌트 (PlayerState에 붙인다)
  *
@@ -274,6 +277,9 @@ public:
 
     /* 인벤토리에 특정 아이템의 속성이 변경될 때 */
     FROPOnInventoryEntryChanged OnInventoryEntryChanged;
+    
+    /* 드랍 지급, 픽업으로 아이템을 획득했을 때 (소유 클라이언트). 획득 팝업이 받는다 */
+    FROPOnItemsAcquired OnItemsAcquired;
 
     /* 슬롯 묶음의 활성 슬롯이 변경될 때 */
     FROPOnActiveSlotChanged OnActiveSlotChanged;

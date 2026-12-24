@@ -11,6 +11,7 @@
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
+class UROPViewModelItemAcquired;
 class UROPViewModelCurrency;
 class UROPViewModelEquipment;
 class UROPViewModelQuickSlot;
@@ -406,6 +407,10 @@ private:
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
     TArray<TObjectPtr<UROPViewModelUIScreen>> OpenUIScreens;
+    
+    /* 아이템 획득 알림 */
+    UPROPERTY()
+    TObjectPtr<UROPViewModelItemAcquired> ItemAcquiredViewModel;
 
 private:
     /* 지금 UI 전용 입력 모드를 걸어 둔 상태인지 (이 HUD가 건 것만 되돌린다) */
@@ -543,6 +548,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 재화 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetProfileErgo::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName CurrencyViewModelName = TEXT("Currency");
+    
+    /* 위젯이 전역 컬렉션에서 획득 알림 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetItemAcquiredPopup::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName ItemAcquiredViewModelName = TEXT("ItemAcquired");
 
     /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")

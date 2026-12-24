@@ -13,7 +13,7 @@ FPrimaryAssetId UROPItemData::GetPrimaryAssetId() const
 
 EDataValidationResult UROPItemData::IsDataValid(FDataValidationContext& Context) const
 {
-    EDataValidationResult Result = Super::IsDataValid(Context);
+    EDataValidationResult Result = CombineDataValidationResults(Super::IsDataValid(Context), EDataValidationResult::Valid);
 
     //아이템 고유 속성 중복 여부 확인
     TSet<const UScriptStruct*> PropertyTypes;
