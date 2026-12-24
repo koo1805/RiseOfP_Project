@@ -172,6 +172,13 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
     /* 몬스터 등장 중 (UROPGA_MonsterOpening 실행 중, ActivationOwnedTags) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Opening);
+
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Fury);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Groggy);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Power);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Pulse);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_TakeDamage);
+
     /* 쓰러진 방향 (체력 0 처리 Ability가 정한다). 몽타주 접미사 : Front = _F(앞에서 맞아 위를 보고 쓰러짐), Back = _B(엎드려 쓰러짐).
        기절 중 ASC에 붙고(소생 Ability가 읽고 뗀다), 사망 이벤트의 TargetTags에도 실린다.
        State.Downed 아래에 두지 않는다 (State.Downed 부모 검사에 걸려 일어난 뒤에도 기절로 판정되기 때문) */

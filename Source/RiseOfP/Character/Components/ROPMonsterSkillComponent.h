@@ -10,7 +10,7 @@
 #include "ROPMonsterSkillComponent.generated.h"
 
 class UROPMonsterSkillSetData;
-
+struct FROPDamageEvent;
 /**
  * 몬스터 스킬 쿨타임 상태 (서버, 복제 안 함)
  *
@@ -232,6 +232,32 @@ private:
 
     /* BT 타이머별 만료 시각 */
     TMap<FName, double> TimerEndTimes;
+#pragma endregion
+
+#pragma region TakeDamage
+private:
+    // 피격 감지 기능 사용 여부
+    UPROPERTY(EditAnywhere, Category = "TakeDamage")
+    bool bUseTakeDamage = false;
+
+    // 피격 상태 유지 시간
+    UPROPERTY(EditAnywhere, Category = "TakeDamage",
+        meta = (ClampMin = "0.01"))
+    float TakeDamageDuration = 1.f;
+
+    // 피격 이벤트 등록 및 해제
+    void RegisterDamageEvent();
+    void UnregisterDamageEvent();
+
+    // 피해 발생 시 호출
+    void HandleDamageApplied(const FROPDamageEvent& DamageEvent);
+
+    // 피격 상태 제거
+    void ClearTakeDamageTag();
+
+    FDelegateHandle DamageEventHandle;
+    FTimerHandle TakeDamageTimerHandle;
+
 #pragma endregion
 
 };

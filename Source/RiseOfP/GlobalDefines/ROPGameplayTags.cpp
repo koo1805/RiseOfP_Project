@@ -124,6 +124,13 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_BeingRevived, "State.Downed.BeingRevived");
     UE_DEFINE_GAMEPLAY_TAG(State_Dead, "State.Dead");
     UE_DEFINE_GAMEPLAY_TAG(State_Opening, "State.Opening");
+
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_Fury, "State.Monster.Fury");
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_Groggy, "State.Monster.Groggy");
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_Power, "State.Monster.Power");
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_Pulse, "State.Monster.Pulse");
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_TakeDamage, "State.Monster.TakeDamage");
+
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Back, "State.FallDirection.Back");
