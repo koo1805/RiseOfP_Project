@@ -79,6 +79,9 @@ private:
     /* 아이템 사용 시 움직일 수 없는 상태가 추가되었는지 저장하는 플래그 */
     bool bAddedImmobileTag = false;
     
+    /* 이번 발동에서 붙인 아이템 전용 상태 태그 (EndAbility에서 제거) */
+    FGameplayTag AddedUseStateTag;
+    
     /* 이번 발동에서 사용 노티파이(Event.Ability.Item.UseItem)를 받았는지 (서버 / 클라이언트 각자).
       Hold : 받기 전에 손을 떼면 몽타주 섹션을 End로 넘기지 않고 바로 끝낸다 */
     bool bUseEventReceived = false;

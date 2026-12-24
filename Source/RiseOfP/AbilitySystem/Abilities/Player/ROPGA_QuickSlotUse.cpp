@@ -102,6 +102,16 @@ void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handl
     UsingMode = SlotItemProperty->UseMode;
     bUseApplied = false;
     
+    /* 아이템 전용 상태 태그. ActivationOwnedTags와 같은 방식(CountToOwner)으로 복제한다 */
+    if (SlotItemProperty->UseStateTag.IsValid())
+    {
+        if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+        {
+            AddedUseStateTag = SlotItemProperty->UseStateTag;
+            ASC->AddLooseGameplayTag(AddedUseStateTag, 1, EGameplayTagReplicationState::CountToOwner);
+        }
+    }
+    
     if (SlotItemProperty->bStopMovementWhileUsing)
     {
         if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
@@ -162,6 +172,16 @@ void UROPGA_QuickSlotUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
             }
             bAddedImmobileTag = false;
         }
+    }
+    
+    // 아이템 전용 상태 태그 제거
+    if (AddedUseStateTag.IsValid())
+    {
+        if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+        {
+            ASC->RemoveLooseGameplayTag(AddedUseStateTag, 1, EGameplayTagReplicationState::CountToOwner);
+        }
+        AddedUseStateTag = FGameplayTag();
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

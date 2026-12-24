@@ -64,6 +64,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
     /* 별바라기 사용 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
+    /* 아이템 줍기 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
     /* 몬스터 등장(UROPGA_MonsterOpening) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
     /* 퀵슬롯 아이템 사용(UROPGA_QuickSlotUse) : 기절 / 소생 / 상호작용이 끊고 막도록 Ability.Action 아래에 둔다 */
@@ -113,6 +115,7 @@ namespace ROPGameplayTags
     /* 상호작용 중. State.Action 아래라 공격·무기 교체가 막히고 질주·가드 상태가 꺼진다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Interact);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Item);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Action_Item_PulseCell);
     /* 이동 제한 상태. Immobile = 이동·회전 불가 (이동 컴포넌트가 감시) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Movement_Immobile);
@@ -327,6 +330,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer);
     /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
 
     /* AI 이벤트 (몬스터 ASC에 보낸다).
        Opening.Wake = 등장 대기 중인 몬스터를 깨운다 (대상 발견·피격 등). Event.Ability.MonsterOpening 아래에 두지 않는다

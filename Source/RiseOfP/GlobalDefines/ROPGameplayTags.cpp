@@ -54,6 +54,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Item, "Ability.Action.Item");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_FableArt, "Ability.Action.FableArt");
@@ -91,6 +92,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Action_WeaponSwitch, "State.Action.WeaponSwitch");
     UE_DEFINE_GAMEPLAY_TAG(State_Action_Interact, "State.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(State_Action_Item, "State.Action.Item");
+    UE_DEFINE_GAMEPLAY_TAG(State_Action_Item_PulseCell, "State.Action.Item.PulseCell");
     UE_DEFINE_GAMEPLAY_TAG(State_Movement, "State.Movement");
     UE_DEFINE_GAMEPLAY_TAG(State_Movement_Immobile, "State.Movement.Immobile");
     UE_DEFINE_GAMEPLAY_TAG(State_UseAbility, "State.UseAbility");
@@ -232,6 +234,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Revive, "Event.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_AI, "Event.AI");
     UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening, "Event.AI.Opening");

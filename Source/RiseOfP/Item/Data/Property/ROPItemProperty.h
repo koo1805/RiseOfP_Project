@@ -105,6 +105,10 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
     UPROPERTY(EditDefaultsOnly, Category="Item")
     FName UseActionName;
     
+    // 사용하는 동안 State.Action.Item에 더해 붙일 상태 태그 (예 : State.Action.Item.PulseCell). 비워 두면 붙이지 않는다
+    UPROPERTY(EditDefaultsOnly, Category="Item", meta = (Categories = "State.Action.Item"))
+    FGameplayTag UseStateTag;
+    
 };
 
 /* GameplayAbility 부여 속성 */
