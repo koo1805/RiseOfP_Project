@@ -181,11 +181,11 @@ int32 UROPInventoryManagerComponent::AddItem(const FPrimaryAssetId& ItemId, int3
     }
 }
 
-void UROPInventoryManagerComponent::GrantItems(const TArray<FROPDropItem>& Items)
+bool UROPInventoryManagerComponent::GrantItems(const TArray<FROPDropItem>& Items)
 {
     if (!HasAuthority())
     {
-        return;
+        return false;
     }
 
     TArray<FROPDropItem> AcquiredItems;
@@ -203,10 +203,13 @@ void UROPInventoryManagerComponent::GrantItems(const TArray<FROPDropItem>& Items
         AcquiredItem.Quantity = AddedQuantity;
     }
 
-    if (!AcquiredItems.IsEmpty())
+    if (AcquiredItems.IsEmpty())
     {
-        ClientNotifyItemsAcquired(AcquiredItems);
+        return false;
     }
+    
+    ClientNotifyItemsAcquired(AcquiredItems);
+    return true;
 }
 
 int32 UROPInventoryManagerComponent::RemoveItem(const FGuid& EntryId, int32 Quantity)

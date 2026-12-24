@@ -11,6 +11,7 @@
 #include <AI/Defines/ROPAIEnums.h>
 #include "ROPMonsterBase.generated.h"
 
+class UROPItemDropComponent;
 class UROPAbilitySystemComponent;
 class UROPAbilitySet;
 class UROPAttributeSetCommon;
@@ -225,6 +226,10 @@ private:
     // Hurtbox
     UPROPERTY(VisibleAnywhere, Category = "Character|Component|Hurtbox")
     TObjectPtr<UROPHurtboxComponent> HurtboxComponent;
+    
+    /*  아이템 드롭 컴포넌트 */
+    UPROPERTY(VisibleAnywhere, Category="Character|Component|ItemDrop")
+    TObjectPtr<UROPItemDropComponent> ItemDropComponent;
 
     /* 기본 부여할 Ability 및 GameplayEffect Set */
     UPROPERTY(EditDefaultsOnly, Category = "AbilitySystem", meta = (AllowPrivateAccess))

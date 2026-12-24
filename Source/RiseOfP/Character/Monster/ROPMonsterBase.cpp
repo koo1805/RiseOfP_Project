@@ -61,6 +61,9 @@ AROPMonsterBase::AROPMonsterBase(const FObjectInitializer& ObjectInitializer)
     /* Hurtbox (맞는 판정) -> 서버 판정 대상이라 서버에서 본을 매 프레임 갱신한다 */
     HurtboxComponent = CreateDefaultSubobject<UROPHurtboxComponent>(TEXT("HurtboxComponent"));
     bServerBoneRefresh = true;
+    
+    /* 아이템 드롭 컴포넌트 */
+    ItemDropComponent = CreateDefaultSubobject<UROPItemDropComponent>(TEXT("ItemDropComponent"));
 
     /* 컨트롤러 Yaw Rotaiton Off */
     bUseControllerRotationYaw = false;
@@ -244,9 +247,9 @@ void AROPMonsterBase::GrantErgoReward() const
 
 void AROPMonsterBase::DropItems() const
 {
-    if (UROPItemDropComponent* DropComponent = FindComponentByClass<UROPItemDropComponent>())
+    if (ItemDropComponent)
     {
-        DropComponent->DropItems();
+        ItemDropComponent->DropItems();
     }
 }
 #pragma endregion

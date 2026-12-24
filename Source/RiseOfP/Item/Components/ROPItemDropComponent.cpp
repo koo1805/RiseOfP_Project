@@ -3,8 +3,10 @@
 #include "ROPItemDropComponent.h"
 #include <GameFramework/Actor.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <GlobalDefines/ROPCollisionDefines.h>
 #include <Item/Data/ROPItemDropData.h>
 #include <Game/Mode/ROPGameModeBase.h>
+#include <Item/Pickup/ROPItemPickup.h>
 
 UROPItemDropComponent::UROPItemDropComponent()
 {
@@ -43,5 +45,44 @@ void UROPItemDropComponent::DropItems()
             GameMode->GrantItemsToAllPlayers(DirectItems);
         }
     }
-    // TODO 5단계 : PickupItems를 담은 픽업 스폰
+    
+    if (!PickupItems.IsEmpty())
+    {
+        SpawnPickup(PickupItems);
+    }
+}
+
+void UROPItemDropComponent::SpawnPickup(const TArray<FROPDropItem>& Items) const
+{
+    const AActor* Owner = GetOwner();
+    UWorld* World = GetWorld();
+    if (!Owner || !World)
+    {
+        return;
+    }
+
+    if (!PickupClass)
+    {
+        UE_LOG(LogROPItem, Warning, TEXT("[Drop] %s : PickupClass가 없어 픽업을 떨어뜨리지 못했다"), *Owner->GetName());
+        return;
+    }
+
+    /* 발 IK 채널로 바닥을 찾는다 (캐릭터·트리거·보이지 않는 벽은 무시된다) */
+    constexpr float TraceDistance = 1000.f;
+    const FVector Start = Owner->GetActorLocation();
+    const FVector End = Start - FVector(0.f, 0.f, TraceDistance);
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPItemDrop), false, Owner);
+    FHitResult Hit;
+    const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ROPCollision::LIK, QueryParams);
+    const FVector SpawnLocation = bHit ? Hit.ImpactPoint : Start;
+
+    /* 몬스터가 사라져도 남도록 Owner는 지정하지 않는다 */
+    FActorSpawnParameters SpawnParams;
+    SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+    if (AROPItemPickup* Pickup = World->SpawnActor<AROPItemPickup>(PickupClass, SpawnLocation, FRotator::ZeroRotator, SpawnParams))
+    {
+        Pickup->SetItems(Items);
+    }
 }

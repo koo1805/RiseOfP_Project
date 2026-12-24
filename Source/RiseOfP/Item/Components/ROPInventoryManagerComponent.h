@@ -96,7 +96,7 @@ public:
     
     /* 아이템 여러 개를 추가하고, 실제로 추가된 것만 소유 클라이언트에 알린다 (드랍 직접 지급, 픽업)
      * 획득 알림이 필요 없는 추가(초기 아이템 등)는 AddItem을 쓴다 */
-    void GrantItems(const TArray<FROPDropItem>& Items);
+    bool GrantItems(const TArray<FROPDropItem>& Items);
 
     /* 항목 수량 감소. 실제로 줄어든 수량 반환
      * 0이 되면 창고 수량이 남아 있거나 기본 아이템이면 수량 0으로 유지(장착도 유지),
