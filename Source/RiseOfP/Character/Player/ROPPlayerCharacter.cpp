@@ -36,6 +36,7 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     CameraBoom->SetupAttachment(RootComponent);
     CameraBoom->TargetArmLength = 500.0f;
     CameraBoom->bUsePawnControlRotation = true;// 컨트롤러의 회전을 따라가도록 설정
+    CameraBoom->SetUsingAbsoluteRotation(true); // 캐릭터 회전을 물려받지 않음 (회피로 갑자기 돌 때 카메라가 한 프레임 같이 도는 것 방지)
     CameraBoom->bEnableCameraLag = true; // 카메라 지연 활성화
     CameraBoom->bEnableCameraRotationLag = true; // 카메라 회전 지연 활성화
     CameraBoom->CameraLagSpeed = 3.f;
