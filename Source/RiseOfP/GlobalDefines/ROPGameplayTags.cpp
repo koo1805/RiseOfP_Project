@@ -28,6 +28,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_Interact, "Input.Ability.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SelfRevive, "Input.Ability.SelfRevive");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableArt, "Input.Ability.FableArt");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableHandle, "Input.Ability.FableHandle");
 #pragma endregion
 
 #pragma region [Monster]
@@ -111,6 +112,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Mark_RoseSword_Handle, "State.Mark.RoseSword.Handle");
 
     UE_DEFINE_GAMEPLAY_TAG(State_Weapon_Transform, "State.Weapon.Transform");
+    UE_DEFINE_GAMEPLAY_TAG(State_Buff, "State.Buff");
+    UE_DEFINE_GAMEPLAY_TAG(State_Buff_ConsumeOnMeleeHit, "State.Buff.ConsumeOnMeleeHit");
+    UE_DEFINE_GAMEPLAY_TAG(State_Buff_Fable_StaminaUp, "State.Buff.Fable.StaminaUp");
+    UE_DEFINE_GAMEPLAY_TAG(State_Buff_Fable_Resolve, "State.Buff.Fable.Resolve");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed, "State.Downed");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_Settled, "State.Downed.Settled");
     UE_DEFINE_GAMEPLAY_TAG(State_Downed_InPlace, "State.Downed.InPlace");
@@ -341,5 +346,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Mark_RoseSword_Explode, "GameplayCue.Mark.RoseSword.Explode");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Mark_RoseSword_ExplodeHandle, "GameplayCue.Mark.RoseSword.ExplodeHandle");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitFx, "GameplayCue.Character.HitFx");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Buff_Fable_StaminaUp, "GameplayCue.Buff.Fable.StaminaUp");
 #pragma endregion
 }

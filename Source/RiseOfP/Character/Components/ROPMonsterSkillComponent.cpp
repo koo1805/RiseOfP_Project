@@ -2,6 +2,9 @@
 
 
 #include "ROPMonsterSkillComponent.h"
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <GameFramework/Actor.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Engine/World.h>
 #include <Data/MonsterSkill/ROPMonsterSkillSetData.h>
@@ -22,6 +25,81 @@ UROPMonsterSkillComponent::UROPMonsterSkillComponent()
     PrimaryComponentTick.bCanEverTick = false;
     SetIsReplicatedByDefault(false);
 }
+
+void UROPMonsterSkillComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    ClearMonsterStateTags();
+    Super::EndPlay(EndPlayReason);
+}
+
+#pragma region StateTag
+bool UROPMonsterSkillComponent::AddMonsterStateTag(FGameplayTag Tag)
+{
+    AActor* Monster = GetOwner();
+    if (!Monster || !Monster->HasAuthority() || !Tag.IsValid())
+    {
+        return false;
+    }
+
+    if (HasMonsterStateTag(Tag))
+    {
+        return true;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster);
+    if (!ASC)
+    {
+        return false;
+    }
+
+    // ASC의 태그 변경 콜백이 호출되기 전에 소유 상태를 갱신한다.
+    OwnedMonsterStateTags.AddTag(Tag);
+    ASC->AddLooseGameplayTag(Tag);
+    return true;
+}
+
+bool UROPMonsterSkillComponent::RemoveMonsterStateTag(FGameplayTag Tag)
+{
+    AActor* Monster = GetOwner();
+    if (!Monster || !Monster->HasAuthority() || !Tag.IsValid())
+    {
+        return false;
+    }
+
+    if (!HasMonsterStateTag(Tag))
+    {
+        return true;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster);
+    if (!ASC)
+    {
+        return false;
+    }
+
+    OwnedMonsterStateTags.RemoveTag(Tag);
+    ASC->RemoveLooseGameplayTag(Tag);
+    if (bInCombat && Tag == StateTimerRestartTag)
+    {
+        RestartStateTimer();
+    }
+    return true;
+}
+
+void UROPMonsterSkillComponent::ClearMonsterStateTags()
+{
+    if (OwnedMonsterStateTags.IsEmpty())
+    {
+        return;
+    }
+
+    const FGameplayTagContainer TagsToRemove = MoveTemp(OwnedMonsterStateTags);
+    if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()))
+    {
+        ASC->RemoveLooseGameplayTags(TagsToRemove);
+    }
+}
+#pragma endregion
 
 bool UROPMonsterSkillComponent::IsSkillGlobalReady() const
 {
@@ -118,6 +196,7 @@ bool UROPMonsterSkillComponent::MatchesSkillRange(const UROPMonsterSkillData* Sk
             bCheckMin ? Skill->DistanceMin : 0.f, bCheckMax ? Skill->DistanceMax : 0.f,
             bCheckAngle ? Skill->AngleStart : 0.f, bCheckAngle ? Skill->AngleEnd : 0.f);
 }
+
 
 bool UROPMonsterSkillComponent::IsChosenSkillInRange(const AActor* Target,
     bool bCheckMin, bool bCheckMax, bool bCheckAngle) const
@@ -285,12 +364,9 @@ double UROPMonsterSkillComponent::GetNow() const
     return World ? World->GetTimeSeconds() : 0.0;
 }
 
-
-
-
-
 void UROPMonsterSkillComponent::SetSkillSet(const UROPMonsterSkillSetData* InSkillSet)
 {
+    ClearMonsterStateTags();
     SkillSet = InSkillSet;
 
     SkillTable.Reset();
@@ -321,6 +397,7 @@ void UROPMonsterSkillComponent::BeginCombat()
     }
 
     bInCombat = true;
+    RestartStateTimer();
 
     /* 테이블의 모든 스킬에 초기 쿨타임 */
     const double Now = GetNow();
@@ -344,10 +421,12 @@ void UROPMonsterSkillComponent::BeginCombat()
 
 void UROPMonsterSkillComponent::EndCombat()
 {
+    ClearMonsterStateTags();
     ClearChosenSkill();
     ResetCooldowns();
     SkillUseCount = 0;
     bInCombat = false;
+    TimerEndTimes.Reset();
 
     if (IsDebugLogEnabled())
     {
@@ -471,4 +550,51 @@ FROPMonsterSkillRuntime& UROPMonsterSkillComponent::FindOrAddRuntime(const UROPM
     FROPMonsterSkillRuntime& Runtime = SkillTable.FindOrAdd(MakeSkillKey(Skill));
     Runtime.Data = Skill;
     return Runtime;
+}
+
+
+void UROPMonsterSkillComponent::RestartStateTimer()
+{
+    if (StateTimerName.IsNone() || !StateTimerRestartTag.IsValid())
+    {
+        return;
+    }
+
+    StartTimer(StateTimerName, StateTimerMinTime, StateTimerMaxTime);
+}
+
+void UROPMonsterSkillComponent::StartTimer(
+    FName TimerName, float MinTime, float MaxTime)
+{
+    if (TimerName.IsNone())
+    {
+        return;
+    }
+
+    const float Duration = FMath::FRandRange(MinTime, MaxTime);
+
+    // 확인하고자 하는 이후 시간을 기록한다. 
+    TimerEndTimes.Add(TimerName, GetNow() + Duration);
+}
+
+void UROPMonsterSkillComponent::ClearTimer(FName TimerName)
+{
+    TimerEndTimes.Remove(TimerName);
+}
+
+bool UROPMonsterSkillComponent::IsTimerElapsed(FName TimerName) const
+{
+    const double* EndTime = TimerEndTimes.Find(TimerName);
+
+    // 시간이 넘었는지 확인한다. 
+    return EndTime && GetNow() >= *EndTime;
+}
+
+double UROPMonsterSkillComponent::GetRemainingTime(FName TimerName) const
+{
+    const double* EndTime = TimerEndTimes.Find(TimerName);
+
+    return EndTime
+        ? FMath::Max(0.0, *EndTime - GetNow())
+        : 0.0;
 }

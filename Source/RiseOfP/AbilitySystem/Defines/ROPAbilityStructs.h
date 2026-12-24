@@ -214,39 +214,32 @@ struct FROPComboStart
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FGameplayTagContainer RequiredTags;
 
-    /* 예전 데이터 (태그 하나). 불러올 때 RequiredTags로 옮긴다 */
-    UPROPERTY()
-    FGameplayTag RequiredTag_DEPRECATED;
+    /* 직전에 재생하던 동작(끊고 들어온 콤보의 동작 이름)이 이 중 하나일 때만 해당한다. 비워 두면 조건 없음.
+       이 칸을 채운 줄은 FindStartActionWithPrevious로만 골라진다 (변형 대검 : 직전 공격에 따라 변환 동작이 갈린다) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    TArray<FName> RequiredPreviousActions;
 
     /* 시작할 동작 (ActionMontages의 동작 이름) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FName StartAction;
-
-    /* 예전 데이터의 RequiredTag를 RequiredTags로 옮긴다 */
-    void PostSerialize(const FArchive& Ar);
-};
-
-template<>
-struct TStructOpsTypeTraits<FROPComboStart> : public TStructOpsTypeTraitsBase2<FROPComboStart>
-{
-    enum
-    {
-        WithPostSerialize = true
-    };
 };
 
 /**
  * 낙하 공격 (원작 E_FALLING_ATTACK, 몽타주 MT_<무기>_FA).
- * 낙하 중(State.Reaction.Falling)에 공격 입력이 오면 Starts를 보지 않고 FallAction으로 시작한다 (약 / 강 공통, 원작도 같다).
+ * 낙하 중(State.Reaction.Falling)에 공격 입력이 오면 Starts를 보지 않고 FallAttacks에서 조건이 맞는 첫 줄의 FallAction으로 시작한다 (약 / 강 공통, 원작도 같다).
  * 몽타주는 낙하 루프 섹션이 반복되다가, 착지하면 LandSection으로 넘어가 내려찍는다.
- * FallAction을 비워 두면 낙하 공격이 없는 무기다 (낙하 중에는 공격하지 못한다).
+ * 맞는 줄이 없으면 낙하 공격이 없는 무기다 (낙하 중에는 공격하지 못한다).
  */
 USTRUCT(BlueprintType)
 struct FROPComboFallAttack
 {
     GENERATED_BODY()
 
-    /* 낙하 중 공격 입력으로 시작할 동작 (ActionMontages의 동작 이름). 비우면 낙하 공격 없음 */
+    /* 캐릭터가 이 태그들을 전부 갖고 있을 때만 해당한다. 비워 두면 조건 없음 (변형 대검 : 펼친 형태면 다른 낙하 공격) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    FGameplayTagContainer RequiredTags;
+
+    /* 낙하 중 공격 입력으로 시작할 동작 (ActionMontages의 동작 이름) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     FName FallAction;
 
@@ -271,16 +264,22 @@ struct FROPComboData
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     TArray<FROPComboStart> Starts;
 
-    /* 낙하 공격. 낙하 중에는 Starts 대신 이것으로 시작한다 */
+    /* 낙하 공격 목록. 낙하 중에는 Starts 대신 이것으로 시작한다. 위에서부터 검사하므로 조건(RequiredTags)이 있는 줄을 위에 둔다 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
-    FROPComboFallAttack FallAttack;
+    TArray<FROPComboFallAttack> FallAttacks;
 
     /* 동작 이름 → 그 동작에서 이어질 수 있는 연결 목록 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     TMap<FName, FROPComboStep> Steps;
 
-    /* 입력과 캐릭터 태그에 맞는 시작 동작 이름. 없으면 NAME_None */
+    /* 입력과 캐릭터 태그에 맞는 시작 동작 이름. 없으면 NAME_None.
+       직전 동작 조건(RequiredPreviousActions)이 있는 줄은 보지 않는다 */
     FName FindStartAction(const FGameplayTag& InputTag, const FGameplayTagContainer& OwnerTags) const;
+
+    /* 직전 동작까지 보는 버전.
+       직전 동작 조건이 있는 줄 중 (입력, 캐릭터 태그, 직전 동작)이 모두 맞는 줄을 먼저 찾고, 없으면 FindStartAction의 결과.
+       → 직전 동작 조건이 있는 줄은 표의 어디에 있든 조건 없는 줄보다 먼저 검사된다 */
+    FName FindStartActionWithPrevious(const FGameplayTag& InputTag, const FGameplayTagContainer& OwnerTags, const FName& PreviousAction) const;
 
     /* 현재 동작에서 (입력, 적용 구간)이 정확히 맞는 연결. 없으면 nullptr.
        같은 입력이라도 구간이 다르면 다른 연결이다 (강공격 + Charge 구간 → SA, 강공격 + Heavy 구간 → CA) */
@@ -288,6 +287,9 @@ struct FROPComboData
 
     /* 현재 동작의 연결 목록. 없으면 nullptr (어빌리티가 조건에 맞는 연결을 고를 때 쓴다) */
     const TArray<FROPComboLink>* FindLinks(const FName& CurrentAction) const;
+
+    /* 캐릭터 태그에 맞는 낙하 공격 (조건이 맞는 첫 줄). 없으면 nullptr */
+    const FROPComboFallAttack* FindFallAttack(const FGameplayTagContainer& OwnerTags) const;
 };
 
 /* 콤보 넘김 요청 시 조작 중인 클라이언트가 서버로 보내는 내용 */

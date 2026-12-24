@@ -306,6 +306,15 @@ bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) co
         return true;
     }
 
+    if (!Extension->RequiredOwnerTags.IsEmpty())
+    {
+        const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+        if (!ASC || !ASC->HasAllMatchingGameplayTags(Extension->RequiredOwnerTags))
+        {
+            return false;
+        }
+    }
+
     /* 타격 결과 조건 (대상 위치와 상관없으므로 먼저 본다) */
     if (!CheckLinkHitCondition(*Extension))
     {

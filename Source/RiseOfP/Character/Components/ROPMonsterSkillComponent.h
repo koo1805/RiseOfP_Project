@@ -28,9 +28,6 @@ class RISEOFP_API UROPMonsterSkillComponent : public UActorComponent
 public:
     UROPMonsterSkillComponent();
 
-
-
-public:
     /* 글로벌 쿨타임 체크 */
     bool IsSkillGlobalReady() const;
 
@@ -56,7 +53,7 @@ public:
     /* 전투 시작 (대상을 처음 잡았을 때) : 테이블의 모든 스킬에 초기 쿨타임을 건다. 이미 전투 중이면 아무것도 안 함 */
     void BeginCombat();
 
-    /* 전투 끝 (대상을 놓쳤을 때) : 쿨타임을 모두 지운다. 다음 BeginCombat에서 초기 쿨타임이 다시 걸린다 */
+    /* 전투 끝 : 전투 상태 태그, 타이머, 쿨타임을 정리한다. */
     void EndCombat();
 
     /* 모든 쿨타임 초기화 (전투 리셋 등) */
@@ -119,6 +116,7 @@ private:
     /* 현재 시간 반환 */
     double GetNow() const;
 
+
 private:
     /* 이 몬스터의 스킬 세트 (몬스터의 SkillSet) */
     UPROPERTY(Transient)
@@ -180,4 +178,60 @@ private:
     bool MatchesSkillRange(const UROPMonsterSkillData* Skill, const AActor* Target,
         bool bCheckMin, bool bCheckMax, bool bCheckAngle) const;
 #pragma endregion
+
+protected:
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+#pragma region StateTag
+public:
+    /** 서버에서 전투 상태 태그를 한 번만 부여한다. 이미 부여한 경우도 성공이다. */
+    bool AddMonsterStateTag(FGameplayTag Tag);
+
+    /** 이 컴포넌트가 부여한 카운트만 회수한다. 이미 제거된 경우도 성공이다. */
+    bool RemoveMonsterStateTag(FGameplayTag Tag);
+
+    /** 다른 GE나 노티파이가 부여한 태그는 포함하지 않는다. */
+    bool HasMonsterStateTag(FGameplayTag Tag) const { return OwnedMonsterStateTags.HasTagExact(Tag); }
+
+private:
+    void ClearMonsterStateTags();
+
+    /* 태그마다 ASC의 LooseTag 카운트 하나만 소유한다. */
+    FGameplayTagContainer OwnedMonsterStateTags;
+#pragma endregion
+
+#pragma region Timer
+public:
+    /** 전투 시작 및 아래 상태 태그 소비 시 시작할 타이머. None이면 사용하지 않는다. */
+    UPROPERTY(EditAnywhere, Category = "Timer|State")
+    FName StateTimerName;
+
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (Categories = "State"))
+    FGameplayTag StateTimerRestartTag;
+
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (ClampMin = "0.0"))
+    float StateTimerMinTime = 20.f;
+
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (ClampMin = "0.0"))
+    float StateTimerMaxTime = 30.f;
+
+    /* 타이머 시작 및 재시작 */
+    void StartTimer(FName TimerName, float MinTime, float MaxTime);
+
+    /* 타이머 제거 */
+    void ClearTimer(FName TimerName);
+
+    /* 타이머 만료 여부 */
+    bool IsTimerElapsed(FName TimerName) const;
+
+    /* 타이머 남은 시간 */
+    double GetRemainingTime(FName TimerName) const;
+
+private:
+    void RestartStateTimer();
+
+    /* BT 타이머별 만료 시각 */
+    TMap<FName, double> TimerEndTimes;
+#pragma endregion
+
 };

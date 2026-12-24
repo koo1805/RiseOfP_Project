@@ -63,6 +63,9 @@ protected:
     /* 데미지가 들어간 타격 (서버) : 페이블 충전 */
     virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;
 
+    /* 차지 구간에서 차지를 계속할지 (false면 차지 연결로 넘어간다). 기본 : 그 연결의 입력 키가 눌려 있으면 계속 */
+    virtual bool ShouldKeepCharging(const FROPComboLink& ChargeLink) const;
+
 private:
     /*
      * 페이블 충전 (FableGainEffectClass를 지정한 경우만)
@@ -70,6 +73,9 @@ private:
      *  - 적용 : 공격자 자신에게 FableGainEffectClass (SetByCaller Data.Fable.Gain)
      */
     void ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    /* 근접 타격 한 번으로 사라지는 버프 (State.Buff.ConsumeOnMeleeHit) 를 지운다. 타격 직후 서버에서 */
+    void ConsumeMeleeHitBuffs();
 
     /* 아바타가 지금 든 무기(Weapons 슬롯)의 공격 충전 기준값. 무기가 없거나 아이템 데이터가 아직 로드되지 않았으면 0 */
     float GetWeaponFableGainOnAttack() const;

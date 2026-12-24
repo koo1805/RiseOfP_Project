@@ -30,6 +30,7 @@
 #include <GameplayEffect.h>
 #include <Data/HitZone/ROPHitZoneData.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
+#include <Item/Data/Property/ROPItemProperty.h>
 
 UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
 {
@@ -93,7 +94,49 @@ void UROPGA_ComboAttackBase::PreActivate(const FGameplayAbilitySpecHandle Handle
         ASC->GetOwnedGameplayTags(ActivationOwnerTags);
     }
 
+    /* 끊기는 콤보 어빌리티가 재생하던 동작도 같은 이유로 먼저 기억해 둔다 */
+    ActivationPreviousAction = FindRunningComboAction(ActorInfo);
+
     Super::PreActivate(Handle, ActorInfo, ActivationInfo, OnGameplayAbilityEndedDelegate, TriggerEventData);
+}
+
+FName UROPGA_ComboAttackBase::GetCurrentActionName() const
+{
+    return (IsActive() && AdvanceComboTask) ? AdvanceComboTask->GetCurrentAction() : FName();
+}
+
+FName UROPGA_ComboAttackBase::FindRunningComboAction(const FGameplayAbilityActorInfo* ActorInfo) const
+{
+    const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+    if (!ASC)
+    {
+        return NAME_None;
+    }
+
+    for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+    {
+        if (!Spec.IsActive())
+        {
+            continue;
+        }
+
+        for (const UGameplayAbility* Instance : Spec.GetAbilityInstances())
+        {
+            const UROPGA_ComboAttackBase* Combo = Cast<UROPGA_ComboAttackBase>(Instance);
+            if (!Combo || Combo == this)
+            {
+                continue;
+            }
+
+            const FName ActionName = Combo->GetCurrentActionName();
+            if (!ActionName.IsNone())
+            {
+                return ActionName;
+            }
+        }
+    }
+
+    return NAME_None;
 }
 
 bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const
@@ -137,13 +180,21 @@ bool UROPGA_ComboAttackBase::HasFallAttack(const FGameplayAbilityActorInfo* Acto
     const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
     const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
     const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
-    if (!Table || !Table->FallAttack.IsSet())
+    const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+    if (!Table || !ASC)
     {
         return false;
     }
 
+    return FindFallAttack(ActionGroupComponent, *Table, ASC->GetOwnedGameplayTags()) != nullptr;
+}
+
+const FROPComboFallAttack* UROPGA_ComboAttackBase::FindFallAttack(const UROPActionGroupComponent* ActionGroupComponent, const FROPComboData& Table, const FGameplayTagContainer& OwnerTags) const
+{
+    const FROPComboFallAttack* FallAttack = Table.FindFallAttack(OwnerTags);
+
     /* 데이터가 지정돼 있어도 몽타주가 없으면 시작하지 못한다 */
-    return ActionGroupComponent->GetMontage(Table->FallAttack.FallAction) != nullptr;
+    return (FallAttack && ActionGroupComponent && ActionGroupComponent->GetMontage(FallAttack->FallAction)) ? FallAttack : nullptr;
 }
 
 void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -156,12 +207,20 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     /* 캐릭터 태그는 발동 직전(회피를 끊기 전)에 기억해 둔 것을 쓴다 (PreActivate) */
     /* 낙하 중에 시작했으면 낙하 공격 (입력 종류와 무관. 원작도 약 / 강 모두 같은 낙하 공격).
        낙하 Ability는 이 발동이 끊었으므로(CancelAbilitiesWithTag) 끊기 전 태그로 판단한다 */
-    bFallAttack = ActivationOwnerTags.HasTag(ROPGameplayTags::State_Reaction_Falling) && HasFallAttack(ActorInfo);
+    /* 어느 낙하 공격인지도 끊기 전 태그로 고른다 (변형 대검 : 펼친 형태면 다른 동작). 고른 동작과 착지 섹션은 착지 때까지 기억한다 */
+    const FROPComboFallAttack* FallAttack = nullptr;
+    if (ComboData && ActivationOwnerTags.HasTag(ROPGameplayTags::State_Reaction_Falling))
+    {
+        FallAttack = FindFallAttack(UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActorFromActorInfo()), *ComboData, ActivationOwnerTags);
+    }
+    bFallAttack = (FallAttack != nullptr);
+    FallAttackAction = FallAttack ? FallAttack->FallAction : FName();
+    FallAttackLandSection = FallAttack ? FallAttack->LandSection : FName();
 
     FName StartAction = NAME_None;
-    if (bFallAttack && ComboData)
+    if (bFallAttack)
     {
-        StartAction = ComboData->FallAttack.FallAction;
+        StartAction = FallAttackAction;
     }
     else if (ComboData)
     {
@@ -204,7 +263,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 
     /* 낙하 공격인데 이미 땅이면 착지 섹션부터 재생한다 (서버 : 요청이 착지 이동보다 늦게 도착한 경우) */
     bFallAttackLanded = bFallAttack && !IsAvatarFalling();
-    const FName StartSection = bFallAttackLanded ? ComboData->FallAttack.LandSection : NAME_None;
+    const FName StartSection = bFallAttackLanded ? FallAttackLandSection : FName();
 
     if (!PlayComboMontage(StartAction, StartSection))
     {
@@ -313,10 +372,9 @@ void UROPGA_ComboAttackBase::StartFallAttackLanding()
         World->GetTimerManager().ClearTimer(FallAttackLandCheckTimerHandle);
     }
 
-    const FROPComboData* ComboData = GetComboData();
     const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo();
     UAnimInstance* AnimInstance = ActorInfo ? ActorInfo->GetAnimInstance() : nullptr;
-    UAnimMontage* Montage = ComboData ? FindActionMontage(ComboData->FallAttack.FallAction) : nullptr;
+    UAnimMontage* Montage = FindActionMontage(FallAttackAction);
 
     /* 낙하 공격 몽타주가 재생 중일 때만 넘긴다 (다른 몽타주에 끊겼으면 어빌리티가 곧 취소된다) */
     const bool bJump = AnimInstance && Montage && AnimInstance->Montage_IsPlaying(Montage);
@@ -324,11 +382,11 @@ void UROPGA_ComboAttackBase::StartFallAttackLanding()
     {
         /* ASC의 CurrentMontageJumpToSection은 쓰지 않는다 : 클라이언트에서 부르면 서버로 RPC를 보내 서버 몽타주를 도착 시점에 넘긴다.
            여기서는 각 머신이 자기 착지 시점에 직접 넘긴다 (다른 클라이언트 화면은 서버가 복제하는 몽타주 위치로 따라온다) */
-        AnimInstance->Montage_JumpToSection(ComboData->FallAttack.LandSection, Montage);
+        AnimInstance->Montage_JumpToSection(FallAttackLandSection, Montage);
     }
 
     ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FallAttack LAND section=%s jumped=%d"),
-        ComboData ? *ComboData->FallAttack.LandSection.ToString() : TEXT("None"), bJump ? 1 : 0);
+        *FallAttackLandSection.ToString(), bJump ? 1 : 0);
 
     if (bJump)
     {
@@ -623,34 +681,24 @@ bool UROPGA_ComboAttackBase::HasStaminaForAction(const UAbilitySystemComponent* 
 float UROPGA_ComboAttackBase::ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const
 {
     /*
-     * TODO(스태미나 소모량 계산) : 지금은 임시 고정값(TempStaminaCost)을 돌려준다. 아래 공식으로 바꾼다.
-     *
-     *   소모량 = 타격의 고정 소모량 + 무기 기준 소모량 x 타격의 소모 배율
-     *          = SkillHitRow->ConsumeStaminaPoint + BaseStaminaCost x SkillHitRow->ConsumeStaminaRatio
-     *
-     * 1. 타격 쪽 값 (FROPSkillHitRow에 필드 추가 + 임포터 MakeRow에 두 줄 추가 후 DT_SkillHit 다시 임포트)
-     *    - ConsumeStaminaRatio : 원작 SkillHitInfo._consume_stamina_ratio / 1000 (예: 장검 NA1 1.251, NA2 0.776, NA3 1.455)
-     *    - ConsumeStaminaPoint : 원작 SkillHitInfo._consume_stamina_point (무기와 무관한 고정값, 예: 낙하 공격 20)
-     *    - 대부분의 행은 둘 중 하나만 값이 있다 (배율만 = 일반 공격, 고정값만 = 낙하 공격 등).
-     *    - 이 함수로 넘어오는 SkillHitRow가 그 타격의 행이다. 판정 노티파이의 SkillHitRowName으로 히트 태스크가 찾아 준 것이므로
-     *      HitIndex로 다시 찾을 필요가 없다. (HitIndex는 로그 / 예외 처리가 필요할 때만 쓴다)
-     *    - SkillHitRow가 nullptr이면(노티파이에 행 이름이 없거나 표에 없는 행) 소모량 0으로 처리하고 경고 로그를 남긴다.
-     *
-     * 2. 무기 쪽 값 (FROPItemProperty_Weapon에 BaseStaminaCost 추가)
-     *    - BaseStaminaCost : 원작 ItemInfo 날(blade)의 _consume_stamina_point (예: 레이피어 14, 장검 19, 변형 대검 23)
-     *    - 지금 든 무기의 ItemData는 아바타의 장비 액터 컴포넌트에서 구한다 :
-     *      UROPEquipmentActorComponent::GetEquipmentItemId(Item.EquipmentSlots.Weapons) -> UROPItemSubsystem::GetItemData
-     *      -> ItemData->GetItemProperty<FROPItemProperty_Weapon>(). (액션 그룹을 고를 때와 같은 경로, AROPCharacterBase::OnHandleEquipmentActorChanged 참고)
-     *    - 맨손처럼 무기 ItemData가 없으면 BaseStaminaCost = 0 (고정 소모량만 적용). 맨손 기준값이 필요하면 별도로 정한다.
-     *
-     * 3. 주의
-     *    - 돌려주는 값은 양수다. 부호는 호출하는 쪽(HandleHitWindowOpened)이 뒤집어 SetByCaller에 넣는다.
-     *    - 서버에서만 불린다 (타격 판정 구간이 열릴 때, 한 동작에서 타격 번호마다 한 번).
-     *    - 스태미나가 소모량보다 적어도 공격은 나가고 스태미나는 0에서 멈춘다 (AttributeSet이 0~Max로 자른다). 여기서 따로 자르지 않는다.
-     *    - 스탯 / 버프로 소모량이 달라지게 되면 이 값을 그대로 SetByCaller에 넣는 대신 GE 쪽에 MMC를 두는 방식으로 옮긴다.
-     *    - 공식을 넣은 뒤 TempStaminaCost 속성은 지운다.
+     * 소모량 = (타격의 고정 소모량 + 무기 기준 소모량 x 타격의 소모 배율) x (1 - 공격 스태미나 감소율)
+     *   - 타격 쪽 값 : FROPSkillHitRow::ConsumeStaminaPoint / ConsumeStaminaRatio (원작 SkillHitInfo). 대부분의 행은 둘 중 하나만 값이 있다
+     *   - 무기 쪽 값 : FROPItemProperty_Weapon::BaseStaminaCost (원작 날 _consume_stamina_point). 무기가 없으면(맨손) 0
+     *   - 감소율 : UROPAttributeSetPlayer::AttackStaminaReduction (버프 GE가 올린다)
+     * 돌려주는 값은 양수다. 부호는 호출하는 쪽(HandleHitWindowOpened)이 뒤집는다. 서버에서만 불린다 (타격 번호마다 한 번).
+     * 스태미나가 소모량보다 적어도 공격은 나가고 스태미나는 0에서 멈춘다 (AttributeSet이 자른다).
      */
-    return TempStaminaCost;
+    if (!SkillHitRow)
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("ResolveStaminaCost : no skill hit row (%s, HitIndex : %d) -> cost 0"), *GetName(), HitIndex);
+        return 0.f;
+    }
+
+    const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetAvatarActorFromActorInfo());
+    const float BaseStaminaCost = WeaponProperty ? WeaponProperty->BaseStaminaCost : 0.f;
+    const float Cost = SkillHitRow->ConsumeStaminaPoint + BaseStaminaCost * SkillHitRow->ConsumeStaminaRatio;
+
+    return UROPAttributeSetPlayer::ApplyAttackStaminaReduction(GetAbilitySystemComponentFromActorInfo(), Cost);
 }
 
 bool UROPGA_ComboAttackBase::HandleCanAdvance(const FROPComboLink& Link)

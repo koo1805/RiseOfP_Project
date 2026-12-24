@@ -44,6 +44,10 @@ struct FROPMonsterComboLinkExtension : public FROPComboLinkExtension
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     TObjectPtr<UROPMonsterSkillData> NextSkill;
 
+    /* 이 연결을 사용하려면 소유자가 모두 보유해야 하는 상태 태그. 비어 있으면 제한 없음 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "State"))
+    FGameplayTagContainer RequiredOwnerTags;
+
     /* NextSkill이 쿨타임 중이면 이 연결로 넘어가지 않는다 (원작 ConditionCooltime).
        스킬·그룹 쿨타임만 본다. 전역 쿨타임은 보지 않는다 (콤보 도중에는 시작 스킬이 건 전역 쿨타임이 늘 걸려 있다) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)

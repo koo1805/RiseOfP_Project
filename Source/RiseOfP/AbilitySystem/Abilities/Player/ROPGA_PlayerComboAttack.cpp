@@ -362,6 +362,11 @@ const FROPComboLink* UROPGA_PlayerComboAttack::FindChargeLink() const
     return nullptr;
 }
 
+bool UROPGA_PlayerComboAttack::ShouldKeepCharging(const FROPComboLink& ChargeLink) const
+{
+    return HeldInputTags.HasTagExact(ChargeLink.InputTag);
+}
+
 void UROPGA_PlayerComboAttack::TryChargeCancel()
 {
     if (!IsLocallyControlled())
@@ -383,7 +388,7 @@ void UROPGA_PlayerComboAttack::TryChargeCancel()
     }
 
     /* 아직 누르고 있다 → 차지 계속 */
-    if (HeldInputTags.HasTagExact(Link->InputTag))
+    if (ShouldKeepCharging(*Link))
     {
         return;
     }
@@ -399,6 +404,20 @@ void UROPGA_PlayerComboAttack::OnHitDamageApplied(const FROPHitResult& HitResult
     Super::OnHitDamageApplied(HitResult, SkillHitRow);
 
     ApplyFableGainOnHit(HitResult, SkillHitRow);
+    ConsumeMeleeHitBuffs();
+}
+
+void UROPGA_PlayerComboAttack::ConsumeMeleeHitBuffs()
+{
+    /* 근접 타격을 한 번 맞히면 사라지는 버프 (State.Buff.ConsumeOnMeleeHit 를 부여하는 GE) 를 지운다.
+       데미지를 적용한 직후에 불리므로 이번 타격까지는 버프가 반영된다. 서버에서만 불린다 */
+    UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+    if (!ASC || !ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Buff_ConsumeOnMeleeHit))
+    {
+        return;
+    }
+
+    ASC->RemoveActiveEffectsWithGrantedTags(FGameplayTagContainer(ROPGameplayTags::State_Buff_ConsumeOnMeleeHit));
 }
 
 void UROPGA_PlayerComboAttack::ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)

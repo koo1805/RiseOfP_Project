@@ -13,6 +13,8 @@ class UAbilityTask_PlayMontageAndWait;
 class UROPAbilityTask_HitTrace;
 class UGameplayEffect;
 struct FROPComboData;
+struct FROPComboFallAttack;
+class UROPActionGroupComponent;
 struct FROPComboLink;
 struct FROPHitResult;
 struct FROPSkillHitRow;
@@ -103,6 +105,16 @@ protected:
     /* 넘김 태스크 (Ability 실행 중에만 유효) */
     FORCEINLINE UROPAbilityTask_AdvanceCombo* GetAdvanceComboTask() const { return AdvanceComboTask; }
 
+    /* 지금 재생 중인 동작 이름. 실행 중이 아니면 NAME_None */
+    FName GetCurrentActionName() const;
+
+    /* 이 캐릭터에서 지금 실행 중인 다른 콤보 어빌리티의 현재 동작 이름. 없으면 NAME_None.
+       발동하며 그 어빌리티를 끊기 전에 불러야 한다 (직전 동작으로 시작 동작을 고르는 표에 쓴다) */
+    FName FindRunningComboAction(const FGameplayAbilityActorInfo* ActorInfo) const;
+
+    /* 발동 직전에 실행 중이던 다른 콤보 어빌리티의 동작 이름 (PreActivate에서 기억). 없으면 NAME_None */
+    FORCEINLINE const FName& GetActivationPreviousAction() const { return ActivationPreviousAction; }
+
     /* 아바타의 현재 액션 그룹에서 ComboTableTag의 콤보 표. 없으면 nullptr */
     const FROPComboData* GetComboData() const;
 
@@ -154,8 +166,7 @@ protected:
        bFinal = false : 조건이 이미 충족된 경우만 확정 (아직 모르면 그대로 둔다) / true : 몽타주 끝. 통과하는 첫 연결로 반드시 정한다 */
     void TryCommitFollowUp(bool bFinal);
 
-    /* 이 타격의 스태미나 소모량 (양수). 지금은 임시 고정값(TempStaminaCost).
-       이후 : SkillHitRow의 고정값 + 무기 기준 소모량 x SkillHitRow의 배율 */
+    /* 이 타격의 스태미나 소모량 (양수) = (SkillHitRow의 고정값 + 무기 기준 소모량 x SkillHitRow의 배율) x (1 - 공격 스태미나 감소율) */
     virtual float ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const;
 
     /* ApplyHitDamage에서 대상에게 데미지를 적용한 직후 (서버). 자식이 타격 결과로 할 일을 넣는다 (플레이어 : 페이블 충전) */
@@ -169,6 +180,9 @@ public:
 private:
     /* 지금 액션 그룹에 낙하 공격(콤보 표의 FallAttack)이 지정돼 있고 그 몽타주가 있는지. 발동 전(CDO)에도 불리므로 ActorInfo만 쓴다 */
     bool HasFallAttack(const FGameplayAbilityActorInfo* ActorInfo) const;
+
+    /* 캐릭터 태그에 맞고 몽타주도 있는 낙하 공격 줄. 없으면 nullptr */
+    const FROPComboFallAttack* FindFallAttack(const UROPActionGroupComponent* ActionGroupComponent, const FROPComboData& Table, const FGameplayTagContainer& OwnerTags) const;
 
     /*
      * 낙하 공격의 착지 처리.
@@ -263,6 +277,9 @@ private:
     /* 발동 직전(다른 어빌리티를 끊기 전)의 캐릭터 태그. 시작 동작을 고를 때 쓴다 (PreActivate) */
     FGameplayTagContainer ActivationOwnerTags;
 
+    /* 발동 직전에 실행 중이던 다른 콤보 어빌리티의 동작 이름 (끊고 들어온 공격). 없으면 NAME_None (PreActivate) */
+    FName ActivationPreviousAction;
+
     /* 공격 판정 태스크 (서버에서만 만든다) */
     UPROPERTY(Transient)
     TObjectPtr<UROPAbilityTask_HitTrace> HitTraceTask;
@@ -272,6 +289,10 @@ private:
 
     /* 이번 발동이 낙하 공격으로 시작했는지 (ActivateAbility에서 정한다) */
     bool bFallAttack = false;
+
+    /* 이번 낙하 공격의 동작 이름과 착지 섹션 (시작할 때 고른 줄의 값. 착지 때 표를 다시 보지 않는다) */
+    FName FallAttackAction;
+    FName FallAttackLandSection;
 
     /* 낙하 공격이 이미 착지 섹션으로 넘어갔는지 (한 번만 넘긴다) */
     bool bFallAttackLanded = false;
@@ -292,10 +313,6 @@ protected:
        엔진의 CostGameplayEffectClass와는 별개다 : 그쪽은 발동 시점에 적용되는데 여기서는 타격 시점에 적용한다 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo|Stamina")
     TSubclassOf<UGameplayEffect> StaminaCostEffectClass;
-
-    /* 임시 : 타격 하나의 스태미나 소모량 (무기 / 히트 데이터 기반 계산이 들어오기 전까지 쓰는 고정값) */
-    UPROPERTY(EditDefaultsOnly, Category = "Combo|Stamina", meta = (ClampMin = "0.0"))
-    float TempStaminaCost = 40.f;
 
     /* 몽타주 재생 속도 */
     UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (ClampMin = "0.1"))

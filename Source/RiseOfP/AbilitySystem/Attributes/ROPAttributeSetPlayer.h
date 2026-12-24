@@ -46,6 +46,26 @@ public:
     UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxFable, Category = "Attributes|Player")
     FGameplayAttributeData MaxFable;
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, MaxFable)
+
+    /* 공격 스태미나 소모 감소율 (0 ~ 1, 기본 0). 소모량 x (1 - 이 값). 버프 GE가 더한다 (원작 ATTACK_STAMINA_REDUCTION_RATIO / 10000) */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AttackStaminaReduction, Category = "Attributes|Player")
+    FGameplayAttributeData AttackStaminaReduction;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, AttackStaminaReduction)
+
+    /* 회피 스태미나 소모 감소율 (0 ~ 1, 기본 0). 소모량 x (1 - 이 값). 버프 GE가 더한다 (원작 DASH_STAMINA_REDUCTION_RATIO / 10000) */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_DodgeStaminaReduction, Category = "Attributes|Player")
+    FGameplayAttributeData DodgeStaminaReduction;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, DodgeStaminaReduction)
+#pragma endregion
+
+#pragma region[Stamina]
+public:
+    /* 감소율을 반영한 스태미나 소모량. ASC에 플레이어 속성이 없으면(몬스터) 그대로 돌려준다 */
+    static float ApplyAttackStaminaReduction(const UAbilitySystemComponent* ASC, float Cost);
+    static float ApplyDodgeStaminaReduction(const UAbilitySystemComponent* ASC, float Cost);
+
+private:
+    static float ApplyStaminaReduction(const UAbilitySystemComponent* ASC, const FGameplayAttribute& ReductionAttribute, float Cost);
 #pragma endregion
 
 #pragma region[Fable]
@@ -76,5 +96,11 @@ private:
 
     UFUNCTION()
     void OnRep_MaxFable(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_AttackStaminaReduction(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_DodgeStaminaReduction(const FGameplayAttributeData& OldValue);
 #pragma endregion
 };

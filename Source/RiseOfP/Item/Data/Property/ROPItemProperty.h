@@ -64,6 +64,11 @@ public:
     /* 퍼펙트 가드에 성공했을 때 페이블 충전량 (원작 손잡이 _perfect_guard_gain_frenzy_point_passive) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable", meta = (ClampMin = "0.0"))
     float FableGainOnPerfectGuard = 0.f;
+
+    /* 공격 스태미나 기준 소모량 (원작 날 _consume_stamina_point. 예: 장검 19, 변형 대검 23)
+       타격의 소모량 = 히트 데이터 ConsumeStaminaPoint + 이 값 x 히트 데이터 ConsumeStaminaRatio */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Stamina", meta = (ClampMin = "0.0"))
+    float BaseStaminaCost = 0.f;
 };
 
 // 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용

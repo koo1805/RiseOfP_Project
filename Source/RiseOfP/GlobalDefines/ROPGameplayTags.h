@@ -30,8 +30,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_TargetLock_Switch);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_Interact);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_SelfRevive);
-    /* 페이블아츠 (원작 F / 패드 Y). 가드를 누르고 있으면 손잡이, 아니면 날 페이블아츠 (어빌리티가 State.Guard.InputPress로 가른다) */
+    /* 페이블아츠 (원작 F / 패드 Y). 날 페이블아츠 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_FableArt);
+    /* 가드 키를 누른 채 누른 페이블아츠 (손잡이 페이블). 입력 매핑의 코드 액션 트리거가 일반 페이블아츠 입력과 구분해 준다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_FableHandle);
 #pragma endregion
 
 #pragma region [Monster]
@@ -149,6 +151,14 @@ namespace ROPGameplayTags
 
     // 무기 형태 변환 (변형 대검 : 펼친 형태일 때 붙는다. 형태 GE가 부여)
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Weapon_Transform);
+
+    /* 버프 : GE가 부여하는 지속 효과의 표시.
+       ConsumeOnMeleeHit = 근접 타격을 한 번 맞히면 사라지는 버프 (플레이어 콤보 어빌리티가 타격 직후 이 태그를 부여하는 GE를 지운다)
+       Fable.StaminaUp / Fable.Resolve = 변형 대검 형태 변환 버프 (원작 Fable_Buff_StaminaUp / Fable_Resolve) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Buff);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Buff_ConsumeOnMeleeHit);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Buff_Fable_StaminaUp);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Buff_Fable_Resolve);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed);
     /* 기절 몽타주가 끝나 자리 잡음 (로컬 루즈 태그, 서버·조작 중인 클라이언트 각각). 이때부터 셀프 소생 가능. 기절이 끝나면 뗀다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Downed_Settled);
@@ -453,5 +463,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Mark_RoseSword_ExplodeHandle);
     /* 피격 FX (타격이 확정될 때 서버가 맞은 캐릭터 ASC에서 실행). 클라이언트가 피격 FX 표를 보고 FX를 고른다 : Location = 맞은 지점, Normal = 공격 쪽 방향, GameplayEffectLevel = 세기, AggregatedSourceTags = 공격 종류 (+ HitFx.Event.Guard) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Character_HitFx);
+    // 스태미나 버프의 오른팔 녹색 기운 (버프 GE가 유지하는 동안 켜짐)
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Buff_Fable_StaminaUp);
 #pragma endregion
 }

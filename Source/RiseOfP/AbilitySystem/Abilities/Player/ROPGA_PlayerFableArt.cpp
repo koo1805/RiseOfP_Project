@@ -25,6 +25,7 @@
 #include <GenericTeamAgentInterface.h>
 #include <DrawDebugHelpers.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
+#include <AbilitySystem/Defines/ROPComboNetDebug.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Data/ActionGroup/ROPActionGroupData.h>
@@ -71,17 +72,57 @@ bool UROPGA_PlayerFableArt::CheckCost(const FGameplayAbilitySpecHandle Handle, c
         return false;
     }
 
-    /* 지금 상태로 고를 시작 동작 (가드 키를 누르고 있으면 손잡이, 아니면 날). 없으면 시작할 수 없다 */
+    /* 여기서는 어느 입력(날 / 손잡이)인지 모른다 : 둘 중 하나라도 시작할 수 있으면 통과시킨다.
+       입력별 검사는 ShouldAbilityRespondToEvent가 한다 (둘 다 일반 공격을 끊기 전에 불린다) */
     FGameplayTagContainer OwnerTags;
     ASC->GetOwnedGameplayTags(OwnerTags);
-    const FName StartAction = Table->FindStartAction(ROPGameplayTags::Input_Ability_FableArt, OwnerTags);
+    const FName PreviousAction = FindRunningComboAction(ActorInfo);
+
+    for (const FGameplayTag& InputTag : { ROPGameplayTags::Input_Ability_FableArt.GetTag(), ROPGameplayTags::Input_Ability_FableHandle.GetTag() })
+    {
+        const FName StartAction = Table->FindStartActionWithPrevious(InputTag, OwnerTags, PreviousAction);
+        if (!StartAction.IsNone() && HasFableUnitsFor(ActorInfo, StartAction))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool UROPGA_PlayerFableArt::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const
+{
+    if (!Super::ShouldAbilityRespondToEvent(ActorInfo, Payload))
+    {
+        return false;
+    }
+
+    const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
+    if (!ASC || !Table || !Payload)
+    {
+        return false;
+    }
+
+    /* 누른 입력(날 / 손잡이)과 직전 동작으로 고를 시작 동작이 있고, 그 동작의 필요 칸이 있어야 한다 */
+    FGameplayTagContainer OwnerTags;
+    ASC->GetOwnedGameplayTags(OwnerTags);
+    const FName StartAction = Table->FindStartActionWithPrevious(Payload->EventTag, OwnerTags, FindRunningComboAction(ActorInfo));
 
     return !StartAction.IsNone() && HasFableUnitsFor(ActorInfo, StartAction);
 }
 
 FName UROPGA_PlayerFableArt::ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const
 {
-    const FName StartAction = Super::ResolveStartAction(TriggerEventData, ComboData, OwnerTags);
+    /* 끊고 들어온 공격의 동작 이름까지 보고 고른다 (변형 대검 : 직전 공격에 따라 변환 동작이 갈린다) */
+    const FName StartAction = ComboData.FindStartActionWithPrevious(GetStartInputTag(TriggerEventData), OwnerTags, GetActivationPreviousAction());
+
+    /* 확인용 (ROP.Debug.ComboNet) : 입력, 직전 동작, 고른 시작 동작. 조작 중인 클라이언트와 서버가 같아야 한다 */
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("FableStart input=%s previous=%s start=%s"),
+        TriggerEventData ? *TriggerEventData->EventTag.ToString() : TEXT("None"), *GetActivationPreviousAction().ToString(), *StartAction.ToString());
+
     if (StartAction.IsNone())
     {
         return NAME_None;
@@ -94,6 +135,32 @@ FName UROPGA_PlayerFableArt::ResolveStartAction(const FGameplayEventData* Trigge
     }
 
     return StartAction;
+}
+
+bool UROPGA_PlayerFableArt::ShouldKeepCharging(const FROPComboLink& ChargeLink) const
+{
+    if (!Super::ShouldKeepCharging(ChargeLink))
+    {
+        return false;
+    }
+
+    const TArray<FROPComboLink>* Links = GetCurrentLinks();
+    if (!Links)
+    {
+        return true;
+    }
+
+    /* 다음 단계(몽타주 끝 연결 중 첫 번째)가 있는 동작 : 그 단계로 갈 수 있을 때만 계속 모은다 (칸이 모자라면 지금 발사) */
+    for (const FROPComboLink& Link : *Links)
+    {
+        if (Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_MontageEnd)
+        {
+            return CanAdvanceToLink(Link);
+        }
+    }
+
+    /* 다음 단계가 없는 동작(마지막 단계) : 키를 누르는 동안 계속 모은다 */
+    return true;
 }
 
 bool UROPGA_PlayerFableArt::CanAdvanceToLink(const FROPComboLink& Link) const

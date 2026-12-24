@@ -29,11 +29,15 @@ public:
     UROPGA_PlayerFableArt();
 
 protected:
-    /* 발동 조건 : 지금 상태로 고를 시작 동작의 필요 칸이 있어야 한다.
-       발동 전(PreActivate에서 일반 공격을 끊기 전)에 검사해야 칸이 없을 때 일반 공격이 끊기지 않는다 */
+    /* 발동 조건 : 날(Input.Ability.FableArt) / 손잡이(Input.Ability.FableHandle) 중 하나라도 시작할 수 있어야 한다.
+       여기서는 어느 입력인지 모르므로 대강만 거른다 (입력별 검사는 ShouldAbilityRespondToEvent) */
     virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, OUT FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
-    /* 시작 동작을 고른 뒤 그 동작의 필요 칸이 없으면 NAME_None (발동 취소). CheckCost와 같은 검사를 한 번 더 한다 */
+    /* 발동 조건 (입력별) : 누른 입력과 직전 동작으로 고를 시작 동작이 있고 그 동작의 필요 칸이 있어야 한다.
+       발동 전(PreActivate에서 일반 공격을 끊기 전)에 검사해야 칸이 없을 때 일반 공격이 끊기지 않는다 */
+    virtual bool ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const override;
+
+    /* 입력과 직전 동작(끊고 들어온 공격)으로 시작 동작을 고른다. 그 동작의 필요 칸이 없으면 NAME_None (발동 취소) */
     virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const override;
 
     /* 서버 : 표식 기폭 이벤트(Event.Ability.Mark.Detonate)를 받기 시작한다 */
@@ -41,6 +45,15 @@ protected:
 
     /* 스태미나에 더해 다음 동작의 필요 칸을 검사한다 */
     virtual bool CanAdvanceToLink(const FROPComboLink& Link) const override;
+
+    /*
+     * 누르고 있기 페이블 (변형 대검 차지 스매시). 키를 누르고 있을 때 계속 모을지 정한다.
+     *  - 다음 단계가 있는 동작 (모으기 1·2) : 그 단계로 갈 칸이 있을 때만 계속 모은다. 칸이 모자라면 지금 차지 연결(발사)로 넘어간다.
+     *  - 다음 단계가 없는 동작 (모으기 3)   : 키를 누르는 동안 계속 모은다.
+     * "다음 단계" = 현재 동작의 몽타주 끝 연결 중 첫 번째.
+     * 원작 모으기 몽타주의 확인 명령(check_frenzy) 시각에 놓은 차지 구간에서 판단한다 (그 시각의 자세가 발사 애니의 첫 자세와 같다).
+     */
+    virtual bool ShouldKeepCharging(const FROPComboLink& ChargeLink) const override;
 
     /* 타격이 들어간 직후 (서버) : 부모의 처리(페이블 충전)에 더해 맞은 대상에게 표식을 남긴다 */
     virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;

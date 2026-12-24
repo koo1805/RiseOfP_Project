@@ -13,6 +13,7 @@
 #include "Modules/ModuleManager.h"
 #include "NiagaraEmitter.h"
 #include "NiagaraExternalSystemEditorUtilities.h"
+#include "NiagaraLightRendererProperties.h"
 #include "NiagaraMeshRendererProperties.h"
 #include "NiagaraRendererProperties.h"
 #include "NiagaraRibbonRendererProperties.h"
@@ -824,6 +825,7 @@ namespace ROPNiagaraBuilder
 									const FString CurCls = CurTopo.Renderers[0].RendererClass->GetName();
 									if (CurCls.Contains(TEXT("Mesh"))) RendKind = TEXT("mesh");
 									else if (CurCls.Contains(TEXT("Ribbon"))) RendKind = TEXT("ribbon");
+									else if (CurCls.Contains(TEXT("Light"))) RendKind = TEXT("light");
 									else RendKind = TEXT("sprite");
 								}
 								else
@@ -837,6 +839,7 @@ namespace ROPNiagaraBuilder
 						TSubclassOf<UNiagaraRendererProperties> WantClass = UNiagaraSpriteRendererProperties::StaticClass();
 						if (RendKind == TEXT("mesh")) WantClass = UNiagaraMeshRendererProperties::StaticClass();
 						else if (RendKind == TEXT("ribbon")) WantClass = UNiagaraRibbonRendererProperties::StaticClass();
+						else if (RendKind == TEXT("light")) WantClass = UNiagaraLightRendererProperties::StaticClass();
 
 						FNiagaraExt_EmitterTopology CurTopo;
 						UNiagaraExternalEditUtilities::GetEmitterTopology(FNiagaraExt_StackItemReference(System, EmName), CurTopo, Ctx);
@@ -958,6 +961,11 @@ namespace ROPNiagaraBuilder
 							{
 								RibbonIdJobs.Add(EmNameStr + TEXT("|") + RibIdAttr);
 							}
+						}
+						else if (RendKind == TEXT("light"))
+						{
+							// Light renderer ("renderer": "light"): no material. Radius comes from Particles.LightRadius, color from Particles.Color.
+							// Renderer properties (RadiusScale, DefaultExponent, ColorAdd, bUseInverseSquaredFalloff ...) go through "rend".
 						}
 						else // sprite
 						{

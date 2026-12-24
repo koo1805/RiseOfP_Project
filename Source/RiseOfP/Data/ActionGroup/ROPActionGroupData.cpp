@@ -130,9 +130,8 @@ EDataValidationResult UROPActionGroupData::ValidateComboData(const FROPComboData
     }
 
     /* 낙하 공격 : 동작이 Actions에 있고, 그 몽타주에 착지 섹션이 있어야 한다 */
-    if (Data.FallAttack.IsSet())
+    for (const FROPComboFallAttack& FallAttack : Data.FallAttacks)
     {
-        const FROPComboFallAttack& FallAttack = Data.FallAttack;
         CheckAction(FallAttack.FallAction, TEXT("FallAttack"));
 
         const UAnimMontage* FallMontage = FindActionMontage(FallAttack.FallAction);

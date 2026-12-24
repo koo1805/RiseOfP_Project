@@ -860,6 +860,10 @@ bool UROPGA_Dodge::HasStaminaForDodge(const UAbilitySystemComponent* ASC) const
 void UROPGA_Dodge::ApplyStaminaCost(float Cost)
 {
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+
+    /* 회피 스태미나 감소율 (버프) 반영 */
+    Cost = UROPAttributeSetPlayer::ApplyDodgeStaminaReduction(ASC, Cost);
+
     if (!StaminaCostEffectClass || Cost <= 0.f || !ASC)
     {
         return;

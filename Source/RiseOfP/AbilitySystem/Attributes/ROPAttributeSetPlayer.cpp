@@ -15,6 +15,8 @@ UROPAttributeSetPlayer::UROPAttributeSetPlayer()
     InitMaxStamina(100.f);
     InitFable(0.f);
     InitMaxFable(DefaultFableUnitCount * FablePointsPerUnit);
+    InitAttackStaminaReduction(0.f);
+    InitDodgeStaminaReduction(0.f);
 }
 
 #pragma region[Parent Functions Override]
@@ -26,6 +28,8 @@ void UROPAttributeSetPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxStamina, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, Fable, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxFable, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, AttackStaminaReduction, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, DodgeStaminaReduction, COND_None, REPNOTIFY_Always);
 }
 
 void UROPAttributeSetPlayer::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -43,6 +47,10 @@ void UROPAttributeSetPlayer::PreAttributeChange(const FGameplayAttribute& Attrib
     else if (Attribute == GetMaxStaminaAttribute() || Attribute == GetMaxFableAttribute())
     {
         NewValue = FMath::Max(NewValue, 0.f);
+    }
+    else if (Attribute == GetAttackStaminaReductionAttribute() || Attribute == GetDodgeStaminaReductionAttribute())
+    {
+        NewValue = FMath::Clamp(NewValue, 0.f, 1.f);
     }
 }
 
@@ -94,6 +102,29 @@ void UROPAttributeSetPlayer::PostGameplayEffectExecute(const FGameplayEffectModC
 }
 #pragma endregion
 
+#pragma region[Stamina]
+float UROPAttributeSetPlayer::ApplyAttackStaminaReduction(const UAbilitySystemComponent* ASC, float Cost)
+{
+    return ApplyStaminaReduction(ASC, GetAttackStaminaReductionAttribute(), Cost);
+}
+
+float UROPAttributeSetPlayer::ApplyDodgeStaminaReduction(const UAbilitySystemComponent* ASC, float Cost)
+{
+    return ApplyStaminaReduction(ASC, GetDodgeStaminaReductionAttribute(), Cost);
+}
+
+float UROPAttributeSetPlayer::ApplyStaminaReduction(const UAbilitySystemComponent* ASC, const FGameplayAttribute& ReductionAttribute, float Cost)
+{
+    if (!ASC || !ASC->HasAttributeSetForAttribute(ReductionAttribute))
+    {
+        return Cost;
+    }
+
+    const float Reduction = FMath::Clamp(ASC->GetNumericAttribute(ReductionAttribute), 0.f, 1.f);
+    return FMath::Max(Cost * (1.f - Reduction), 0.f);
+}
+#pragma endregion
+
 #pragma region[Replication Notify]
 void UROPAttributeSetPlayer::OnRep_Stamina(const FGameplayAttributeData& OldValue)
 {
@@ -113,5 +144,15 @@ void UROPAttributeSetPlayer::OnRep_Fable(const FGameplayAttributeData& OldValue)
 void UROPAttributeSetPlayer::OnRep_MaxFable(const FGameplayAttributeData& OldValue)
 {
     GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, MaxFable, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_AttackStaminaReduction(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, AttackStaminaReduction, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_DodgeStaminaReduction(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, DodgeStaminaReduction, OldValue);
 }
 #pragma endregion
