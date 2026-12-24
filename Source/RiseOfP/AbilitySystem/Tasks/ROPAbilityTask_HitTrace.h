@@ -164,13 +164,13 @@ private:
     static bool IsWindowStale(const FActiveWindow& Window);
 
     // 때릴 수 있는 대상인지 확인하는 함수 -> Hurtbox반환 없으면 nullptr
-    UROPHurtboxComponent* GetHittableHurtbox(AActor* Target) const;
+    //UROPHurtboxComponent* GetHittableHurtbox(AActor* Target) const;
 
     // 공격자와 맞은 점 사이가 지형/벽/소품에 막혔는지 확인하는 함수
-    bool IsBlockedByWall(const AActor* Attacker, const AActor* Target, const FVector& HitPoint, FHitResult& OutBlockHit) const;
+    //bool IsBlockedByWall(const AActor* Attacker, const AActor* Target, const FVector& HitPoint, FHitResult& OutBlockHit) const;
 
     // 대상이 무적이라 이 Hit를 버려야 하는지 여부 반환 함수
-    bool IsTargetInvulnerable(const AActor* Target, const FROPSkillHitRow* SkillHitRow, const TCHAR*& OutReason) const;
+    //bool IsTargetInvulnerable(const AActor* Target, const FROPSkillHitRow* SkillHitRow, const TCHAR*& OutReason) const;
 
     // 이 구간에서 대상을 (다시) 때릴 수 있는지 (중복 / 다단 히트)
     bool CanHitAgain(const FActiveWindow& Window, const AActor* Target, double Now) const;

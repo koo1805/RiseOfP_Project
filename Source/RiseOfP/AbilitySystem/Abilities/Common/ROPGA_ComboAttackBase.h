@@ -220,6 +220,10 @@ private:
     /* 넘김 태스크의 조건 확인 콜백 */
     bool HandleCanAdvance(const FROPComboLink& Link);
 
+    /* 투사체 발사 노티파이 (서버) : 투사체를 생성한다 */
+    UFUNCTION()
+    void OnFireProjectileEvent(FGameplayEventData Payload);
+
 private:
     /* 몽타주 종료 콜백 */
     UFUNCTION()

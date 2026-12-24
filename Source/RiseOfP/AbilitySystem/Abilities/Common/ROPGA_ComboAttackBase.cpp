@@ -9,12 +9,14 @@
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <TimerManager.h>
 #include <Engine/World.h>
+#include <Animation/AnimNotify/ROPAnimNotify_FireProjectile.h>
 #include <Animation/AnimInstance.h>
 #include <Animation/AnimMontage.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_AdvanceCombo.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
+#include <AbilitySystem/ROPHitDamage.h>
 #include <Character/Components/ROPActionGroupComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
@@ -31,6 +33,7 @@
 #include <Data/HitZone/ROPHitZoneData.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Item/Data/Property/ROPItemProperty.h>
+#include <Projectile/ROPProjectileBase.h>
 
 UROPGA_ComboAttackBase::UROPGA_ComboAttackBase()
 {
@@ -316,6 +319,13 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
             HitTraceTask->OnHit.AddUObject(this, &ThisClass::HandleHitTrace);
             HitTraceTask->OnWindowOpened.AddUObject(this, &ThisClass::HandleHitWindowOpened);
             HitTraceTask->ReadyForActivation();
+
+            // 투사체 발사 노티파이 대기 (한 몽타주에서 여러 번 올 수 있음)
+            if (UAbilityTask_WaitGameplayEvent* FireTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ROPGameplayTags::Event_Ability_Projectile_Fire, nullptr, false, true))
+            {
+                FireTask->EventReceived.AddDynamic(this, &ThisClass::OnFireProjectileEvent);
+                FireTask->ReadyForActivation();
+            }
         }
     }
 }
@@ -566,37 +576,19 @@ FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHi
         return FGameplayEffectSpecHandle();
     }
 
-    AActor* Target = HitResult.Target.Get();
     UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo();
-    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Target.Get());
     if (nullptr == SourceASC || nullptr == TargetASC)
     {
         return FGameplayEffectSpecHandle();
     }
 
-    /* 임시 데미지 = 공격력 x 히트 데이터 물리 배율 x 부위 데미지 배율 (방어력,저항,속성은 5단계 Execution에서) */
-    const float AttackPower = SourceASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
-    const float HitDataRatio = SkillHitRow ? SkillHitRow->PhysicalDamageRatio : 1.f;
+    // 근접은 물리 공격력만 사용 (속성은 아직 없음)
+    FROPHitAttackPower AttackPower;
+    AttackPower.Physical = SourceASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
 
-    float HitZoneMultiplier = 1.f;
-    if (const UROPHurtboxComponent* Hurtbox = Target->FindComponentByClass<UROPHurtboxComponent>())
-    {
-        HitZoneMultiplier = Hurtbox->ResolveHitZone(HitResult.HitBone).DamageMultiplier;
-    }
-
-    const float Damage = AttackPower * HitDataRatio * HitZoneMultiplier;
-
-    /* 디버그 (ROP.Debug.HitTrace 1 이상) : 데미지 계산 값 로그 -> 부위 배율 확인용 */
-    static const IConsoleVariable* HitTraceDebugCVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ROP.Debug.HitTrace"));
-    if (HitTraceDebugCVar && HitTraceDebugCVar->GetInt() >= 1)
-    {
-        UE_LOG(LogROPAbility, Log, TEXT("HitDamage : %s -> %s (Bone : %s, HitZone : %s, AttackPower : %.1f x HitData : %.3f x HitZone : %.2f = Damage : %.1f)"),
-            *GetNameSafe(GetAvatarActorFromActorInfo()), *GetNameSafe(Target), *HitResult.HitBone.ToString(),
-            *HitResult.HitZoneTag.ToString(), AttackPower, HitDataRatio, HitZoneMultiplier, Damage);
-    }
-
-    // 예외 처리
     // 데미지 0 : 스펙을 만들지 않음 (HP 데미지 없음, 맞음 처리는 부르는 쪽에서 계속)
+    const float Damage = ROPHitDamage::CalculateHitDamage(AttackPower, HitResult, SkillHitRow);
     if (Damage <= 0.f)
     {
         return FGameplayEffectSpecHandle();
@@ -609,22 +601,7 @@ FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHi
         return FGameplayEffectSpecHandle();
     }
 
-    SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Damage);
-
-    /* 데미지 타입 태그 -> 사망 이벤트의 InstigatorTags로 전달된다 */
-    if (SkillHitRow)
-    {
-        if (SkillHitRow->PhysicalDamageType.IsValid())
-        {
-            SpecHandle.Data->AddDynamicAssetTag(SkillHitRow->PhysicalDamageType);
-        }
-
-        if (SkillHitRow->ElementDamageType.IsValid())
-        {
-            SpecHandle.Data->AddDynamicAssetTag(SkillHitRow->ElementDamageType);
-        }
-    }
-
+    ROPHitDamage::SetDamageToSpec(*SpecHandle.Data.Get(), Damage, SkillHitRow);
     return SpecHandle;
 }
 
@@ -704,6 +681,25 @@ float UROPGA_ComboAttackBase::ResolveStaminaCost(int32 HitIndex, const FROPSkill
 bool UROPGA_ComboAttackBase::HandleCanAdvance(const FROPComboLink& Link)
 {
     return CanAdvanceToLink(Link);
+}
+
+void UROPGA_ComboAttackBase::OnFireProjectileEvent(FGameplayEventData Payload)
+{
+    const UROPAnimNotify_FireProjectile* Notify = Cast<UROPAnimNotify_FireProjectile>(Payload.OptionalObject.Get());
+    const USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Payload.OptionalObject2.Get());
+    AActor* Avatar = GetAvatarActorFromActorInfo();
+    if (nullptr == Notify || nullptr == Mesh || Mesh->GetOwner() != Avatar)
+    {
+        return;
+    }
+
+    FROPProjectileLaunchParams Params;
+    Params.Data = Notify->ProjectileData;
+    Params.Attacker = Avatar;
+    Params.DamageEffectClass = HitDamageEffectClass;
+    Params.SpawnTransform = Notify->GetSpawnTransform(Mesh);
+
+    AROPProjectileBase::SpawnProjectile(Params);
 }
 
 bool UROPGA_ComboAttackBase::CanAdvanceToLink(const FROPComboLink& Link) const

@@ -3,6 +3,7 @@
 
 #include "AbilitySystem/Tasks/ROPAbilityTask_HitTrace.h"
 #include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
+#include <AbilitySystem/ROPHitTarget.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_Repulse.h>
 #include <Character/ROPCharacterBase.h>
@@ -102,7 +103,7 @@ namespace
     }
 
     // 상대 팀을 맞힐 수 있는 히트인지 : 행이 없으면 맞힘 (지금까지와 같음)
-    // 처형 전용(FatalOnly)/아군(Friend)/자기 자신(Self)은 판정 안 함 -> 같은 그룹의 진짜 공격 기록을 차지하지 않게
+    /* 처형 전용(FatalOnly)/아군(Friend)/자기 자신(Self)은 판정 안 함 -> 같은 그룹의 진짜 공격 기록을 차지하지 않게
     bool CanHitOpponent(const FROPSkillHitRow* SkillHitRow)
     {
         if (nullptr == SkillHitRow)
@@ -119,7 +120,7 @@ namespace
         default:
             return false;
         }
-    }
+    }           //*/
 
     // 이 몽타주의 가장 최근 재생 번호 (없으면 INDEX_NONE)
     int32 FindLatestMontageInstanceId(const USkeletalMeshComponent* Mesh, const UAnimMontage* Montage)
@@ -211,10 +212,12 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
     // 1. 후보 대상 : 때릴 수 있는 캐릭터와 그 Hurtbox (틱마다 한 번)
     TArray<TPair<AActor*, UROPHurtboxComponent*>> Candidates;
 
+    const FGenericTeamId AttackerTeam = FGenericTeamId::GetTeamIdentifier(Attacker);
+
     for (TActorIterator<AROPCharacterBase> It(World); It; ++It)
     {
         AActor* Target = *It;
-        if (UROPHurtboxComponent* Hurtbox = GetHittableHurtbox(Target))
+        if (UROPHurtboxComponent* Hurtbox = ROPHitTarget::GetHittableHurtbox(Attacker, AttackerTeam, Target, bIgnoreDownedTargets))
         {
             Candidates.Emplace(Target, Hurtbox);
         }
@@ -379,7 +382,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                 {
                     // 무적 : 회피 무적 / 일반 무적이면 후보에서 뺌 (기록하지 않음 -> 무적이 끝나면 같은 구간에서 다시 맞을 수 있음)
                     const TCHAR* InvulnerableReason = nullptr;
-                    if (IsTargetInvulnerable(Target, Window.SkillHitRow, InvulnerableReason))
+                    if (ROPHitTarget::IsTargetInvulnerable(Target, Window.SkillHitRow, InvulnerableReason))
                     {
                         if (DebugLevel >= 1)
                         {
@@ -394,7 +397,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
                     // 벽 차단 : 막히면 후보에서 뺌 (기록하지 않음 -> 벽에서 벗어나면 같은 구간에서 다시 맞을 수 있음)
                     FHitResult BlockHit;
-                    if (bCheckOcclusion && IsBlockedByWall(Attacker, Target, QueryHit.ImpactPoint, BlockHit))
+                    if (bCheckOcclusion && ROPHitTarget::IsBlockedByWall(World, Attacker->GetActorLocation(), QueryHit.ImpactPoint, Attacker, Target, BlockHit))
                     {
                         if (DebugLevel >= 1)
                         {
@@ -627,7 +630,7 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     }
 
     // 상대 팀을 맞히지 않는 히트(자기 판정 등) : 구간은 열되 판정하지 않음 (스태미나용 알림은 그대로)
-    Window.bHitsOpponent = CanHitOpponent(Window.SkillHitRow);
+    Window.bHitsOpponent = ROPHitTarget::CanHitOpponent(Window.SkillHitRow);
     if (false == Window.bHitsOpponent && CVarROPHitTraceDebug.GetValueOnGameThread() >= 1)
     {
         UE_LOG(LogROPAbility, Log, TEXT("HitTrace Window Skip : %s (Row : %s, HostileType : %s)"),
@@ -859,6 +862,7 @@ bool UROPAbilityTask_HitTrace::IsWindowStale(const FActiveWindow& Window)
 }
 #pragma endregion
 
+/*
 #pragma region[Trace]
 UROPHurtboxComponent* UROPAbilityTask_HitTrace::GetHittableHurtbox(AActor* Target) const
 {
@@ -986,6 +990,7 @@ bool UROPAbilityTask_HitTrace::IsTargetInvulnerable(const AActor* Target, const 
     return false;
 }
 #pragma endregion
+//*/
 
 #pragma region[Hit Record]
 bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AActor* Target, double Now) const
@@ -1098,15 +1103,9 @@ FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Windo
     HitResult.HitWindowId = Window.WindowId;
 
     // 부위
-    if (const UROPHurtboxComponent* Hurtbox = PendingHit.Hurtbox.Get())
-    {
-        int32 HitZoneIndex = INDEX_NONE;
-        const FROPHitZone& HitZone = Hurtbox->ResolveHitZone(HitResult.HitBone, &HitZoneIndex);
-        HitResult.HitZoneIndex = HitZoneIndex;
-        HitResult.HitZoneTag = HitZone.HitZoneTag;
-    }
+    ROPHitTarget::SetHitZone(HitResult, PendingHit.Hurtbox.Get());
 
-    // 피격 방향 : 지금은 공격자 위치 기준 (행이 없거나 그 기준의 방향을 못 구하면 공격자 위치 기준)
+    // 피격 방향 : 히트 데이터의 기준 (행이 없으면 공격자 위치)
     if (nullptr != Target)
     {
         const FVector TargetLocation = HitResult.TargetTransform.GetLocation();
@@ -1131,18 +1130,8 @@ FROPHitResult UROPAbilityTask_HitTrace::MakeHitResult(const FActiveWindow& Windo
             break;
         }
 
-        HitResult.HitDirectionBasis = Basis;
-
-        // 기준 방향을 못 구함 (구간 첫 틱 / 중심에 맞음 / Attacker 기준) -> 공격자 위치
-        if (DirectionToAttack.IsNearlyZero(KINDA_SMALL_NUMBER) || EROPHitDirectionBasis::Attacker == Basis)
-        {
-            HitResult.HitDirectionBasis = EROPHitDirectionBasis::Attacker;
-            DirectionToAttack = HitResult.Attacker.IsValid() ? HitResult.Attacker->GetActorLocation() - TargetLocation : FVector::ZeroVector;
-        }
-
-        float AngleDifference = 0.0f;
-        HitResult.HitDirection = UROPCommonFunctionLibrary::GetDirectionFromVector(
-            HitResult.TargetTransform, DirectionToAttack, AngleDifference, HitResult.HitDirectionLocal);
+        const AActor* Attacker = HitResult.Attacker.Get();
+        ROPHitTarget::SetHitDirection(HitResult, Basis, DirectionToAttack, Attacker ? Attacker->GetActorLocation() : TargetLocation);
     }
 
     return HitResult;
