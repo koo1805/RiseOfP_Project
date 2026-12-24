@@ -56,7 +56,7 @@ public:
     UPROPERTY(EditAnywhere, Category = "Repulse", meta = (ClampMin = "0"))
     float TraceSphereRadius = 1.0f;
 
-    // 검사 시간 (초) : 구간 시작부터 이 시간 동안 매 틱 날이 지나간 자리를 검사 (원작 값 아님)
+    // 최소 검사 시간 (초) : 구간 시작부터 매 틱 날이 지나간 자리를 검사, 이 시간이 지나도 공격 판정이 열려 있으면 계속
     UPROPERTY(EditAnywhere, Category = "Repulse", meta = (ClampMin = "0"))
     float CheckDuration = 0.1f;
 

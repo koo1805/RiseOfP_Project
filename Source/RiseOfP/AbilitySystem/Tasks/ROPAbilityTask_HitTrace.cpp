@@ -803,7 +803,8 @@ bool UROPAbilityTask_HitTrace::TickRepulseCheck()
     RepulseCheck.PrevStart = Start;
     RepulseCheck.PrevEnd = End;
 
-    if (World->GetTimeSeconds() >= RepulseCheck.EndTime)
+    // 검사 시간이 지나도 공격 판정 구간이 열려 있으면 휘두르기가 끝날 때까지 계속 검사
+    if (World->GetTimeSeconds() >= RepulseCheck.EndTime && ActiveWindows.IsEmpty())
     {
         if (bDebug)
         {

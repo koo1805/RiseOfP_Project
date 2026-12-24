@@ -693,8 +693,11 @@ void UROPGA_HitReact::SetDownTag(bool bAdd)
 
 void UROPGA_HitReact::BeginGuardReact(EROPHitMotionType HitMotion)
 {
+    const bool bGuardMotion = IsGuardMotion(HitMotion);
+    const bool bRepulseMotion = EROPHitMotionType::Repulse == HitMotion || EROPHitMotionType::ObjectRepulse == HitMotion;
+
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-    if (nullptr == ASC || false == IsGuardMotion(HitMotion))
+    if (nullptr == ASC || (false == bGuardMotion && false == bRepulseMotion))
     {
         return;
     }
@@ -704,6 +707,12 @@ void UROPGA_HitReact::BeginGuardReact(EROPHitMotionType HitMotion)
     {
         ASC->AddLooseGameplayTag(ROPGameplayTags::State_Movement_Immobile);
         bGuardImmobileAdded = true;
+    }
+
+    // 튕김은 이동 정지만 (가드 구간은 열지 않음)
+    if (false == bGuardMotion)
+    {
+        return;
     }
 
     // 반응 중에는 이동 컴포넌트가 가드를 끔 -> 몽타주 동안 가드 구간을 직접 열어 둠 (원작 GuardCheck, Break에는 없음)
