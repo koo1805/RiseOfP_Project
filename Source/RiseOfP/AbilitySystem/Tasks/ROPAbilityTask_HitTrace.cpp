@@ -558,7 +558,7 @@ void UROPAbilityTask_HitTrace::OnHitCheckEvent(FGameplayTag EventTag, const FGam
 
     if (EventTag == ROPGameplayTags::Event_HitCheck_Repulse)
     {
-        StartRepulseCheck(Cast<UROPAnimNotifyState_Repulse>(Payload->OptionalObject.Get()));
+        StartRepulseCheck(Cast<UROPAnimNotifyState_Repulse>(Payload->OptionalObject.Get()), Payload->EventMagnitude);
         return;
     }
 
@@ -715,7 +715,7 @@ void UROPAbilityTask_HitTrace::CloseStaleWindows()
     }
 }
 
-void UROPAbilityTask_HitTrace::StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify)
+void UROPAbilityTask_HitTrace::StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify, float CheckTime)
 {
     const UWorld* World = GetWorld();
     if (nullptr == Notify || nullptr == World)
@@ -734,7 +734,7 @@ void UROPAbilityTask_HitTrace::StartRepulseCheck(const UROPAnimNotifyState_Repul
     }
 
     NewCheck.Notify = Notify;
-    NewCheck.EndTime = World->GetTimeSeconds() + Notify->CheckDuration;
+    NewCheck.EndTime = World->GetTimeSeconds() + CheckTime;
     RepulseCheck = NewCheck;
 }
 
@@ -806,8 +806,9 @@ bool UROPAbilityTask_HitTrace::TickRepulseCheck()
     RepulseCheck.PrevStart = Start;
     RepulseCheck.PrevEnd = End;
 
-    // 검사 시간이 지나도 공격 판정 구간이 열려 있으면 휘두르기가 끝날 때까지 계속 검사
-    if (World->GetTimeSeconds() >= RepulseCheck.EndTime && ActiveWindows.IsEmpty())
+    // (임시) Repulse 노티파이 구간에서만 검사 (원작 노티파이 길이 0.033초). 구간이 한 틱보다 짧아도 위에서 한 번은 검사함
+    // 공격 판정 구간이 끝날 때까지 검사하려면 조건에 추가 : && ActiveWindows.IsEmpty()
+    if (World->GetTimeSeconds() >= RepulseCheck.EndTime)
     {
         if (bDebug)
         {

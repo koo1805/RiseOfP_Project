@@ -212,6 +212,53 @@ bool UROPInventoryManagerComponent::GrantItems(const TArray<FROPDropItem>& Items
     return true;
 }
 
+bool UROPInventoryManagerComponent::CanGrantAnyItem(const TArray<FROPDropItem>& Items) const
+{
+    UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(this);
+    if (!HasAuthority() || !ItemSubsystem)
+    {
+        return false;
+    }
+
+    for (const FROPDropItem& Item : Items)
+    {
+        const UROPItemData* ItemData = Item.Quantity > 0 ? ItemSubsystem->LoadItemDataSync(Item.ItemId) : nullptr;
+        if (!ItemData)
+        {
+            continue;
+        }
+
+        const FROPItemBasicInfo& BasicInfo = ItemData->GetBasicInfo();
+        const FROPInventoryEntry* Entry = FindEntryByItemId(Item.ItemId);
+
+        bool bCanAdd = true;
+        switch (BasicInfo.StackType)
+        {
+        case EROPItemStackType::Instance:
+            break;
+
+        case EROPItemStackType::Unique:
+            bCanAdd = Entry == nullptr;
+            break;
+
+        case EROPItemStackType::Stackable:
+        default:
+            /* 기본 아이템만 창고로 넘어가지 않으므로 가방에 자리가 있어야 한다 */
+            bCanAdd = !ROPInventory::IsBasicItem(BasicInfo)
+                || !Entry
+                || Entry->Quantity < FMath::Max(1, BasicInfo.MaxStackCount);
+            break;
+        }
+
+        if (bCanAdd)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int32 UROPInventoryManagerComponent::RemoveItem(const FGuid& EntryId, int32 Quantity)
 {
     if (!HasAuthority() || Quantity <= 0)

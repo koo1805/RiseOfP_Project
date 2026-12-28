@@ -51,6 +51,14 @@ private:
     /* 일반 가드 구간(DefenseWindow.Guard)을 열었는지 -> 연 만큼만 닫기 */
     bool bGuardWindowOpened = false;
 
+    /* 가드 키를 떼서 스스로 끝내는 중인지 -> 방어 구간을 GuardReleaseLingerTime만큼 늦게 닫는다 */
+    bool bReleasedByInput = false;
+
+    /* 가드 키를 뗀 뒤에도 방어가 유지되는 시간(초).
+       원작 BP_Action_Guard는 가드를 스스로 풀면 Stance_Guard 상태를 0.1초 더 붙인다 (다른 행동·피격에 끊긴 경우는 아님) */
+    UPROPERTY(EditDefaultsOnly, Category = "Guard", meta = (ClampMin = "0.0", ClampMax = "0.5"))
+    float GuardReleaseLingerTime = 0.1f;
+
 private:
     /* 가드 상태 Effect (State.Guard.Guarding 태그를 부여하는 지속형 GE. 실제 가드 상태일 때만 서버에서 적용) */
     UPROPERTY(EditDefaultsOnly, Category = "Guard")

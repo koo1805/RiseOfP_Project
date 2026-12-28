@@ -8,6 +8,7 @@
 #include <Types/MVVMViewModelCollection.h>
 #include <Types/MVVMViewModelContext.h>
 #include <UI/ViewModel/ROPViewModelListMenu.h>
+#include <UI/ViewModel/ROPViewModelScreenFade.h>
 
 void UROPWidgetScreenFade::NativeConstruct()
 {
@@ -20,6 +21,13 @@ void UROPWidgetScreenFade::NativeConstruct()
         BindToAnimationFinished(Ani_MenuDim, FinishedEvent);
     }
 
+    if (Ani_Blackout_Out)
+    {
+        FWidgetAnimationDynamicEvent FinishedEvent;
+        FinishedEvent.BindDynamic(this, &ThisClass::HandleBlackoutOutFinished);
+        BindToAnimationFinished(Ani_Blackout_Out, FinishedEvent);
+    }
+
     BindViewModel();
 }
 
@@ -30,6 +38,10 @@ void UROPWidgetScreenFade::NativeDestruct()
     if (Ani_MenuDim)
     {
         UnbindAllFromAnimationFinished(Ani_MenuDim);
+    }
+    if (Ani_Blackout_Out)
+    {
+        UnbindAllFromAnimationFinished(Ani_Blackout_Out);
     }
 
     Super::NativeDestruct();
@@ -48,6 +60,22 @@ void UROPWidgetScreenFade::BindViewModel()
         Context.ContextClass = UROPViewModelListMenu::StaticClass();
         Context.ContextName = ViewModelName;
         ViewModel = Cast<UROPViewModelListMenu>(Collection->FindViewModelInstance(Context));
+
+        FMVVMViewModelContext FadeContext;
+        FadeContext.ContextClass = UROPViewModelScreenFade::StaticClass();
+        FadeContext.ContextName = FadeViewModelName;
+        FadeViewModel = Cast<UROPViewModelScreenFade>(Collection->FindViewModelInstance(FadeContext));
+    }
+
+    if (FadeViewModel)
+    {
+        FadeViewModel->AddFieldValueChangedDelegate(UROPViewModelScreenFade::FFieldNotificationClassDescriptor::bBlackout,
+            INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleBlackoutChanged));
+
+        if (FadeViewModel->GetBlackout())
+        {
+            ApplyBlackout(true);
+        }
     }
 
     if (!ViewModel)
@@ -70,6 +98,12 @@ void UROPWidgetScreenFade::BindViewModel()
 
 void UROPWidgetScreenFade::UnbindViewModel()
 {
+    if (FadeViewModel)
+    {
+        FadeViewModel->RemoveAllFieldValueChangedDelegates(this);
+        FadeViewModel = nullptr;
+    }
+
     if (ViewModel)
     {
         ViewModel->RemoveAllFieldValueChangedDelegates(this);
@@ -120,7 +154,12 @@ void UROPWidgetScreenFade::ApplyBackdrop(bool bActive)
         {
             StopAnimation(Ani_MenuDim_Out);
         }
-        SetVisibility(ESlateVisibility::Collapsed);
+
+        /* 화면 암전 중이면 그대로 둔다 */
+        if (!bBlackoutApplied)
+        {
+            SetVisibility(ESlateVisibility::Collapsed);
+        }
     }
 }
 
@@ -144,4 +183,58 @@ void UROPWidgetScreenFade::HandleDimInFinished()
     {
         PlayAnimation(Ani_MenuDim_Out, 0.f, 1, EUMGSequencePlayMode::Forward, 1.f);
     }
+}
+
+void UROPWidgetScreenFade::HandleBlackoutChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+{
+    ApplyBlackout(FadeViewModel && FadeViewModel->GetBlackout());
+}
+
+void UROPWidgetScreenFade::ApplyBlackout(bool bActive)
+{
+    if (bBlackoutApplied == bActive)
+    {
+        return;
+    }
+    bBlackoutApplied = bActive;
+
+    if (bActive)
+    {
+        /* 화면을 덮되 마우스는 받지 않는다 */
+        SetVisibility(ESlateVisibility::HitTestInvisible);
+
+        if (Ani_Blackout_Out)
+        {
+            StopAnimation(Ani_Blackout_Out);
+        }
+        if (Ani_Blackout_In)
+        {
+            PlayAnimation(Ani_Blackout_In, 0.f, 1, EUMGSequencePlayMode::Forward, 1.f);
+        }
+        return;
+    }
+
+    if (Ani_Blackout_In)
+    {
+        StopAnimation(Ani_Blackout_In);
+    }
+    if (Ani_Blackout_Out)
+    {
+        PlayAnimation(Ani_Blackout_Out, 0.f, 1, EUMGSequencePlayMode::Forward, 1.f);
+    }
+    else
+    {
+        HandleBlackoutOutFinished();
+    }
+}
+
+void UROPWidgetScreenFade::HandleBlackoutOutFinished()
+{
+    /* 다시 암전이 걸렸거나 메뉴 배경이 떠 있으면 숨기지 않는다 */
+    if (bBlackoutApplied || bBackdropApplied)
+    {
+        return;
+    }
+
+    SetVisibility(ESlateVisibility::Collapsed);
 }

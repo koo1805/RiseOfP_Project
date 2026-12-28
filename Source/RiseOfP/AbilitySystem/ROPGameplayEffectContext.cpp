@@ -55,7 +55,26 @@ bool FROPGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, boo
         SkillHitRowName = NAME_None;
     }
 
-    uint8 bHasHitReact = (Ar.IsSaving() && EROPHitMotionType::None != HitReactMotion) ? 1 : 0;
+    /* 피격 FX 각도 : 1도 단위 (-360 ~ 360) */
+    int16 HitFxAngleDegrees = static_cast<int16>(FMath::Clamp(FMath::RoundToInt32(HitFxAngle), -360, 360));
+    uint8 bHasHitFxAngle = (Ar.IsSaving() && 0 != HitFxAngleDegrees) ? 1 : 0;
+    Ar.SerializeBits(&bHasHitFxAngle, 1);
+
+    if (bHasHitFxAngle)
+    {
+        Ar << HitFxAngleDegrees;
+
+        if (Ar.IsLoading())
+        {
+            HitFxAngle = static_cast<float>(HitFxAngleDegrees);
+        }
+    }
+    else if (Ar.IsLoading())
+    {
+        HitFxAngle = 0.0f;
+    }
+
+    uint8 bHasHitReact =(Ar.IsSaving() && EROPHitMotionType::None != HitReactMotion) ? 1 : 0;
     Ar.SerializeBits(&bHasHitReact, 1);
 
     if (bHasHitReact)

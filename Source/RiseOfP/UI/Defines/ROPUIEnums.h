@@ -44,3 +44,21 @@ enum class EROPInventoryEntryType : uint8
     Large  UMETA(DisplayName = "Large"),   // 리전 암, 의상
     Weapon UMETA(DisplayName = "Weapon"),  // 무기 (강화 수치 등 추가 표시)
 };
+
+
+/**
+ * HUD에서 지금 숨길 부분 (비트 플래그. UROPViewModelHUDVisibility가 들고 메인 HUD 위젯이 본다)
+ * 부분마다 숨김·표시 위젯 애니메이션 한 쌍이 있다. 부분을 늘리려면 여기에 비트를 더하고 메인 HUD 위젯에 애니메이션 쌍을 더한다.
+ */
+UENUM(BlueprintType, meta = (Bitflags, UseEnumValuesAsMaskValuesInEditor = "true"))
+enum class EROPHUDHiddenFlags : uint8
+{
+    None    = 0 UMETA(Hidden),
+
+    /* HUD 구역 (체력·스태미나, 에르고, 퀵슬롯, 무기). 기절·사망, 메뉴, 처치 알림 */
+    Regions = 1 << 0,
+
+    /* 평소 숨김에서도 남겨 두는 것 (파티원 체력바, 소생 게이지). 처치 알림 동안만 */
+    Extra   = 1 << 1,
+};
+ENUM_CLASS_FLAGS(EROPHUDHiddenFlags);

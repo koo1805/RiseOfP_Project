@@ -123,6 +123,40 @@ struct RISEOFP_API FROPHitFxRow : public FTableRowBase
         default:                        return FX_Medium;
         }
     }
+
+    /*
+     * 세기에 맞는 칸이 비어 있으면 가장 가까운 채워진 칸을 준다 (하나도 없으면 nullptr).
+     * 원작 표에는 세기 칸을 일부만 채운 행이 있다 (사망 FX는 Light 칸에만, 무기 전용 FX는 약한 몇 칸에만).
+     * 빈 칸일 때의 원작 규칙은 코드라 모름 -> 가까운 칸을 쓰는 것은 추정
+     */
+    const FROPHitFxEntry* FindNearestEntry(EROPHitFxLevel Level) const
+    {
+        static const EROPHitFxLevel Levels[] = { EROPHitFxLevel::VeryLight, EROPHitFxLevel::Light, EROPHitFxLevel::Medium, EROPHitFxLevel::Heavy, EROPHitFxLevel::VeryHeavy };
+        const int32 LevelCount = UE_ARRAY_COUNT(Levels);
+
+        int32 WantedIndex = 2;
+        for (int32 Index = 0; Index < LevelCount; ++Index)
+        {
+            if (Levels[Index] == Level)
+            {
+                WantedIndex = Index;
+                break;
+            }
+        }
+
+        for (int32 Offset = 0; Offset < LevelCount; ++Offset)
+        {
+            for (const int32 Index : { WantedIndex - Offset, WantedIndex + Offset })
+            {
+                if (Index >= 0 && Index < LevelCount && false == GetEntry(Levels[Index]).Niagara.IsNull())
+                {
+                    return &GetEntry(Levels[Index]);
+                }
+            }
+        }
+
+        return nullptr;
+    }
 };
 
 /* 표에서 FX를 고를 때 넣는 조건 */
@@ -140,4 +174,7 @@ struct FROPHitFxQuery
     EPhysicalSurface AttackerSurface = SurfaceType_Default;
     bool bVictimIsPlayer = false;
     EROPHitFxLevel Level = EROPHitFxLevel::Medium;
+
+    /* 이 타격으로 죽었는가. 그대로 맞은 경우에만 본다 -> 사망 FX(PhysicalDead, Attribute = <재질>)를 덧붙인다 */
+    bool bKilled = false;
 };

@@ -167,7 +167,14 @@ void UROPAnimNotifyState_TimedGroundSkillFx::NotifyBegin(USkeletalMeshComponent*
             Comp->SetVectorParameter(It.Key, It.Value);
         }
         Comp->Activate(true);
-        Active.FindOrAdd(MeshComp).Add(Comp);
+        // 단발 지면 FX(원작 LAnimNotify_PlayGroundSkillFx → 임포터가 1/30초 구간으로 변환)는 끝에서 끄지 않는다:
+        // 첫 틱 전에 꺼지면 버스트가 안 나온다. 스스로 끝나는 시스템이라 그대로 둔다.
+        // (엔진 UNiagaraSystem::IsLooping()은 항상 false라 시스템으로는 구분할 수 없다 → 구간 길이로 구분)
+        constexpr float InstantDuration = 1.f / 30.f + 0.002f;
+        if (TotalDuration > InstantDuration)
+        {
+            Active.FindOrAdd(MeshComp).Add(Comp);
+        }
     }
 }
 
@@ -208,11 +215,8 @@ void UROPAnimNotifyState_TimedGroundSkillFx::NotifyEnd(USkeletalMeshComponent* M
         {
             if (C.IsValid())
             {
-                // 단발 지면 FX(원작 LAnimNotify_PlayGroundSkillFx → 짧은 구간으로 변환)는 버스트 생성이 끊기지 않게 루프 시스템만 종료 시 끈다
-                if (const UNiagaraSystem* Asset = C->GetAsset(); !Asset || Asset->IsLooping())
-                {
-                    C->Deactivate();
-                }
+                // 새 입자 생성만 멈춘다(남은 입자는 수명대로 사라짐). 단발 FX는 NotifyBegin에서 목록에 넣지 않았다
+                C->Deactivate();
             }
         }
         Active.Remove(MeshComp);

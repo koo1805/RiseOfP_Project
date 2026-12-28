@@ -410,14 +410,15 @@ float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, cons
         return 0.f;
     }
 
-    // 공격자 강인도 공격력 : 몬스터는 항상 깨짐 / 플레이어는 1
+    // 공격자 강인도 공격력 : 몬스터는 항상 깨짐 / 플레이어는 들고 있는 무기의 ToughPower (무기가 없으면 1)
     const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Attacker.Get());
     if (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>())
     {
         return AlwaysBreakToughDamage;
     }
 
-    constexpr float AttackerToughPower = 1.f;
+    const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get());
+    const float AttackerToughPower = (nullptr != WeaponProperty) ? WeaponProperty->ToughPower : 1.f;
     return Ratio * AttackerToughPower;
 }
 
@@ -547,14 +548,19 @@ void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSk
         const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(HitResult.Target.Get());
         const UROPFxSubsystem* FxSubsystem = UROPFxSubsystem::Get(HitResult.Target.Get());
         const FName SkillHitRowName = SkillHitSubsystem ? SkillHitSubsystem->FindSkillHitRowName(SkillHitRow) : NAME_None;
-        if (FxSubsystem && FxSubsystem->HasCustomHit(SkillHitRowName))
+        const bool bHasCustomHit = FxSubsystem && FxSubsystem->HasCustomHit(SkillHitRowName);
+
+        // FX 각도 (원작 _hit_fx_angle) : 0이 아니면 컨텍스트에 실어 보냄 -> 큐가 FX를 그 각도로 기울인다
+        const bool bHasFxAngle = false == FMath::IsNearlyZero(SkillHitRow->HitFxAngle);
+        if (bHasCustomHit || bHasFxAngle)
         {
             CueParameters.EffectContext = FGameplayEffectContextHandle(UAbilitySystemGlobals::Get().AllocGameplayEffectContext());
 
             // 전역 클래스가 UROPAbilitySystemGlobals가 아니면 다른 타입이 온다 -> 확인하고 쓴다
             if (FROPGameplayEffectContext* ROPContext = FROPGameplayEffectContext::Get(CueParameters.EffectContext))
             {
-                ROPContext->SkillHitRowName = SkillHitRowName;
+                ROPContext->SkillHitRowName = bHasCustomHit ? SkillHitRowName : NAME_None;
+                ROPContext->HitFxAngle = SkillHitRow->HitFxAngle;
             }
         }
 

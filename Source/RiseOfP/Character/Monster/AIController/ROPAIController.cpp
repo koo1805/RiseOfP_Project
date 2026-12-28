@@ -60,6 +60,7 @@ void AROPAIController::OnUnPossess()
     }
 
     CandidateCharacter.Reset();
+    ForcedCandidates.Reset();
     Super::OnUnPossess();
 }
 
@@ -249,7 +250,27 @@ void AROPAIController::OnInGamePhaseChanged(
 
 void AROPAIController::PerceptionUpdated(const TArray<AActor*>& Actors)
 {
-    // 감지 상태가 바뀔 때마다(보임·놓침 모두) 지금 감지 중인 플레이어로 목록을 다시 만든다.
+    // 감지 상태가 바뀔 때마다(보임·놓침 모두) 후보 목록을 다시 만든다.
+    RefreshCandidates();
+}
+
+void AROPAIController::SetForcedCandidates(const TArray<AROPCharacterBase*>& InCandidates)
+{
+    ForcedCandidates.Reset();
+    for (AROPCharacterBase* Candidate : InCandidates)
+    {
+        if (IsValid(Candidate))
+        {
+            ForcedCandidates.AddUnique(Candidate);
+        }
+    }
+
+    RefreshCandidates();
+}
+
+void AROPAIController::RefreshCandidates()
+{
+    // 지금 감지 중인 플레이어
     TArray<AActor*> PerceivedActors;
     PerceptionComp->GetCurrentlyPerceivedActors(nullptr, PerceivedActors);
 
@@ -260,6 +281,15 @@ void AROPAIController::PerceptionUpdated(const TArray<AActor*>& Actors)
         if (IsValid(TargetCharacter))
         {
             CandidateCharacter.AddUnique(TargetCharacter);
+        }
+    }
+
+    // 항상 후보로 보는 대상 (사라진 대상은 건너뛴다)
+    for (const TWeakObjectPtr<AROPCharacterBase>& Forced : ForcedCandidates)
+    {
+        if (AROPCharacterBase* ForcedCharacter = Forced.Get())
+        {
+            CandidateCharacter.AddUnique(ForcedCharacter);
         }
     }
 }

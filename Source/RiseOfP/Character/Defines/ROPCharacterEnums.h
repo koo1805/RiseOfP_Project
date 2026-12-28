@@ -38,6 +38,10 @@ enum class EROPMovementInputFlags : uint16
 
     /* 반응 중 (낙하·착지 등). 조작 중인 머신의 태그(State.Reaction 및 하위 태그)로 켜진다. Action과 같은 이유로 입력 플래그에 둔다. */
     Reaction = 1 << 8,
+
+    /* 가드 키로 실행 중인 동작을 끝냄 (가드 구간 InputWindow.Apply.Guard 안에서 가드 키가 눌려 있는 이동에만 켜진다).
+       MoveCancel과 같은 방식으로 서버도 같은 이동에서 동작을 끝낸다. 이동 입력이 없어도 되므로 따로 둔다. */
+    GuardCancel = 1 << 9,
 };
 ENUM_CLASS_FLAGS(EROPMovementInputFlags);
 
@@ -117,3 +121,15 @@ enum class EROPHeadTagFlags : uint16
     TooFar = 1 << 9,
 };
 ENUM_CLASS_FLAGS(EROPHeadTagFlags);
+
+/* 몬스터 종족 (원작 NPCInfo의 _npc_kind : ELNPCType). 지금은 보스 처치 알림의 아이콘을 고르는 데 쓴다 */
+UENUM(BlueprintType)
+enum class EROPMonsterKind : uint8
+{
+    None        UMETA(DisplayName = "None"),        // 정하지 않음
+    Carcass     UMETA(DisplayName = "Carcass"),     // 카커스
+    Puppet      UMETA(DisplayName = "Puppet"),      // 인형
+    Stalker     UMETA(DisplayName = "Stalker"),     // 스토커
+    Reborner    UMETA(DisplayName = "Reborner"),    // 리보너
+    Etc         UMETA(DisplayName = "Etc"),         // 그 밖
+};

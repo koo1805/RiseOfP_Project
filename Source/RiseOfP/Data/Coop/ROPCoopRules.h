@@ -43,7 +43,11 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Wipe", meta = (ClampMin = "0.0", Units = "Seconds"))
     float WipeReturnDelay = 6.5f;
 
-    /* 보스를 잡아 클리어한 뒤 호텔로 이동하기까지 기다리는 시간(초). 화면에 남은 시간을 띄운다 */
+    /* 보스를 잡은 직후, 귀환 카운트다운을 시작하기 전의 여유 시간(초). Cleared 단계의 길이 (이 동안 처치 알림이 나온다). 0 이하면 바로 귀환 카운트다운 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Clear", meta = (ClampMin = "0.0", Units = "Seconds"))
+    float ClearCelebrateTime = 10.f;
+
+    /* 여유 시간이 끝난 뒤 호텔로 이동하기까지 기다리는 시간(초). Returning 단계의 길이. 화면에 남은 시간을 띄운다 */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Clear", meta = (ClampMin = "0.0", Units = "Seconds"))
     float ClearReturnDelay = 30.f;
 };

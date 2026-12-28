@@ -330,6 +330,7 @@ void UROPMonsterSkillComponent::SetGlobalCooldown(float Min, float Max)
 {
     /* 남은 전역 쿨타임이 더 길면 그대로 둔다 (짧은 값으로 덮어써서 줄어들지 않게) */
     GlobalReadyTime = FMath::Max(GlobalReadyTime, GetNow() + FMath::FRandRange(Min, Max));
+    bUsedSkillSinceRest = false;
 
     if (IsDebugLogEnabled())
     {
@@ -381,6 +382,7 @@ void UROPMonsterSkillComponent::SetSkillSet(const UROPMonsterSkillSetData* InSki
     GlobalReadyTime = 0.0;
     bInCombat = false;
     SkillUseCount = 0;
+    bUsedSkillSinceRest = false;
 
     if (!SkillSet)
     {
@@ -434,6 +436,7 @@ void UROPMonsterSkillComponent::EndCombat()
     ClearChosenSkill();
     ResetCooldowns();
     SkillUseCount = 0;
+    bUsedSkillSinceRest = false;
     bInCombat = false;
     TimerEndTimes.Reset();
 
@@ -501,6 +504,7 @@ void UROPMonsterSkillComponent::StartCooldown(const UROPMonsterSkillData* Skill,
 void UROPMonsterSkillComponent::AddSkillUseCount()
 {
     ++SkillUseCount;
+    bUsedSkillSinceRest = true;
 
     if (IsDebugLogEnabled())
     {
@@ -516,6 +520,14 @@ void UROPMonsterSkillComponent::ResetSkillUseCount()
     }
 
     SkillUseCount = 0;
+}
+
+void UROPMonsterSkillComponent::NotifySkillStarted(const UROPMonsterSkillData* Skill)
+{
+    if (Skill)
+    {
+        OnSkillStarted.Broadcast(Skill);
+    }
 }
 
 void UROPMonsterSkillComponent::SetCurrentSkillTarget(AActor* InTarget)

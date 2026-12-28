@@ -32,6 +32,10 @@ public:
     // 지금 퍼셉션이 감지하고 있는 타겟캐릭터 목록 (대상 선정은 BT 서비스가 한다)
     const TArray<TObjectPtr<AROPCharacterBase>>& GetCandidateCharacters() const { return CandidateCharacter; }
 
+    /* 감지와 무관하게 항상 후보로 보는 대상을 정한다 (서버). 보스전처럼 대상이 시야 밖에 있어도 놓치지 않아야 할 때 쓴다.
+       빈 목록을 넣으면 해제. 쓰러진 대상을 빼는 것은 지금처럼 대상 선정 서비스가 한다 */
+    void SetForcedCandidates(const TArray<AROPCharacterBase*>& InCandidates);
+
 protected:
     // 빙의하면 몬스터의 BehaviorTree를 실행하고, 빙의가 풀리면 멈춘다 (서버)
     virtual void OnPossess(APawn* InPawn) override;
@@ -47,6 +51,9 @@ private:
     // 시야에 액터 감지되었을 경우 실행되는 델리게이트용 함수. 
     UFUNCTION()
     void PerceptionUpdated(const TArray<AActor*>& Actor);
+
+    /* 후보 목록을 다시 만든다 = 지금 감지 중인 캐릭터 + 항상 후보로 보는 대상 */
+    void RefreshCandidates();
 
     /* 플레이어 전멸 시 발동할 델리케이트용 함수. */
     UFUNCTION()
@@ -79,9 +86,12 @@ private:
     bool bTreeSuspendedByReaction = false;
 
 private:
-    // Perception컴포넌트에 의해 감지된 타겟 캐릭터 후보
+    // 타겟 캐릭터 후보 = Perception컴포넌트가 감지 중인 캐릭터 + 항상 후보로 보는 대상
     UPROPERTY()
     TArray<TObjectPtr<AROPCharacterBase>> CandidateCharacter;
+
+    // 감지와 무관하게 항상 후보로 보는 대상 (SetForcedCandidates)
+    TArray<TWeakObjectPtr<AROPCharacterBase>> ForcedCandidates;
 
 private:
     // 몬스터에 트리가 지정되지 않았을 때 쓸 트리. 블랙보드는 트리 에셋에 지정된 것을 쓴다.

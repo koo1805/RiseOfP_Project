@@ -19,13 +19,15 @@
 #include <UI/ViewModel/ROPViewModelTravel.h>
 #include <UI/ViewModel/ROPViewModelConfirmPopup.h>
 #include <UI/ViewModel/ROPViewModelGameMenu.h>
+#include <UI/ViewModel/ROPViewModelSetting.h>
 #include <UI/ViewModel/ROPViewModelWindow.h>
 #include <UI/Widget/Common/ROPWidgetWindow.h>
 #include <Data/Travel/ROPTravelDestinationData.h>
 #include <Game/State/InGame/ROPGSInGame.h>
 #include <Game/State/Lobby/ROPGSLobby.h>
+#include <Game/Instance/ROPOnlineSessionSubsystem.h>
+#include <Kismet/KismetSystemLibrary.h>
 #include <LevelObject/Stargazer/ROPStargazer.h>
-#include <Game/State/ROPGameStateBase.h>
 #include <Engine/World.h>
 #include <EngineUtils.h>
 #include <Character/Player/ROPPlayerCharacter.h>
@@ -43,6 +45,15 @@
 #include <UI/ViewModel/ROPViewModelEquipment.h>
 #include <UI/ViewModel/ROPViewModelCurrency.h>
 #include <UI/ViewModel/ROPViewModelItemAcquired.h>
+#include <UI/ViewModel/ROPViewModelBossStatus.h>
+#include <UI/ViewModel/ROPViewModelScreenFade.h>
+#include <UI/ViewModel/ROPViewModelAlertKill.h>
+#include <UI/ViewModel/ROPViewModelHUDVisibility.h>
+#include <UI/ViewModel/ROPViewModelMonologue.h>
+#include <Game/State/ROPGameStateBase.h>
+#include <Character/Monster/ROPMonsterBase.h>
+#include <AbilitySystemGlobals.h>
+#include <TimerManager.h>
 #include <Engine/GameViewportClient.h>
 #include <UnrealClient.h>
 
@@ -210,6 +221,21 @@ void AROPHUD::BindGameState(AGameStateBase* GameState)
         InGameState->OnAllDownedCountdownChanged.AddDynamic(this, &ThisClass::OnAllDownedCountdownChanged);
         BoundInGameState = InGameState;
 
+        /* 처치 알림 : 뷰모델이 단계 변화를 직접 본다 */
+        if (AlertKillViewModel)
+        {
+            AlertKillViewModel->BindGameState(InGameState, KillAlertDelay);
+        }
+
+        /* 보스 체력바 : 현재 보스와 보스방 입장 단계 */
+        CurrentBossChangedHandle = InGameState->OnCurrentBossChanged.AddUObject(this, &ThisClass::OnCurrentBossChanged);
+        BossEntryChangedHandle = InGameState->OnBossEntryChanged.AddUObject(this, &ThisClass::OnBossEntryChanged);
+        BindBoss(InGameState->GetCurrentBoss());
+
+        /* 보스 페이즈 전환 암전 */
+        BossPhaseBlackoutChangedHandle = InGameState->OnBossPhaseBlackoutChanged.AddUObject(this, &ThisClass::OnBossPhaseBlackoutChanged);
+        OnBossPhaseBlackoutChanged(InGameState->IsBossPhaseBlackout());
+
         /* 현재 값으로 한 번 채움 (Max 먼저) */
         ReviveGaugeViewModel->SetMaxReviveGauge(InGameState->GetMaxReviveGauge());
         ReviveGaugeViewModel->SetReviveGauge(InGameState->GetReviveGauge());
@@ -229,8 +255,20 @@ void AROPHUD::UnbindGameState()
         InGameState->OnReviveGaugeChanged.RemoveDynamic(this, &ThisClass::OnReviveGaugeChanged);
         InGameState->OnInGamePhaseChanged.RemoveDynamic(this, &ThisClass::OnInGamePhaseChanged);
         InGameState->OnAllDownedCountdownChanged.RemoveDynamic(this, &ThisClass::OnAllDownedCountdownChanged);
+        InGameState->OnCurrentBossChanged.Remove(CurrentBossChangedHandle);
+        InGameState->OnBossEntryChanged.Remove(BossEntryChangedHandle);
+        InGameState->OnBossPhaseBlackoutChanged.Remove(BossPhaseBlackoutChangedHandle);
+    }
+    if (AlertKillViewModel)
+    {
+        AlertKillViewModel->UnbindGameState();
     }
     BoundInGameState.Reset();
+    CurrentBossChangedHandle.Reset();
+    BossEntryChangedHandle.Reset();
+    BossPhaseBlackoutChangedHandle.Reset();
+    UnbindBoss();
+    OnBossPhaseBlackoutChanged(false);
 
     if (ReviveGaugeViewModel)
     {
@@ -244,6 +282,137 @@ void AROPHUD::UnbindGameState()
     {
         CountdownViewModel->SetIsCounting(false);
     }
+}
+
+void AROPHUD::OnBossPhaseBlackoutChanged(bool bBlackout)
+{
+    if (ScreenFadeViewModel)
+    {
+        ScreenFadeViewModel->SetBlackout(bBlackout);
+    }
+}
+
+void AROPHUD::OnCurrentBossChanged(AROPMonsterBase* NewBoss)
+{
+    BindBoss(NewBoss);
+}
+
+void AROPHUD::OnBossEntryChanged()
+{
+    RefreshBossStatusVisible();
+}
+
+void AROPHUD::BindBoss(AROPMonsterBase* NewBoss)
+{
+    if (BoundBoss.Get() == NewBoss && NewBoss)
+    {
+        return;
+    }
+
+    UnbindBoss();
+
+    if (NewBoss && BossStatusViewModel)
+    {
+        BoundBoss = NewBoss;
+        BossStatusViewModel->SetBossName(NewBoss->GetDisplayName());
+
+        if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(NewBoss))
+        {
+            BoundBossAbilitySystemComponent = ASC;
+            BossHealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute())
+                .AddUObject(this, &ThisClass::HandleBossHealthChanged);
+            BossMaxHealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute())
+                .AddUObject(this, &ThisClass::HandleBossHealthChanged);
+        }
+
+        RefreshBossHealth();
+
+        ROP_LOG(LogROPGame, Log, TEXT("Boss status bound : Boss[%s] Name[%s] Health[%.0f / %.0f]"),
+            *GetNameSafe(NewBoss), *BossStatusViewModel->GetBossName().ToString(), BossStatusViewModel->GetHealth(), BossStatusViewModel->GetMaxHealth());
+    }
+
+    RefreshBossStatusVisible();
+}
+
+void AROPHUD::UnbindBoss()
+{
+    /* 보스가 바뀌면 이전 보스에게 준 피해 숫자는 지운다 */
+    ClearBossDealtDamage();
+
+    if (UAbilitySystemComponent* ASC = BoundBossAbilitySystemComponent.Get())
+    {
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute()).Remove(BossHealthChangedHandle);
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute()).Remove(BossMaxHealthChangedHandle);
+    }
+
+    BoundBoss.Reset();
+    BoundBossAbilitySystemComponent.Reset();
+    BossHealthChangedHandle.Reset();
+    BossMaxHealthChangedHandle.Reset();
+}
+
+bool AROPHUD::NotifyBossDamageDealt(AActor* Target, float Damage)
+{
+    if (!Target || Target != BoundBoss.Get() || !BossStatusViewModel)
+    {
+        return false;
+    }
+
+    if (Damage > 0.f)
+    {
+        /* 숫자가 떠 있으면 더하고, 이미 지워졌으면(0) 새로 시작한다. 시간은 마지막 타격부터 다시 센다 */
+        BossStatusViewModel->SetDealtDamage(BossStatusViewModel->GetDealtDamage() + Damage);
+        GetWorldTimerManager().SetTimer(BossDamageExpireTimerHandle, this, &ThisClass::ClearBossDealtDamage, BossDamageShowTime, false);
+    }
+
+    return true;
+}
+
+void AROPHUD::ClearBossDealtDamage()
+{
+    GetWorldTimerManager().ClearTimer(BossDamageExpireTimerHandle);
+
+    if (BossStatusViewModel)
+    {
+        BossStatusViewModel->SetDealtDamage(0.f);
+    }
+}
+
+void AROPHUD::HandleBossHealthChanged(const FOnAttributeChangeData& Data)
+{
+    RefreshBossHealth();
+}
+
+void AROPHUD::RefreshBossHealth()
+{
+    const UAbilitySystemComponent* ASC = BoundBossAbilitySystemComponent.Get();
+    if (!ASC || !BossStatusViewModel)
+    {
+        return;
+    }
+
+    /* Max 먼저 (비율이 잠깐 1을 넘지 않게) */
+    BossStatusViewModel->SetMaxHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetMaxHealthAttribute()));
+    BossStatusViewModel->SetHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()));
+}
+
+void AROPHUD::RefreshBossStatusVisible()
+{
+    if (!BossStatusViewModel)
+    {
+        return;
+    }
+
+    /* 보스와 싸우는 동안 (조건은 GameState가 정한다. 보스 음악과 같은 기준) */
+    const AROPGSInGame* InGameState = BoundInGameState.Get();
+    const bool bVisible = InGameState && BoundBoss.IsValid() && InGameState->IsBossEngaged();
+
+    if (BossStatusViewModel->GetIsVisible() != bVisible)
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("Boss status visible : %d (Boss[%s])"), bVisible ? 1 : 0, *GetNameSafe(BoundBoss.Get()));
+    }
+
+    BossStatusViewModel->SetIsVisible(bVisible);
 }
 
 void AROPHUD::BindLobbyGameState(AGameStateBase* GameState)
@@ -387,6 +556,12 @@ void AROPHUD::CreateViewModels()
     GameMenuViewModel->OnCloseRequested.AddUObject(this, &ThisClass::CloseGameMenu);
     GameMenuViewModel->OnWindowRequested.AddUObject(this, &ThisClass::OnGameMenuWindowRequested);
     Register(UROPViewModelGameMenu::StaticClass(), GameMenuViewModelName, GameMenuViewModel);
+
+    /* 설정 창 내용. 나가기 요청은 HUD가 받는다 (연결은 HUD가 살아 있는 동안 유지) */
+    SettingViewModel = NewObject<UROPViewModelSetting>(this);
+    SettingViewModel->OnReturnToTitleRequested.AddUObject(this, &ThisClass::OnSettingReturnToTitleRequested);
+    SettingViewModel->OnQuitGameRequested.AddUObject(this, &ThisClass::OnSettingQuitGameRequested);
+    Register(UROPViewModelSetting::StaticClass(), SettingViewModelName, SettingViewModel);
     
     /* 인벤토리 (탭·섹션 구성은 레이아웃 에셋에서 한 번 만든다. 항목 연결은 PlayerState가 정해질 때) */
     InventoryViewModel = NewObject<UROPViewModelInventory>(this);
@@ -394,6 +569,7 @@ void AROPHUD::CreateViewModels()
     {
         ROP_LOG(LogROPGame, Warning, TEXT("Inventory layout data is not set (BP_HUD InventoryLayoutData)"));
     }
+
     InventoryViewModel->SetLayout(InventoryLayoutData);
     Register(UROPViewModelInventory::StaticClass(), InventoryViewModelName, InventoryViewModel);
     
@@ -414,6 +590,29 @@ void AROPHUD::CreateViewModels()
     /* 아이템 획득 알림 (컴포넌트 연결은 PlayerState가 정해질 때) */
     ItemAcquiredViewModel = NewObject<UROPViewModelItemAcquired>(this);
     Register(UROPViewModelItemAcquired::StaticClass(), ItemAcquiredViewModelName, ItemAcquiredViewModel);
+
+    /* 보스 상태 (보스 체력바) */
+    BossStatusViewModel = NewObject<UROPViewModelBossStatus>(this);
+    Register(UROPViewModelBossStatus::StaticClass(), BossStatusViewModelName, BossStatusViewModel);
+
+    /* 화면 암전 (보스 페이즈 전환) */
+    ScreenFadeViewModel = NewObject<UROPViewModelScreenFade>(this);
+    Register(UROPViewModelScreenFade::StaticClass(), ScreenFadeViewModelName, ScreenFadeViewModel);
+
+    /* HUD 숨김 상태 (메인 HUD 위젯이 보고 숨김·표시 애니메이션을 재생한다) */
+    HUDVisibilityViewModel = NewObject<UROPViewModelHUDVisibility>(this);
+    Register(UROPViewModelHUDVisibility::StaticClass(), HUDVisibilityViewModelName, HUDVisibilityViewModel);
+
+    /* 대사 자막. 뷰모델이 월드의 대사 서브시스템을 직접 본다 */
+    MonologueViewModel = NewObject<UROPViewModelMonologue>(this);
+    Register(UROPViewModelMonologue::StaticClass(), MonologueViewModelName, MonologueViewModel);
+    MonologueViewModel->BindWorld(this);
+
+    /* 보스 처치 알림. 나오는 동안 HUD 구역을 숨기려고 bPlaying을 본다 */
+    AlertKillViewModel = NewObject<UROPViewModelAlertKill>(this);
+    Register(UROPViewModelAlertKill::StaticClass(), AlertKillViewModelName, AlertKillViewModel);
+    AlertKillViewModel->AddFieldValueChangedDelegate(UROPViewModelAlertKill::FFieldNotificationClassDescriptor::bPlaying,
+        INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::OnKillAlertPlayingChanged));
 
     /* 파티원 칸 (자기를 뺀 플레이어) */
     PartyMemberViewModels.Reset();
@@ -445,11 +644,17 @@ void AROPHUD::ReleaseViewModels()
                                                         TravelViewModel, 
                                                         ConfirmPopupViewModel, 
                                                         GameMenuViewModel,
+                                                        SettingViewModel,
                                                         InventoryViewModel,
                                                         QuickSlotViewModel,
                                                         EquipmentViewModel,
                                                         CurrencyViewModel,
-                                                        ItemAcquiredViewModel};
+                                                        ItemAcquiredViewModel,
+                                                        BossStatusViewModel,
+                                                        ScreenFadeViewModel,
+                                                        AlertKillViewModel,
+                                                        HUDVisibilityViewModel,
+                                                        MonologueViewModel};
 
         for (UROPViewModelPartyMember* PartyViewModel : PartyMemberViewModels)
         {
@@ -474,19 +679,36 @@ void AROPHUD::ReleaseViewModels()
     TravelViewModel = nullptr;
     ConfirmPopupViewModel = nullptr;
     GameMenuViewModel = nullptr;
+    SettingViewModel = nullptr;
     InventoryViewModel = nullptr;
+
     if (QuickSlotViewModel)
     {
         QuickSlotViewModel->Deinitialize();
     }
     QuickSlotViewModel = nullptr;
+
     if (EquipmentViewModel)
     {
         EquipmentViewModel->Deinitialize();
     }
     EquipmentViewModel = nullptr;
+
     CurrencyViewModel = nullptr;
     ItemAcquiredViewModel = nullptr;
+    BossStatusViewModel = nullptr;
+    if (AlertKillViewModel)
+    {
+        AlertKillViewModel->RemoveAllFieldValueChangedDelegates(this);
+    }
+    AlertKillViewModel = nullptr;
+    HUDVisibilityViewModel = nullptr;
+    if (MonologueViewModel)
+    {
+        MonologueViewModel->Unbind();
+    }
+    MonologueViewModel = nullptr;
+    ScreenFadeViewModel = nullptr;
     OpenUIScreens.Reset();
     PartyMemberViewModels.Reset();
 }
@@ -724,6 +946,56 @@ void AROPHUD::CloseWindow(UROPViewModelWindow* Window)
 }
 #pragma endregion
 
+#pragma region [Setting]
+void AROPHUD::OnSettingReturnToTitleRequested()
+{
+    if (OpenConfirmPopup(ReturnToTitlePopupTitle, ReturnToTitlePopupMessage))
+    {
+        ConfirmPopupViewModel->OnConfirmed.AddUObject(this, &ThisClass::ReturnToTitle);
+        ConfirmPopupViewModel->OnCanceled.AddUObject(this, &ThisClass::CloseConfirmPopup);
+    }
+}
+
+void AROPHUD::OnSettingQuitGameRequested()
+{
+    if (OpenConfirmPopup(QuitGamePopupTitle, QuitGamePopupMessage))
+    {
+        ConfirmPopupViewModel->OnConfirmed.AddUObject(this, &ThisClass::QuitGame);
+        ConfirmPopupViewModel->OnCanceled.AddUObject(this, &ThisClass::CloseConfirmPopup);
+    }
+}
+
+void AROPHUD::ReturnToTitle()
+{
+    /* 두 번 눌러 이동이 겹치지 않게 먼저 닫는다 */
+    CloseConfirmPopup();
+
+    APlayerController* PlayerController = GetOwningPlayerController();
+    if (!PlayerController || TitleMap.IsNull())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Could not return to title : TitleMap[%s]"), *TitleMap.ToString());
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Return to title : %s"), *TitleMap.GetLongPackageName());
+
+    if (UROPOnlineSessionSubsystem* OnlineSession = UROPOnlineSessionSubsystem::Get(GetWorld()))
+    {
+        OnlineSession->LeaveSession();
+    }
+
+    /* 절대 이동 → 서버와의 연결을 끊고 이 클라이언트만 타이틀 맵을 연다 */
+    PlayerController->ClientTravel(TitleMap.GetLongPackageName(), TRAVEL_Absolute);
+}
+
+void AROPHUD::QuitGame()
+{
+    ROP_LOG(LogROPGame, Log, TEXT("Quit game"));
+
+    UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
+}
+#pragma endregion
+
 #pragma region [UI Screen Stack]
 void AROPHUD::PushUIScreen(UROPViewModelUIScreen* Screen)
 {
@@ -929,6 +1201,8 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
     Bind(UROPAttributeSetPlayer::GetMaxStaminaAttribute(), &ThisClass::OnMaxStaminaChanged);
     Bind(UROPAttributeSetPlayer::GetFableAttribute(), &ThisClass::OnFableChanged);
     Bind(UROPAttributeSetPlayer::GetMaxFableAttribute(), &ThisClass::OnMaxFableChanged);
+    Bind(UROPAttributeSetPlayer::GetLegionGaugeAttribute(), &ThisClass::OnLegionGaugeChanged);
+    Bind(UROPAttributeSetPlayer::GetMaxLegionGaugeAttribute(), &ThisClass::OnMaxLegionGaugeChanged);
 
     /* 셀프 소생 안내 (태그는 조작 중인 클라이언트에 로컬로 붙는다) */
     DownedSettledTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_Settled, EGameplayTagEventType::NewOrRemoved)
@@ -950,6 +1224,8 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
     PlayerStatusViewModel->SetStamina(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()));
     PlayerStatusViewModel->SetMaxFable(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxFableAttribute()));
     PlayerStatusViewModel->SetFable(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetFableAttribute()));
+    PlayerStatusViewModel->SetMaxLegionGauge(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxLegionGaugeAttribute()));
+    PlayerStatusViewModel->SetLegionGauge(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetLegionGaugeAttribute()));
 }
 
 void AROPHUD::UnbindAbilitySystem()
@@ -1005,6 +1281,16 @@ void AROPHUD::OnMaxFableChanged(const FOnAttributeChangeData& Data)
     PlayerStatusViewModel->SetMaxFable(Data.NewValue);
 }
 
+void AROPHUD::OnLegionGaugeChanged(const FOnAttributeChangeData& Data)
+{
+    PlayerStatusViewModel->SetLegionGauge(Data.NewValue);
+}
+
+void AROPHUD::OnMaxLegionGaugeChanged(const FOnAttributeChangeData& Data)
+{
+    PlayerStatusViewModel->SetMaxLegionGauge(Data.NewValue);
+}
+
 void AROPHUD::OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
     RefreshInteractionViewModel();
@@ -1024,12 +1310,27 @@ void AROPHUD::OnDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 void AROPHUD::RefreshHUDHidden()
 {
     const UAbilitySystemComponent* ASC = BoundASC.Get();
-    if (MainHUDWidget)
+    const bool bDownedOrDead = ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
+
+    /* 처치 알림이 나오는 동안에는 전부 숨긴다 (원작 화면). 기절·사망·메뉴는 HUD 구역만 숨긴다 (파티원·소생 게이지는 남긴다) */
+    const bool bKillAlertPlaying = AlertKillViewModel && AlertKillViewModel->GetPlaying();
+    const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen() || bKillAlertPlaying;
+    bHUDHidden = bShouldHide;
+
+    if (HUDVisibilityViewModel)
     {
-        const bool bDownedOrDead = ASC && (ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Downed) || ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Dead));
-        const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen();
-        bHUDHidden = bShouldHide;
-        MainHUDWidget->SetHUDHidden(bShouldHide);
+        EROPHUDHiddenFlags HiddenFlags = EROPHUDHiddenFlags::None;
+        if (bShouldHide)
+        {
+            HiddenFlags |= EROPHUDHiddenFlags::Regions;
+        }
+
+        if (bKillAlertPlaying)
+        {
+            HiddenFlags |= EROPHUDHiddenFlags::Extra;
+        }
+
+        HUDVisibilityViewModel->SetHiddenFlags(HiddenFlags);
     }
 }
 #pragma endregion
@@ -1145,6 +1446,7 @@ void AROPHUD::OnInGamePhaseChanged(EROPInGamePhase NewPhase, EROPInGamePhase Old
 {
     RefreshCountdown();
     RefreshWipePresentation();
+    RefreshBossStatusVisible();
 }
 
 void AROPHUD::OnAllDownedCountdownChanged(double DeadlineServerTime)
@@ -1164,9 +1466,9 @@ void AROPHUD::RefreshCountdown()
     float Total = 0.f;
     EROPHUDCountdownType CountdownType = EROPHUDCountdownType::None;
     const UROPCoopRules* Rules = InGameState->GetCoopRules();
-    if (InGameState->GetInGamePhase() == EROPInGamePhase::Cleared)
+    if (InGameState->GetInGamePhase() == EROPInGamePhase::Returning)
     {
-        /* 보스를 잡고 호텔 귀환 대기 */
+        /* 보스를 잡고 여유 구간이 끝난 뒤 : 호텔 귀환 대기 (마감 = 이 단계 시작 시각 + ClearReturnDelay) */
         Total = Rules->ClearReturnDelay;
         Deadline = Total > 0.f ? InGameState->GetPhaseStartServerTime() + Total : 0.0;
         CountdownType = EROPHUDCountdownType::ClearReturn;
@@ -1213,6 +1515,11 @@ void AROPHUD::UpdateCountdownRemaining()
 void AROPHUD::RefreshTickEnabled()
 {
     SetActorTickEnabled(CountdownDeadlineServerTime > 0.0 || DepartureDeadlineServerTime > 0.0);
+}
+
+void AROPHUD::OnKillAlertPlayingChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+{
+    RefreshHUDHidden();
 }
 
 void AROPHUD::RefreshWipePresentation()

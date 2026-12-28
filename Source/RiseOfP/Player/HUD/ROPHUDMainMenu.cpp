@@ -13,7 +13,7 @@
 #include <UI/Widget/MainMenu/ROPWidgetServerBrowser.h>
 #include <UI/Widget/Popup/ROPWidgetConfirmPopup.h>
 #include <UI/Defines/ROPUITextKeys.h>
-#include <Sound/ROPBGMSubsystem.h>
+#include <Sound/ROPSoundSubsystem.h>
 #include <LevelSequence.h>
 #include <LevelSequencePlayer.h>
 #include <LevelSequenceActor.h>
@@ -223,9 +223,9 @@ void AROPHUDMainMenu::HandlePressAnyKey()
     ServerBrowserViewModel->SetStatusText(FText::GetEmpty());
     ServerBrowserViewModel->OpenBrowser();
 
-    if (UROPBGMSubsystem* BGM = UROPBGMSubsystem::Get(this))
+    if (UROPSoundSubsystem* BGM = UROPSoundSubsystem::Get(this))
     {
-        BGM->PlayBGM(MenuMusic);
+        BGM->PlayBGMByName(MenuMusicName);
     }
 
     StartServerSearch();
@@ -346,7 +346,7 @@ void AROPHUDMainMenu::BeginJoin(int32 ResultIndex)
         ServerBrowserViewModel->CloseBrowser();
     }
 
-    if (UROPBGMSubsystem* BGM = UROPBGMSubsystem::Get(this))
+    if (UROPSoundSubsystem* BGM = UROPSoundSubsystem::Get(this))
     {
         BGM->StopBGM(MenuMusicFadeOutTime);
     }

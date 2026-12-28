@@ -867,8 +867,20 @@ void UROPCharacterMovementComponent::UpdateMoveCancelInput(const FVector& InputV
         }
     }
 
+    /* 가드 키가 눌려 있고 동작의 가드 구간이 열려 있으면 동작을 끝낸다. 이번 이동부터 가드 상태가 된다 (이동 입력이 없어도 된다) */
+    bool bGuardCancel = false;
+
+    if (!bMoveCancel && EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Guard))
+    {
+        if (UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(BoundAbilitySystemComponent.Get()))
+        {
+            bGuardCancel = ASC->EndAbilitiesInGuardWindow();
+        }
+    }
+
     /* 끝낸 이동 하나에만 켠다 (다음 이동에서는 구간이 열린 어빌리티가 없으므로 꺼진다) */
     SetMovementInputFlag(EROPMovementInputFlags::MoveCancel, bMoveCancel);
+    SetMovementInputFlag(EROPMovementInputFlags::GuardCancel, bGuardCancel);
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_MoveCancel(const FVector& NewAccel)
@@ -883,7 +895,9 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MoveCancel(const FVector& 
     const double Now = World ? World->GetTimeSeconds() : 0.0;
 
     /* 이번 이동에 실려 온 요청 / 앞선 이동의 요청을 아직 처리하지 못해 기다리는 중 */
-    const bool bRequested = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::MoveCancel) && !NewAccel.IsNearlyZero();
+    const bool bMoveRequested = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::MoveCancel) && !NewAccel.IsNearlyZero();
+    const bool bGuardRequested = !bMoveRequested && EnumHasAllFlags(MovementInputFlags, EROPMovementInputFlags::GuardCancel | EROPMovementInputFlags::Guard);
+    const bool bRequested = bMoveRequested || bGuardRequested;
     const bool bWaiting = PendingMoveCancelExpireTime >= 0.0 && Now <= PendingMoveCancelExpireTime;
     if (!bRequested && !bWaiting)
     {
@@ -897,7 +911,12 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MoveCancel(const FVector& 
     }
 
     UROPAbilitySystemComponent* ASC = Cast<UROPAbilitySystemComponent>(BoundAbilitySystemComponent.Get());
-    const bool bEnded = ASC && ASC->EndAbilitiesInMoveWindow();
+    if (bRequested)
+    {
+        PendingCancelInput = bGuardRequested ? EROPMovementInputFlags::GuardCancel : EROPMovementInputFlags::MoveCancel;
+    }
+
+    const bool bEnded = ASC && (PendingCancelInput == EROPMovementInputFlags::GuardCancel ? ASC->EndAbilitiesInGuardWindow() : ASC->EndAbilitiesInMoveWindow());
 
     if (bEnded)
     {
@@ -1214,7 +1233,10 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     /* 피격도 서버가 먼저 몽타주(루트 모션)를 시작한다 (UROPGA_HitReact, ServerInitiated) */
     const bool bHitReactMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_Hit);
 
-    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp) || bHitReactMotion;
+    /* 보스방 입장도 서버가 먼저 몽타주(통과 = 루트 모션)를 시작한다 (UROPGA_BossEntryWalk, ServerInitiated) */
+    const bool bBossEntryMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_BossEntry);
+
+    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp) || bHitReactMotion || bBossEntryMotion;
     if (bServerDrivenMotion)
     {
         LastServerDrivenMotionTime = Now;

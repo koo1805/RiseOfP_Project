@@ -54,14 +54,56 @@ void UROPDefenseWindowComponent::OpenDefenseWindow(const FGameplayTag& WindowTag
     const float Now = GetDefenseTimeNow();
     RefreshRecords(Now);
 
+    AddOpenRecord(WindowTag, Now, Now);
+}
+
+void UROPDefenseWindowComponent::NotifyDefenseInputPressed(const FGameplayTag& WindowTag)
+{
+    if (!WindowTag.IsValid() || !HasOwnerAuthority())
+    {
+        return;
+    }
+
+    PressedWindowTag = WindowTag;
+    PressedTime = GetDefenseTimeNow();
+}
+
+void UROPDefenseWindowComponent::OpenDefenseWindowFromInput(const FGameplayTag& WindowTag)
+{
+    if (!WindowTag.IsValid() || !HasOwnerAuthority())
+    {
+        return;
+    }
+
+    const float Now = GetDefenseTimeNow();
+    RefreshRecords(Now);
+
+    /* 방금 누른 키로 시작하는 구간이면 누른 시각부터. 오래전에 누른 키(동작이 끝나 저절로 이어진 방어)는 지금부터 */
+    float StartTime = Now;
+    if (PressedWindowTag == WindowTag)
+    {
+        const float Elapsed = Now - PressedTime;
+        if (Elapsed > 0.f && Elapsed <= MaxInputBackdateTime)
+        {
+            StartTime = PressedTime;
+        }
+
+        PressedWindowTag = FGameplayTag();
+    }
+
+    AddOpenRecord(WindowTag, StartTime, Now);
+}
+
+void UROPDefenseWindowComponent::AddOpenRecord(const FGameplayTag& WindowTag, float StartTime, float Now)
+{
     FDefenseWindowRecord& Record = Records.AddDefaulted_GetRef();
     Record.WindowTag = WindowTag;
-    Record.StartTime = Now;
+    Record.StartTime = StartTime;
     Record.EndTime = Now;
     Record.bOpen = true;
 }
 
-void UROPDefenseWindowComponent::CloseDefenseWindow(const FGameplayTag& WindowTag)
+void UROPDefenseWindowComponent::CloseDefenseWindow(const FGameplayTag& WindowTag, float ExtraTime)
 {
     if (!WindowTag.IsValid() || !HasOwnerAuthority())
     {
@@ -77,7 +119,7 @@ void UROPDefenseWindowComponent::CloseDefenseWindow(const FGameplayTag& WindowTa
         if (Record.bOpen && Record.WindowTag == WindowTag)
         {
             Record.bOpen = false;
-            Record.EndTime = Now;
+            Record.EndTime = Now + FMath::Max(0.f, ExtraTime);
             return;
         }
     }
@@ -117,6 +159,7 @@ void UROPDefenseWindowComponent::OnClientMoveTimeStampReset(float ResetAmount)
     }
 
     LastRecordTime -= ResetAmount;
+    PressedTime -= ResetAmount;
 }
 
 bool UROPDefenseWindowComponent::HasOwnerAuthority() const

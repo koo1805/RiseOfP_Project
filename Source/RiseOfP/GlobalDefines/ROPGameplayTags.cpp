@@ -55,6 +55,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_BossGate, "Ability.Action.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Item, "Ability.Action.Item");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_FableArt, "Ability.Action.FableArt");
@@ -72,6 +73,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Hit, "Ability.Reaction.Hit");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Falling, "Ability.Reaction.Falling");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Land, "Ability.Reaction.Land");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_BossEntry, "Ability.Reaction.BossEntry");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_BossPhaseReset, "Ability.Reaction.BossPhaseReset");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_FallDamage, "Ability.Reaction.FallDamage");
 #pragma endregion
 
@@ -102,6 +105,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction, "State.Reaction");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Falling, "State.Reaction.Falling");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Landing, "State.Reaction.Landing");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_BossEntry, "State.Reaction.BossEntry");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_BossPhaseReset, "State.Reaction.BossPhaseReset");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_GettingUp, "State.Reaction.GettingUp");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Hit, "State.Reaction.Hit");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Down, "State.Reaction.Down");
@@ -217,6 +222,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Health_Depleted, "Event.Character.Health.Depleted");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Death, "Event.Character.Death");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Revive, "Event.Character.Revive");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry, "Event.Character.BossEntry");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry_Walk, "Event.Character.BossEntry.Walk");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry_Follow, "Event.Character.BossEntry.Follow");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossPhaseReset, "Event.Character.BossPhaseReset");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Hit, "Event.Character.Hit");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Downed_Settled, "Event.Character.Downed.Settled");
 
@@ -227,6 +236,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Mark_Detonate, "Event.Ability.Mark.Detonate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Dodge_Chain, "Event.Ability.Dodge.Chain");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry, "Event.Ability.BossEntry");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WallOpen, "Event.Ability.BossEntry.WallOpen");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WalkerInside, "Event.Ability.BossEntry.WalkerInside");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Depart, "Event.Ability.Stargazer.Depart");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
@@ -243,6 +255,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGate, "Event.Interact.BossGate");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGateNotReady, "Event.Interact.BossGateNotReady");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_AI, "Event.AI");
     UE_DEFINE_GAMEPLAY_TAG(Event_AI_Opening, "Event.AI.Opening");
@@ -278,6 +292,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo, "Item.Categories.Consumable.Ergo");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_S, "Item.Categories.Consumable.Ergo.S");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_M, "Item.Categories.Consumable.Ergo.M");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_L, "Item.Categories.Consumable.Ergo.L");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_XL, "Item.Categories.Consumable.Ergo.XL");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots, "Item.EquipmentSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons, "Item.EquipmentSlots.Weapons");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons_1, "Item.EquipmentSlots.Weapons.1");

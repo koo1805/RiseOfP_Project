@@ -49,6 +49,7 @@ void UROPGA_MonsterComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle
     if (UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr))
     {
         MonsterSkillComponent->SetCurrentSkillTarget(SkillTarget.Get());
+        MonsterSkillComponent->NotifySkillStarted(CurrentSkill.Get());
     }
 
     LinkChanceResults.Reset();
@@ -269,6 +270,15 @@ void UROPGA_MonsterComboAttack::TryAdvanceByLink()
                 UE_LOG(LogROPAbility, Log, TEXT("[MonsterSkill] [%s] link %s -> %s%s : target dist %.0f angle %.0f"),
                     *GetNameSafe(Avatar), *GetNameSafe(PrevSkill), *GetNameSafe(CurrentSkill.Get()),
                     bApplyNextSkillCooldown ? TEXT(" (apply cooldown)") : TEXT(""), TargetDistance, TargetAngle);
+            }
+
+            /* 이어진 스킬이 시작됐음을 알린다 (쿨타임을 거는지와 무관하게) */
+            if (NextSkill)
+            {
+                if (UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(GetAvatarActorFromActorInfo()))
+                {
+                    MonsterSkillComponent->NotifySkillStarted(NextSkill);
+                }
             }
 
             /* 이어진 스킬의 쿨타임 (연결에서 켠 경우만. 스킬·그룹 쿨타임만 걸고 사용 횟수는 올리지 않는다) */

@@ -183,6 +183,14 @@ public:
        (서버는 이동 패킷의 MoveCancel 플래그로. UROPAbilitySystemComponent::EndAbilitiesInMoveWindow) */
     virtual void EndByMoveInput();
 
+    /* 가드 구간(InputWindow.Apply.Guard)에서 가드 키로 끝낼 수 있는 어빌리티인지 (공격, 회피, 착지, 페이블아츠).
+       이어 갈 선입력을 기억해 둔 동안은 false를 돌려줘 선입력이 먼저 나가게 한다.
+       피격 리액션은 자기 방식으로 끝내므로 여기에 해당하지 않는다 (UROPGA_HitReact::TryEndByGuardInput) */
+    virtual bool CanEndByGuardInput() const { return false; }
+
+    /* 가드 키로 끝낸다. 부르는 쪽은 EndByMoveInput과 같다 (UROPAbilitySystemComponent::EndAbilitiesInGuardWindow) */
+    virtual void EndByGuardInput();
+
 protected:
     void SetServerDrivenEnd(bool bEnable) { bServerDrivenEnd = bEnable; }
 

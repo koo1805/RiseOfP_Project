@@ -239,6 +239,9 @@ private:
      *  - 서버 (OnMoveAutonomous_MoveCancel) : 플래그가 실린 이동을 처리하기 직전에 같은 방식으로 끝낸다.
      *    서버에서도 그 구간이 열려 있어야 끝난다 (클라이언트가 임의로 동작을 끊을 수 없다).
      */
+    /* Guard Cancel (가드 구간에서 가드 키로 동작 끝내기) 도 같은 통로를 쓴다.
+     * 가드는 어빌리티가 새로 발동하는 것이 아니라 상태이므로, 동작을 끝내기만 하면 ResolveMovementStateFlags가 가드를 켠다.
+     * 구간은 InputWindow.Apply.Guard, 플래그는 GuardCancel. */
     void UpdateMoveCancelInput(const FVector& InputVector);
     void OnMoveAutonomous_MoveCancel(const FVector& NewAccel);
 
@@ -445,6 +448,9 @@ private:
 
     /* 기다리는 Move Cancel 요청의 만료 시각 (서버 월드 시간, 음수 = 없음) */
     double PendingMoveCancelExpireTime = -1.0;
+
+    /* 기다리는 요청의 종류 (MoveCancel 또는 GuardCancel) */
+    EROPMovementInputFlags PendingCancelInput = EROPMovementInputFlags::None;
 
     /* 서버가 Move Cancel을 기다렸다 끝낸 뒤, 클라이언트 위치를 받아들이는 시간(초). 한도는 공격 중 위치 채택과 같다 */
     UPROPERTY(EditDefaultsOnly, Category = "Network | Move Cancel", meta = (ClampMin = "0.0"))

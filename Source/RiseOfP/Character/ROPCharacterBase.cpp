@@ -19,6 +19,7 @@
 #include <Components/SkeletalMeshComponent.h>
 #include <Components/StaticMeshComponent.h>
 #include <Animation/AnimMontage.h>
+#include <LegionArm/ROPLegionArmBase.h>
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -274,7 +275,8 @@ void AROPCharacterBase::BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Mon
         Instance.Components.Add(ChildCopy);
     }
 
-    /* 장비 액터의 메시 (무기 등) : 지금 몸의 부착 소켓 기준 위치 그대로 분신의 같은 소켓에 붙인다 (포즈는 기본 자세) */
+    /* 장비 액터의 메시 (무기 등) : 지금 몸의 부착 소켓 기준 위치 그대로 분신의 같은 소켓에 붙인다 (포즈는 기본 자세).
+       리전암은 몸의 일부라 몸에 붙은 메시처럼 분신 포즈를 따라가게 한다 */
     if (EquipmentActorComponent)
     {
         for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
@@ -285,6 +287,7 @@ void AROPCharacterBase::BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Mon
                 continue;
             }
 
+            const AROPLegionArmBase* LegionArm = Cast<AROPLegionArmBase>(EquipmentActor);
             const FName AttachSocket = EquipmentActor->GetAttachParentSocketName();
             const FTransform SocketTransform = Body->GetSocketTransform(AttachSocket);
 
@@ -304,6 +307,10 @@ void AROPCharacterBase::BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Mon
                 EquipmentCopy->SetRelativeTransform(SourceMesh->GetComponentTransform().GetRelativeTransform(SocketTransform));
                 EquipmentCopy->AttachToComponent(BodyCopy, FAttachmentTransformRules::KeepRelativeTransform, AttachSocket);
                 EquipmentCopy->RegisterComponent();
+                if (LegionArm && SourceMesh == LegionArm->GetArmMeshComponent())
+                {
+                    CastChecked<USkeletalMeshComponent>(EquipmentCopy)->SetLeaderPoseComponent(BodyCopy);
+                }
                 Instance.Components.Add(EquipmentCopy);
             }
         }

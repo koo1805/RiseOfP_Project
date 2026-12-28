@@ -43,6 +43,10 @@ public:
     /* 기억해 둔 다음 타 입력을 버린다 (공격 중에 다른 입력이 예약됐을 때 ASC가 부른다) */
     virtual void ClearReservedInput() override;
 
+    /* 가드 구간에서 가드 키로 끊을 수 있다. 다음 타를 미리 눌러 두었으면 그 공격이 먼저다
+       (원작 구간은 대개 공격이 가드보다 먼저 열리지만, 장검 NA3처럼 가드가 먼저 열리는 몽타주가 있다) */
+    virtual bool CanEndByGuardInput() const override { return !ReservedInputTag.IsValid(); }
+
     /* 공격 키를 누른 순간의 질주 여부를 조작 중인 클라이언트가 판정해 발동 요청에 싣는다 (FROPGameplayAbilityTargetData_ComboStart) */
     virtual void FillActivationEventData(const FGameplayAbilityActorInfo* ActorInfo, FGameplayEventData& EventData) const override;
 

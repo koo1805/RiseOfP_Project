@@ -809,6 +809,69 @@ bool UROPAbilitySystemComponent::EndAbilitiesInMoveWindow()
     return !AbilitiesToEnd.IsEmpty();
 }
 
+bool UROPAbilitySystemComponent::EndAbilitiesInGuardWindow()
+{
+    if (HasUsableReservedInput())
+    {
+        return false;
+    }
+
+    /* 끝내는 도중 목록이 바뀌지 않게 먼저 모은다 */
+    TArray<UROPGameplayAbility*, TInlineAllocator<2>> AbilitiesToEnd;
+
+    for (const FGameplayAbilitySpec& Spec : GetActivatableAbilities())
+    {
+        if (!Spec.IsActive())
+        {
+            continue;
+        }
+
+        UROPGameplayAbility* Ability = Cast<UROPGameplayAbility>(Spec.GetPrimaryInstance());
+        if (Ability && Ability->IsActive() && Ability->CanEndByGuardInput() && Ability->IsInputWindowOpen(ROPGameplayTags::InputWindow_Apply_Guard))
+        {
+            AbilitiesToEnd.Add(Ability);
+        }
+    }
+
+    for (UROPGameplayAbility* Ability : AbilitiesToEnd)
+    {
+        Ability->EndByGuardInput();
+    }
+
+    return !AbilitiesToEnd.IsEmpty();
+}
+
+bool UROPAbilitySystemComponent::HasUsableReservedInput() const
+{
+    const UWorld* World = GetWorld();
+    if (!ReservedInputTag.IsValid() || !World)
+    {
+        return false;
+    }
+
+    /* RetryReservedInput이 버릴 입력은 기다리지 않는다 */
+    if (!IsAbilityInputWindowOpen(ROPGameplayTags::InputWindow_Reserve) || (World->GetTimeSeconds() - ReservedInputTime) > ReservedInputLifetime)
+    {
+        return false;
+    }
+
+    for (const FGameplayAbilitySpec& Spec : GetActivatableAbilities())
+    {
+        if (!Spec.Ability || Spec.IsActive() || !Spec.GetDynamicSpecSourceTags().HasTagExact(ReservedInputTag))
+        {
+            continue;
+        }
+
+        const UGameplayAbility* AbilityToCheck = Spec.GetPrimaryInstance() ? Spec.GetPrimaryInstance() : Spec.Ability.Get();
+        if (AbilityToCheck->CheckCost(Spec.Handle, AbilityActorInfo.Get()))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 #pragma endregion
 
 #pragma region[Stamina Exhaust Grace]

@@ -283,6 +283,15 @@ public:
     /* 이동 허용 구간(InputWindow.Allow.Move)이 열려 있는 실행 중 어빌리티를 끝낸다. 하나라도 끝냈으면 true.
        이동 컴포넌트가 부른다 : 조작 중인 머신은 이동 입력이 있는 이동 직전에, 서버는 MoveCancel 플래그가 실린 이동 직전에 */
     bool EndAbilitiesInMoveWindow();
+
+    /* 가드 구간(InputWindow.Apply.Guard)이 열려 있고 가드로 끊을 수 있는(CanEndByGuardInput) 실행 중 어빌리티를 끝낸다. 하나라도 끝냈으면 true.
+       기억해 둔 선입력(회피 / 공격 / 페이블)이 곧 나갈 수 있으면 끝내지 않는다 : 선입력이 가드보다 먼저다.
+       이동 컴포넌트가 부른다 (조작 중인 머신은 가드 키가 눌린 이동 직전에, 서버는 GuardCancel 플래그가 실린 이동 직전에) */
+    bool EndAbilitiesInGuardWindow();
+
+private:
+    /* 기억해 둔 선입력이 아직 유효하고 그 어빌리티의 비용(스태미나 등)도 낼 수 있는지. 선입력은 조작 중인 머신에만 있다 (서버는 항상 false) */
+    bool HasUsableReservedInput() const;
 #pragma endregion
 
 #pragma region[Stamina Exhaust Grace]

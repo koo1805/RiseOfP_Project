@@ -10,7 +10,7 @@
 
 /*  벽 튕김 검사 노티파이
 
-    구간이 시작되면 서버의 공격 판정 태스크(UROPAbilityTask_HitTrace)에 알리고, 태스크가 CheckDuration 동안
+    구간이 시작되면 서버의 공격 판정 태스크(UROPAbilityTask_HitTrace)에 알리고, 태스크가 노티파이 구간 길이 동안
     무기 소켓 사이(TraceStartSocket -> TraceEndSocket)가 지나간 자리를 검사 -> 벽/소품에 닿으면 튕김 (바닥은 제외)
 
     - 검사 채널 : TargetOcclusion (캐릭터는 무시, 지형/벽/소품만)
@@ -55,10 +55,6 @@ public:
     // 검사 Trace 크기
     UPROPERTY(EditAnywhere, Category = "Repulse", meta = (ClampMin = "0"))
     float TraceSphereRadius = 1.0f;
-
-    // 최소 검사 시간 (초) : 구간 시작부터 매 틱 날이 지나간 자리를 검사, 이 시간이 지나도 공격 판정이 열려 있으면 계속
-    UPROPERTY(EditAnywhere, Category = "Repulse", meta = (ClampMin = "0"))
-    float CheckDuration = 0.1f;
 
     // 튕길 때 쓸 표면 종류 (Material) -> Default면 맞은 표면 사용
     UPROPERTY(EditAnywhere, Category = "Repulse")

@@ -216,7 +216,8 @@ void UROPViewModelEquipment::RefreshCandidates()
         const FGameplayTag SlotTag = SelectedSlotTag;
         NewItems.RemoveAll([&SlotTag](const TObjectPtr<UROPViewModelInventoryItem>& Item)
         {
-            return !Item || !Item->CanEquipTo(SlotTag);
+            /* 다 쓴 일반 소모품은 인벤토리 창과 같이 목록에서 숨긴다 (장착 칸에는 흐리게 0으로 남는다) */
+            return !Item || !Item->CanEquipTo(SlotTag) || !Item->ShouldShowInInventory();
         });
         UROPViewModelInventorySection::SortItems(NewItems);
 

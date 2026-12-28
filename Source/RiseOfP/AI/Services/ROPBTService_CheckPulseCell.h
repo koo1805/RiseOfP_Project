@@ -25,10 +25,6 @@ protected:
     // 서비스 비활성화시 감지 기록, Pulse 상태 초기화. 
     virtual void OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
 private:
-    // 감지 후 대응 가능 시간
-    UPROPERTY(EditAnywhere, Category = "Pulse")
-    float PulseDuration = 5.f;
-
     // 이전 틱의 펄스전지 사용 여부
     bool bWasUsingPulseCell = false;
 

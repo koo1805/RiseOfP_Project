@@ -131,6 +131,16 @@ void UROPFxSubsystem::GatherHitFx(const FROPHitFxQuery& Query, TArray<const FROP
             OutEntries.Add(&Entry);
         }
     }
+
+    /* 사망 FX : 덧붙는 층. 원작 표는 사망 행의 Light 칸만 채워 두었으므로 세기와 무관하게 채워진 칸을 쓴다 */
+    if (Query.bKilled && EROPHitFxEvent::Defence != Query.Event && !Query.VictimSurfaceName.IsNone())
+    {
+        const FROPHitFxRow* DeadRow = FindHitFxRow(EROPHitFxType::Additional, EROPHitFxEvent::PhysicalDead, Query.VictimSurfaceName, Query);
+        if (const FROPHitFxEntry* DeadEntry = DeadRow ? DeadRow->FindNearestEntry(Query.Level) : nullptr)
+        {
+            OutEntries.Add(DeadEntry);
+        }
+    }
 }
 
 const FROPHitFxRow* UROPFxSubsystem::FindHitFxRow(EROPHitFxType Type, EROPHitFxEvent Event, FName Attribute, const FROPHitFxQuery& Query) const

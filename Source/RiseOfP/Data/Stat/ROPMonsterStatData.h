@@ -17,22 +17,14 @@ struct FROPMonsterStatData : public FTableRowBase
 
     UPROPERTY(EditDefaultsOnly, meta = (Categories = "Data.Stat"))
     TMap<FGameplayTag, float> StatValues;
-
-    /*UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    float MaxHealth = 0.f;
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    float AttackPower = 0.f;
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    float Defense = 0.f;
-
-    UPROPERTY(EditAnywhere, BlueprintReadOnly)
-    float MaxGroggyGauge = 0.f;*/
     
     /* 처치 시 플레이어 한 명이 받는 에르고 (원작 NPCInfo의 _exp) */
     UPROPERTY(EditDefaultsOnly, meta = (ClampMin = "0"))
     int32 ErgoReward = 0;
+
+    /* 같은 대상을 노리는 다른 몬스터가 대상 주변에 이만큼 있으면 잠시 물러난다. 0이면 물러나지 않는다 (원작 NPCInfo의 _check_target_near_ally_num) */
+    UPROPERTY(EditDefaultsOnly, meta = (ClampMin = "0"))
+    int32 PassiveAllyCount = 0;
 };
 
 /* 몬스터 스탯 데이터 초기화 구조체 */

@@ -182,6 +182,10 @@ public:
     UFUNCTION(Exec)
     void ROPAddFable(float Amount = 0.f);
 
+    /* 내 리전암 게이지에 더한다 (음수면 뺀다, 0 / 생략이면 가득 채운다). 0 ~ 최대로 잘린다 */
+    UFUNCTION(Exec)
+    void ROPAddLegionGauge(float Amount = 0.f);
+
     /*
      * FX 시험 : 내 캐릭터 앞에 나이아가라 시스템을 일정 간격으로 반복해서 띄운다 (내 화면에만, 서버로 넘기지 않는다).
      * 게임에 아직 연결되지 않은 FX를 화면으로 볼 때 쓴다. FX의 +X가 나를 향하게 놓는다 (맞은 표면에서 튀어나오는 방향).

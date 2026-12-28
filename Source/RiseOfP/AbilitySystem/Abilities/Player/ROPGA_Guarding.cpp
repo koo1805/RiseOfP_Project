@@ -54,10 +54,10 @@ void UROPGA_Guarding::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         UE_LOG(LogROPAbility, Warning, TEXT("[UROPGA_Guarding] GuardingEffectClass is not set. State.Guard.Guarding will not be granted."));
     }
 
-    /* 방어 유예가 조회하는 일반 가드 구간 시작 */
+    /* 방어 유예가 조회하는 일반 가드 구간 시작 (방금 누른 키로 시작했으면 누른 시각부터) */
     if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
     {
-        DefenseWindow->OpenDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+        DefenseWindow->OpenDefenseWindowFromInput(ROPGameplayTags::DefenseWindow_Guard);
         bGuardWindowOpened = true;
     }
 
@@ -88,10 +88,11 @@ void UROPGA_Guarding::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
         {
             if (UROPDefenseWindowComponent* DefenseWindow = UROPGameplayFunctionLibrary::GetDefenseWindowComponent(GetAvatarActorFromActorInfo()))
             {
-                DefenseWindow->CloseDefenseWindow(ROPGameplayTags::DefenseWindow_Guard);
+                DefenseWindow->CloseDefenseWindow(ROPGameplayTags::DefenseWindow_Guard, (bReleasedByInput && !bWasCancelled) ? GuardReleaseLingerTime : 0.f);
             }
             bGuardWindowOpened = false;
         }
+        bReleasedByInput = false;
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -101,6 +102,9 @@ void UROPGA_Guarding::OnGuardEndEvent(FGameplayEventData Payload)
 {
     if (IsActive())
     {
+        /* 가드 키를 떼서 끝났는지. 키가 눌린 채 끝났으면 공격·회피·피격 등에 끊긴 것이다 */
+        bReleasedByInput = !HasMatchingGameplayTag(ROPGameplayTags::State_Guard_InputPress);
+
         EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
     }
 }

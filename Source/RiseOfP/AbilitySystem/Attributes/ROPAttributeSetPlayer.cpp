@@ -15,6 +15,8 @@ UROPAttributeSetPlayer::UROPAttributeSetPlayer()
     InitMaxStamina(100.f);
     InitFable(0.f);
     InitMaxFable(DefaultFableUnitCount * FablePointsPerUnit);
+    InitLegionGauge(DefaultMaxLegionGauge);
+    InitMaxLegionGauge(DefaultMaxLegionGauge);
     InitAttackStaminaReduction(0.f);
     InitDodgeStaminaReduction(0.f);
 }
@@ -28,6 +30,8 @@ void UROPAttributeSetPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxStamina, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, Fable, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxFable, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, LegionGauge, COND_None, REPNOTIFY_Always);
+    DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, MaxLegionGauge, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, AttackStaminaReduction, COND_None, REPNOTIFY_Always);
     DOREPLIFETIME_CONDITION_NOTIFY(UROPAttributeSetPlayer, DodgeStaminaReduction, COND_None, REPNOTIFY_Always);
 }
@@ -44,7 +48,11 @@ void UROPAttributeSetPlayer::PreAttributeChange(const FGameplayAttribute& Attrib
     {
         NewValue = FMath::Clamp(NewValue, 0.f, GetMaxFable());
     }
-    else if (Attribute == GetMaxStaminaAttribute() || Attribute == GetMaxFableAttribute())
+    else if (Attribute == GetLegionGaugeAttribute())
+    {
+        NewValue = FMath::Clamp(NewValue, 0.f, GetMaxLegionGauge());
+    }
+    else if (Attribute == GetMaxStaminaAttribute() || Attribute == GetMaxFableAttribute() || Attribute == GetMaxLegionGaugeAttribute())
     {
         NewValue = FMath::Max(NewValue, 0.f);
     }
@@ -66,6 +74,10 @@ void UROPAttributeSetPlayer::PostAttributeChange(const FGameplayAttribute& Attri
     else if (Attribute == GetMaxFableAttribute())
     {
         ClampCurrentToMax(GetFableAttribute(), NewValue);
+    }
+    else if (Attribute == GetMaxLegionGaugeAttribute())
+    {
+        ClampCurrentToMax(GetLegionGaugeAttribute(), NewValue);
     }
 }
 
@@ -98,6 +110,10 @@ void UROPAttributeSetPlayer::PostGameplayEffectExecute(const FGameplayEffectModC
     else if (Data.EvaluatedData.Attribute == GetFableAttribute())
     {
         SetFable(FMath::Clamp(GetFable(), 0.f, GetMaxFable()));
+    }
+    else if (Data.EvaluatedData.Attribute == GetLegionGaugeAttribute())
+    {
+        SetLegionGauge(FMath::Clamp(GetLegionGauge(), 0.f, GetMaxLegionGauge()));
     }
 }
 #pragma endregion
@@ -144,6 +160,16 @@ void UROPAttributeSetPlayer::OnRep_Fable(const FGameplayAttributeData& OldValue)
 void UROPAttributeSetPlayer::OnRep_MaxFable(const FGameplayAttributeData& OldValue)
 {
     GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, MaxFable, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_LegionGauge(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, LegionGauge, OldValue);
+}
+
+void UROPAttributeSetPlayer::OnRep_MaxLegionGauge(const FGameplayAttributeData& OldValue)
+{
+    GAMEPLAYATTRIBUTE_REPNOTIFY(UROPAttributeSetPlayer, MaxLegionGauge, OldValue);
 }
 
 void UROPAttributeSetPlayer::OnRep_AttackStaminaReduction(const FGameplayAttributeData& OldValue)

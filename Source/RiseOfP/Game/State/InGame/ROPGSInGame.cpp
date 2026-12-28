@@ -6,6 +6,7 @@
 #include <Engine/Engine.h>
 #include <Data/Coop/ROPCoopRules.h>
 #include <Data/Coop/ROPCoopSettings.h>
+#include <Character/Monster/ROPMonsterBase.h>
 
 void AROPGSInGame::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -13,6 +14,9 @@ void AROPGSInGame::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
     DOREPLIFETIME(AROPGSInGame, CoopRules);
     DOREPLIFETIME(AROPGSInGame, AllDownedDeadlineServerTime);
+    DOREPLIFETIME(AROPGSInGame, BossEntry);
+    DOREPLIFETIME(AROPGSInGame, CurrentBoss);
+    DOREPLIFETIME(AROPGSInGame, bBossPhaseBlackout);
     DOREPLIFETIME(AROPGSInGame, ReviveGauge);
     DOREPLIFETIME(AROPGSInGame, InGamePhase);
     DOREPLIFETIME(AROPGSInGame, PhaseStartServerTime);
@@ -57,6 +61,79 @@ void AROPGSInGame::SetAllDownedDeadline(double NewDeadlineServerTime)
     OnAllDownedCountdownChanged.Broadcast(AllDownedDeadlineServerTime);
 }
 
+void AROPGSInGame::SetBossEntry(const FROPBossEntry& NewEntry)
+{
+    if (!HasAuthority() || BossEntry == NewEntry)
+    {
+        return;
+    }
+
+    BossEntry = NewEntry;
+
+    /* 입장 단계는 연출과 맞물려 있어 늦으면 안 된다 → 다음 복제 검토를 기다리지 않고 바로 보낸다.
+       (엔진은 액터의 다음 검토 시각에 "0 ~ 그 프레임 길이"의 무작위 지연을 더한다. 틱 제한이 없는 에디터에서는
+        로딩 직후의 긴 프레임에 걸리면 몇 초씩 밀린다. UNetDriver::ServerReplicateActors의 ServerTickTime) */
+    ForceNetUpdate();
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다. */
+    OnBossEntryChanged.Broadcast();
+}
+
+void AROPGSInGame::ClearBossEntry()
+{
+    SetBossEntry(FROPBossEntry());
+}
+
+void AROPGSInGame::SetBossEntryStage(EROPBossEntryStage NewStage)
+{
+    if (!HasAuthority() || !BossEntry.IsValid() || NewStage <= BossEntry.Stage)
+    {
+        return;
+    }
+
+    BossEntry.Stage = NewStage;
+    ForceNetUpdate();
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다. */
+    OnBossEntryChanged.Broadcast();
+}
+
+void AROPGSInGame::SetCurrentBoss(AROPMonsterBase* NewBoss)
+{
+    if (!HasAuthority() || CurrentBoss == NewBoss)
+    {
+        return;
+    }
+
+    CurrentBoss = NewBoss;
+
+    /* 보스 체력바가 늦게 뜨지 않게 바로 보낸다 (이유는 SetBossEntry와 같다) */
+    ForceNetUpdate();
+
+    ROP_LOG(LogROPGame, Log, TEXT("Current boss : %s"), *GetNameSafe(CurrentBoss));
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다. */
+    OnCurrentBossChanged.Broadcast(CurrentBoss);
+}
+
+void AROPGSInGame::SetBossPhaseBlackout(bool bNewBlackout)
+{
+    if (!HasAuthority() || bBossPhaseBlackout == bNewBlackout)
+    {
+        return;
+    }
+
+    bBossPhaseBlackout = bNewBlackout;
+
+    /* 암전이 늦으면 보스가 바뀌는 순간이 보인다. 바로 보낸다 (이유는 SetBossEntry와 같다) */
+    ForceNetUpdate();
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss phase blackout : %d"), bBossPhaseBlackout);
+
+    /* 서버는 OnRep이 오지 않으므로 직접 알린다. */
+    OnBossPhaseBlackoutChanged.Broadcast(bBossPhaseBlackout);
+}
+
 int32 AROPGSInGame::GetMaxReviveGauge() const
 {
     return GetCoopRules()->MaxReviveGauge;
@@ -67,6 +144,23 @@ bool AROPGSInGame::IsRevivePhase() const
     return InGamePhase == EROPInGamePhase::Exploring || InGamePhase == EROPInGamePhase::BossFight;
 }
 
+void AROPGSInGame::MulticastBossMonologue_Implementation(FName RowName, uint8 LineIndex)
+{
+    OnBossMonologue.Broadcast(RowName, LineIndex);
+}
+
+bool AROPGSInGame::IsBossEngaged() const
+{
+    if (!CurrentBoss)
+    {
+        return false;
+    }
+
+    /* 보스가 깨어나는 시점(통과자가 안쪽에 도착)부터 보스전이 끝날 때까지 */
+    const bool bBossAwake = BossEntry.IsValid() && BossEntry.Stage >= EROPBossEntryStage::WalkerInside;
+    return bBossAwake || InGamePhase == EROPInGamePhase::BossFight;
+}
+
 const UROPCoopRules* AROPGSInGame::GetCoopRules() const
 {
     return CoopRules ? CoopRules.Get() : UROPCoopSettings::GetDefaultCoopRules();
@@ -75,6 +169,23 @@ const UROPCoopRules* AROPGSInGame::GetCoopRules() const
 void AROPGSInGame::OnRep_AllDownedDeadline()
 {
     OnAllDownedCountdownChanged.Broadcast(AllDownedDeadlineServerTime);
+}
+
+void AROPGSInGame::OnRep_BossEntry()
+{
+    OnBossEntryChanged.Broadcast();
+}
+
+void AROPGSInGame::OnRep_CurrentBoss()
+{
+    ROP_LOG(LogROPGame, Log, TEXT("Current boss replicated : %s"), *GetNameSafe(CurrentBoss));
+
+    OnCurrentBossChanged.Broadcast(CurrentBoss);
+}
+
+void AROPGSInGame::OnRep_BossPhaseBlackout()
+{
+    OnBossPhaseBlackoutChanged.Broadcast(bBossPhaseBlackout);
 }
 
 void AROPGSInGame::SetInGamePhase(EROPInGamePhase NewPhase)

@@ -10,6 +10,10 @@
 #include "ROPMonsterSkillComponent.generated.h"
 
 class UROPMonsterSkillSetData;
+class UROPMonsterSkillData;
+
+/* 몬스터가 스킬 동작을 시작함 (서버) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnMonsterSkillStarted, const UROPMonsterSkillData* /*Skill*/);
 struct FROPDamageEvent;
 /**
  * 몬스터 스킬 쿨타임 상태 (서버, 복제 안 함)
@@ -75,6 +79,12 @@ public:
     void SetCurrentSkillTarget(AActor* InTarget);
     void ClearCurrentSkillTarget(const AActor* InTarget);
 
+    /* 스킬 동작이 실제로 시작됐다 (서버). 몬스터 콤보 어빌리티가 발동할 때와 연결로 다음 스킬에 넘어갈 때 부른다.
+       쿨타임(StartCooldown)과는 별개다 : 쿨타임 없이 이어지는 스킬도 알린다. 보스 대사 등이 OnSkillStarted를 구독한다 */
+    void NotifySkillStarted(const UROPMonsterSkillData* Skill);
+
+    FROPOnMonsterSkillStarted OnSkillStarted;
+
     /* 글로벌 쿨타임 초기화 */
     inline void ClearGlobalCooldown() { GlobalReadyTime = 0.0; }
    
@@ -98,6 +108,9 @@ public:
     bool IsInCombat() const { return bInCombat; }
     const UROPMonsterSkillSetData* GetSkillSet() const { return SkillSet; }
     int32 GetSkillUseCount() const { return SkillUseCount; }
+
+    /* 마지막으로 쉰(전역 쿨타임) 뒤에 스킬을 썼는지. 공격한 다음에만 물러나게 할 때 쓴다 (TargetAllyCount 데코레이터) */
+    bool HasUsedSkillSinceRest() const { return bUsedSkillSinceRest; }
     AActor* GetCurrentSkillTarget() const { return CurrentSkillTarget.Get(); }
 
 private:
@@ -140,6 +153,9 @@ private:
 
     /* 스킬 사용 횟수 (마지막으로 되돌린 뒤부터) */
     int32 SkillUseCount = 0;
+
+    /* 스킬을 쓰면 켜지고, 전역 쿨타임이 걸리거나 전투가 끝나면 꺼진다 */
+    bool bUsedSkillSinceRest = false;
 
     /* 지금 쓰는 스킬의 대상 */
     TWeakObjectPtr<AActor> CurrentSkillTarget;

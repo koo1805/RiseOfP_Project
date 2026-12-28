@@ -42,6 +42,13 @@ public:
     UPROPERTY()
     FName SkillHitRowName = NAME_None;
 
+    /*
+     * 피격 FX 각도 (도). 히트 데이터의 HitFxAngle (원작 _hit_fx_angle) -> 피격 큐가 FX를 이 각도로 기울인다.
+     * 공격자가 대상을 볼 때 칼날이 지나가는 방향 : 위쪽 0, 양수 = 오른쪽, 음수 = 왼쪽 (추정). 0이면 보내지 않음 = FX 기본 방향
+     */
+    UPROPERTY()
+    float HitFxAngle = 0.0f;
+
     // 피격 리액션 (Event.Character.Hit) : 모션 / 방향 / 가드 피격 시간(초) -> 모션이 None이면 보내지 않음
     UPROPERTY()
     EROPHitMotionType HitReactMotion = EROPHitMotionType::None;

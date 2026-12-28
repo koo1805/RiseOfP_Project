@@ -66,6 +66,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
     /* 아이템 줍기 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
+    /* 보스방 입구의 막에 상호작용 (UROPGA_EnterBossGate) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_BossGate);
     /* 몬스터 등장(UROPGA_MonsterOpening) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_MonsterOpening);
     /* 퀵슬롯 아이템 사용(UROPGA_QuickSlotUse) : 기절 / 소생 / 상호작용이 끊고 막도록 Ability.Action 아래에 둔다 */
@@ -90,6 +92,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Falling);
     /* 착지 : 낙하 뒤 바닥에 닿았을 때의 착지 동작 (UROPGA_Land) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Land);
+    /* 보스방 입장 동작 (UROPGA_BossEntryWalk / UROPGA_BossEntryFollow. 서버가 발동시킨다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_BossEntry);
+    /* 보스 페이즈 전환 때 플레이어를 정해진 자리에 다시 세움 (UROPGA_BossPhaseReset. 서버가 발동시킨다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_BossPhaseReset);
     /* 낙하 피해 : 착지·낙사 때 서버가 피해를 계산해 적용 (UROPGA_FallDamage, 서버 전용) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_FallDamage);
 #pragma endregion
@@ -132,6 +138,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Falling);
     /* 착지 동작 중 (UROPGA_Land 실행 중, ActivationOwnedTags) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Landing);
+    /* 보스방 입장 동작 중 (막을 걸어서 통과하거나, 무릎 꿇고 기다리다 안쪽에서 일어나는 동안). 이동 컴포넌트가 이 태그 동안 서버가 먼저 시작한 몽타주의 위치 차이를 한도 안에서 받아들인다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_BossEntry);
+    /* 보스 페이즈 전환으로 자리에 다시 서는 중 (화면이 검은 동안. 이동·행동 불가) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_BossPhaseReset);
     /* 일어나는 중 : 소생되어 일어나는 몽타주 동안 (UROPGA_Revived) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_GettingUp);
     /* 피격 반응 동작 중 */
@@ -298,6 +308,14 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Health_Depleted);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Death);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Revive);
+    /* 보스방 입장 시작 (서버 GameMode → 플레이어) → 입장 동작 Ability 발동. OptionalObject = 막(AROPBossGate).
+       Walk = 막에 상호작용한 플레이어 : 막을 걸어서 통과 (UROPGA_BossEntryWalk) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossEntry);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossEntry_Walk);
+    /* Follow = 나머지 플레이어 : 무릎 꿇고 기다리다 안쪽에서 일어남 (UROPGA_BossEntryFollow). EventMagnitude = 등장 지점 번호(0부터) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossEntry_Follow);
+    /* 보스 페이즈 전환 : 이 자리에 다시 서라 (서버 게임모드 → 각 플레이어. OptionalObject = 설 자리 컴포넌트) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossPhaseReset);
     /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. ContextHandle = 피격 모션·방향·시간 (FROPGameplayEffectContext) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Hit);
     /* 기절 몽타주 끝 노티파이가 보낸다 */
@@ -315,6 +333,11 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Dodge_Chain);
     /* 별바라기 사용을 끝냄 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Close);
+    /* 보스방 입장 : 통과 몽타주의 노티파이(Gameplay Event (ROP))가 보낸다 → 서버의 통과 Ability가 받아 막에 알린다.
+       WallOpen = 손이 막에 닿는 순간, WalkerInside = 안쪽에 들어선 순간 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry_WallOpen);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry_WalkerInside);
     /* 별바라기에서 고른 지역으로 출발 준비를 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer. Payload = FROPTravelDestinationId) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Depart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item);
@@ -340,6 +363,11 @@ namespace ROPGameplayTags
     /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
+    /* 보스방 입구의 막(AROPBossGate)에 상호작용했다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_BossGate);
+    /* 막 앞에 있지만 아직 입장할 수 없다 (전원이 모이지 않음). 안내 문구만 바뀌고, 받는 Ability가 없어 눌러도 아무 일이 없다.
+       BossGate의 하위 태그로 두지 않는다 (하위 태그면 입장 상호작용 Ability가 같이 발동한다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_BossGateNotReady);
 
     /* AI 이벤트 (몬스터 ASC에 보낸다).
        Opening.Wake = 등장 대기 중인 몬스터를 깨운다 (대상 발견·피격 등). Event.Ability.MonsterOpening 아래에 두지 않는다
@@ -383,6 +411,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_S);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_M);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_L);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_XL);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons_1);

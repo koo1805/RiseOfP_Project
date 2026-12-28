@@ -69,6 +69,7 @@ void UROPAnimNotifyState_Repulse::NotifyBegin(USkeletalMeshComponent* MeshComp, 
     Payload.Target = Owner;
     Payload.OptionalObject = this;
     Payload.OptionalObject2 = MeshComp;
+    Payload.EventMagnitude = TotalDuration;   // 검사 시간 = 노티파이 구간 길이
 
     ASC->HandleGameplayEvent(Payload.EventTag, &Payload);
 }

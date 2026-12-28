@@ -18,6 +18,17 @@ UROPGA_Pickup::UROPGA_Pickup()
 
 void UROPGA_Pickup::OnInteract(AActor* Target, const FGameplayEventData& EventData)
 {
+    /* 서버 : 몽타주보다 먼저 선점한다. 실패하면 취소되고, 취소는 클라이언트로 복제된다 (드롭 액터 숨김을 상호작용 시작에 처리하기 위함) */
+    if (HasAuthority(&CurrentActivationInfo))
+    {
+        AROPItemPickup* Pickup = Cast<AROPItemPickup>(Target);
+        if (!Pickup || !Pickup->TryClaim(GetAvatarActorFromActorInfo()))
+        {
+            CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);
+            return;
+        }
+    }
+    
     UAnimMontage* PickupMontage = FindActionMontage(PickupActionName);
     UAbilityTask_PlayMontageAndWait* MontageTask = PickupMontage
         ? UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, PickupMontage)
@@ -39,10 +50,19 @@ void UROPGA_Pickup::OnInteract(AActor* Target, const FGameplayEventData& EventDa
 
 void UROPGA_Pickup::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-    /* 대상 정보가 Super에서 지워지기 전에 준다 */
-    if (IsEndAbilityValid(Handle, ActorInfo) && !bWasCancelled && HasAuthority(&ActivationInfo))
+    /* 대상 정보가 Super에서 지워지기 전에 처리한다 */
+    if (IsEndAbilityValid(Handle, ActorInfo) && HasAuthority(&ActivationInfo))
     {
-        GivePickupItems();
+        if (!bWasCancelled)
+        {
+            GivePickupItems();
+        }
+
+        /* 끊겼거나 받지 못했으면 픽업을 다시 보이게 한다 (주웠으면 이미 Destroy되어 무시된다) */
+        if (AROPItemPickup* Pickup = Cast<AROPItemPickup>(GetInteractTarget()))
+        {
+            Pickup->ReleaseClaim(GetAvatarActorFromActorInfo());
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

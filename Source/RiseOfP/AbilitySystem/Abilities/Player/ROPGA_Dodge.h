@@ -86,6 +86,9 @@ public:
     /* 회피 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
     virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
 
+    /* 가드 구간에서 가드 키로 끊을 수 있다. 다음 회피를 미리 눌러 두었으면 그 회피가 먼저다 */
+    virtual bool CanEndByGuardInput() const override { return !bChainReserved; }
+
 #pragma region[Direction]
 private:
     /* 지금 상태(타겟잠금, 이동 입력)로 회피 방향을 정한다. OutYaw : 입력 방향 (월드 Yaw, FreeForward에서만 쓴다) */

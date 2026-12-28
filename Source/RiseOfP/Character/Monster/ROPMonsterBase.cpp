@@ -281,6 +281,19 @@ void AROPMonsterBase::ApplyInitialEquipments()
 }
 #pragma endregion
 
+#pragma region[AI]
+int32 AROPMonsterBase::GetPassiveAllyCount() const
+{
+    if (InitialStatData.StatDataTableHandle.IsNull())
+    {
+        return 0;
+    }
+
+    const FROPMonsterStatData* StatData = InitialStatData.StatDataTableHandle.GetRow<FROPMonsterStatData>(TEXT("GetPassiveAllyCount"));
+    return StatData ? StatData->PassiveAllyCount : 0;
+}
+#pragma endregion
+
 #pragma region[Target Lock]
 void AROPMonsterBase::SetupTargetLockMarker()
 {

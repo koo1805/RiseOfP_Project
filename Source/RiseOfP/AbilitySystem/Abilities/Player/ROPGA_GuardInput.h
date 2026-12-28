@@ -32,6 +32,13 @@ public:
         const FGameplayEventData* TriggerEventData) override;
 
 private:
+    /**
+     * 지금 누른 가드가 바로 가드로 이어질 수 있는지 (서버).
+     * 공격·회피·피격 도중 가드가 나올 수 없을 때 누른 것까지 퍼펙트 가드 시도로 치면,
+     * 0.155초 구간은 가드가 나오기 전에 지나가고 재시도 잠금(0.5초)만 남아 가드 구간에서 다시 눌러도 일반 가드가 된다.
+     */
+    bool CanGuardStartNow() const;
+
     virtual void OnNotifyAbilityInput(
         const FInputActionValue& InputActionValue,
         const FGameplayTag& InputTag,

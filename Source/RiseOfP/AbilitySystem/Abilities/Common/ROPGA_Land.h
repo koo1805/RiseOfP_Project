@@ -47,6 +47,9 @@ public:
     /* 착지 몽타주의 입력 구간 (이동 허용, 회피 등) */
     virtual bool IsInputWindowOpen(const FGameplayTag& WindowTag) const override;
 
+    /* 강착지 몽타주의 가드 구간에서 가드 키로 끊을 수 있다 (약착지 몽타주에는 원작에도 가드 구간이 없다) */
+    virtual bool CanEndByGuardInput() const override { return true; }
+
 private:
     /* 이동 정지와 착지 몽타주를 시작한다 (한 번만) */
     void StartLanding();

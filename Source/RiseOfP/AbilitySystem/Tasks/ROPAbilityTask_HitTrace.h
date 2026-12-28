@@ -154,8 +154,8 @@ private:
     // 몽타주가 끝났거나 다른 몽타주에 밀려났는데 닫히지 않은 구간을 닫음 (이런 재생은 노티파이가 Close를 보내지 않음)
     void CloseStaleWindows();
 
-    // 벽 튕김 검사 시작
-    void StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify);
+    // 벽 튕김 검사 시작 (CheckTime : 검사 시간(초) = Repulse 노티파이 구간 길이)
+    void StartRepulseCheck(const UROPAnimNotifyState_Repulse* Notify, float CheckTime);
 
     // 지난 틱 -> 이번 틱에 날이 지나간 자리를 검사 -> 튕겼으면 true (공격이 끊기므로 이번 틱 판정은 안 함)
     bool TickRepulseCheck();

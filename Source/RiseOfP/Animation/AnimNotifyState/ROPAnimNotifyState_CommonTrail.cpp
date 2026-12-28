@@ -65,45 +65,67 @@ USceneComponent* UROPAnimNotifyState_CommonTrail::ResolveTarget(USkeletalMeshCom
     return MeshComp;
 }
 
-namespace ROPCommonTrail
+bool UROPAnimNotifyState_CommonTrail::HasTrailAxisParam(const UNiagaraSystem* System)
 {
     static const FName AxisParam(TEXT("User.TrailAxis"));
-
-    bool HasTrailAxisParam(const UNiagaraSystem* System)
+    if (!System)
     {
-        if (!System)
-        {
-            return false;
-        }
-        const FNiagaraVariable AxisVar(FNiagaraTypeDefinition::GetVec3Def(), AxisParam);
-        return System->GetExposedParameters().IndexOf(AxisVar) != INDEX_NONE;
+        return false;
+    }
+    const FNiagaraVariable AxisVar(FNiagaraTypeDefinition::GetVec3Def(), AxisParam);
+    return System->GetExposedParameters().IndexOf(AxisVar) != INDEX_NONE;
+}
+
+FVector UROPAnimNotifyState_CommonTrail::ComputeLocalSocketAxis(const USceneComponent* TargetMesh, FName StartSocket, FName EndSocket)
+{
+    const FTransform StartWorld = TargetMesh->GetSocketTransform(StartSocket);
+    return StartWorld.InverseTransformPosition(TargetMesh->GetSocketLocation(EndSocket));
+}
+
+bool UROPAnimNotifyState_CommonTrail::TrySpawnBetweenSockets(USceneComponent* TargetMesh, FName StartSocket, FName EndSocket, UNiagaraSystem* System, FActiveTrail& OutTrail)
+{
+    static const FName AxisParam(TEXT("User.TrailAxis"));
+    if (!TargetMesh || !System || StartSocket.IsNone() || EndSocket.IsNone()
+        || !TargetMesh->DoesSocketExist(StartSocket) || !TargetMesh->DoesSocketExist(EndSocket))
+    {
+        return false;
     }
 
-    UNiagaraComponent* TrySpawnBetweenSockets(USceneComponent* TargetMesh, const FName& StartSock, const FName& EndSock, UNiagaraSystem* System)
+    UNiagaraComponent* Comp = UNiagaraFunctionLibrary::SpawnSystemAttached(System, TargetMesh, StartSocket, FVector::ZeroVector, FRotator::ZeroRotator,
+        EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ false);
+    if (!Comp)
     {
-        if (!TargetMesh || !System || StartSock.IsNone() || EndSock.IsNone()
-            || !TargetMesh->DoesSocketExist(StartSock) || !TargetMesh->DoesSocketExist(EndSock))
-        {
-            return nullptr;
-        }
-        // 끝 소켓 위치를 시작 소켓 공간으로 (지금 자세 기준; 칼날이 접히고 펴지는 무기나 촉수 본도 그때 길이로)
-        const FTransform StartWorld = TargetMesh->GetSocketTransform(StartSock);
-        const FVector Axis = StartWorld.InverseTransformPosition(TargetMesh->GetSocketLocation(EndSock));
+        return false;
+    }
 
-        UNiagaraComponent* Comp = UNiagaraFunctionLibrary::SpawnSystemAttached(System, TargetMesh, StartSock, FVector::ZeroVector, FRotator::ZeroRotator,
-            EAttachLocation::KeepRelativeOffset, /*bAutoDestroy*/ true, /*bAutoActivate*/ false);
-        if (Comp)
-        {
-            Comp->SetVariableVec3(AxisParam, Axis);
-            Comp->Activate(true);
-        }
-        return Comp;
+    // 끝 소켓 위치를 시작 소켓 공간으로 (스윙 시작 시점 값. 이후 NotifyTick 이 매 프레임 다시 넘긴다)
+    Comp->SetVariableVec3(AxisParam, ComputeLocalSocketAxis(TargetMesh, StartSocket, EndSocket));
+    Comp->Activate(true);
+
+    OutTrail.Component = Comp;
+    OutTrail.SpanMesh = TargetMesh;
+    OutTrail.SpanStartSocket = StartSocket;
+    OutTrail.SpanEndSocket = EndSocket;
+    return true;
+}
+
+void UROPAnimNotifyState_CommonTrail::UpdateTrailAxis(const FActiveTrail& Trail)
+{
+    static const FName AxisParam(TEXT("User.TrailAxis"));
+    UNiagaraComponent* Comp = Trail.Component.Get();
+    const USceneComponent* SpanMesh = Trail.SpanMesh.Get();
+    if (!Comp || !SpanMesh)
+    {
+        return;
+    }
+    if (SpanMesh->DoesSocketExist(Trail.SpanStartSocket) && SpanMesh->DoesSocketExist(Trail.SpanEndSocket))
+    {
+        Comp->SetVariableVec3(AxisParam, ComputeLocalSocketAxis(SpanMesh, Trail.SpanStartSocket, Trail.SpanEndSocket));
     }
 }
 
-UNiagaraComponent* UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletalMeshComponent* MeshComp, EROPMeshSelectionType Type, UNiagaraSystem* System)
+bool UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletalMeshComponent* MeshComp, EROPMeshSelectionType Type, UNiagaraSystem* System, FActiveTrail& OutTrail)
 {
-    using namespace ROPCommonTrail;
     static const FName BladeStartR(TEXT("FX_WP_Trail_R_1_3"));
     static const FName BladeEndR(TEXT("FX_WP_Trail_R_1_1"));
     static const FName BladeStartL(TEXT("FX_WP_Trail_L_1_3"));
@@ -112,29 +134,26 @@ UNiagaraComponent* UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletal
     const bool bLeft = Type == EROPMeshSelectionType::Weapon_L;
     if (!MeshComp || !System || !(bLeft || Type == EROPMeshSelectionType::Weapon || Type == EROPMeshSelectionType::Weapon_R))
     {
-        return nullptr;
+        return false;
     }
     // 이 방식을 쓰겠다고 User.TrailAxis 를 둔 시스템만 (알레키노 궤적 등 기존 시스템은 그대로)
     if (!HasTrailAxisParam(System))
     {
-        return nullptr;
+        return false;
     }
 
-    auto TrySpawnOnWeaponActor = [&](const AROPWeaponBase* Weapon) -> UNiagaraComponent*
+    auto TrySpawnOnWeaponActor = [&](const AROPWeaponBase* Weapon) -> bool
     {
         USkeletalMeshComponent* Blade = Weapon ? Weapon->GetBladeMeshComponent() : nullptr;
         if (!Blade)
         {
-            return nullptr;
+            return false;
         }
-        if (bLeft)
+        if (bLeft && TrySpawnBetweenSockets(Blade, BladeStartL, BladeEndL, System, OutTrail))
         {
-            if (UNiagaraComponent* C = TrySpawnBetweenSockets(Blade, BladeStartL, BladeEndL, System))
-            {
-                return C;
-            }
+            return true;
         }
-        return TrySpawnBetweenSockets(Blade, BladeStartR, BladeEndR, System);
+        return TrySpawnBetweenSockets(Blade, BladeStartR, BladeEndR, System, OutTrail);
     };
 
     if (const AActor* Owner = MeshComp->GetOwner())
@@ -143,9 +162,9 @@ UNiagaraComponent* UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletal
         if (const UROPEquipmentActorComponent* EquipmentComp = Owner->FindComponentByClass<UROPEquipmentActorComponent>())
         {
             const FGameplayTag SlotTag = bLeft ? ROPGameplayTags::Item_EquipmentSlots_WeaponSub : ROPGameplayTags::Item_EquipmentSlots_Weapons;
-            if (UNiagaraComponent* C = TrySpawnOnWeaponActor(Cast<AROPWeaponBase>(EquipmentComp->GetEquipmentActor(SlotTag))))
+            if (TrySpawnOnWeaponActor(Cast<AROPWeaponBase>(EquipmentComp->GetEquipmentActor(SlotTag))))
             {
-                return C;
+                return true;
             }
         }
 
@@ -163,9 +182,9 @@ UNiagaraComponent* UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletal
             const bool bAttachedLeft = AttachSock.ToString().Contains(TEXT("_L"));
             if (bLeft == bAttachedLeft || AttachedActors.Num() == 1)
             {
-                if (UNiagaraComponent* C = TrySpawnOnWeaponActor(ChildWeapon))
+                if (TrySpawnOnWeaponActor(ChildWeapon))
                 {
-                    return C;
+                    return true;
                 }
             }
         }
@@ -174,17 +193,11 @@ UNiagaraComponent* UROPAnimNotifyState_CommonTrail::SpawnOnWeaponBlade(USkeletal
     // ③ 별도 무기 액터 없이 몸 메시 자체의 변형 팔 등을 휘두르는 몬스터 (BigB 뼈변형: FX_L/R_Hand_03→01 또는 Spark_L/R_Start→End)
     if (bLeft)
     {
-        if (UNiagaraComponent* C = TrySpawnBetweenSockets(MeshComp, TEXT("FX_L_Hand_03"), TEXT("FX_L_Hand_01"), System))
-        {
-            return C;
-        }
-        return TrySpawnBetweenSockets(MeshComp, TEXT("Spark_L_Start"), TEXT("Spark_L_End"), System);
+        return TrySpawnBetweenSockets(MeshComp, TEXT("FX_L_Hand_03"), TEXT("FX_L_Hand_01"), System, OutTrail)
+            || TrySpawnBetweenSockets(MeshComp, TEXT("Spark_L_Start"), TEXT("Spark_L_End"), System, OutTrail);
     }
-    if (UNiagaraComponent* C = TrySpawnBetweenSockets(MeshComp, TEXT("FX_R_Hand_03"), TEXT("FX_R_Hand_01"), System))
-    {
-        return C;
-    }
-    return TrySpawnBetweenSockets(MeshComp, TEXT("Spark_R_Start"), TEXT("Spark_R_End"), System);
+    return TrySpawnBetweenSockets(MeshComp, TEXT("FX_R_Hand_03"), TEXT("FX_R_Hand_01"), System, OutTrail)
+        || TrySpawnBetweenSockets(MeshComp, TEXT("Spark_R_Start"), TEXT("Spark_R_End"), System, OutTrail);
 }
 
 void UROPAnimNotifyState_CommonTrail::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
@@ -200,7 +213,8 @@ void UROPAnimNotifyState_CommonTrail::NotifyBegin(USkeletalMeshComponent* MeshCo
         return;
     }
 
-    UNiagaraComponent* Comp = nullptr;
+    FActiveTrail Trail;
+    bool bSpawned = false;
     FName EffectiveOverride = SocketNameOverride;
 
     // SocketNameOverride가 "FirstSocket~SecondSocket" 형식이면(원작 AnimNotifyState_Trail 변환: 들개 등 촉수 두 본 사이)
@@ -211,18 +225,18 @@ void UROPAnimNotifyState_CommonTrail::NotifyBegin(USkeletalMeshComponent* MeshCo
         {
             EffectiveOverride = FName(*FirstStr);
             // UE Cascade AnimNotifyState_Trail은 FirstSocket=끝(Tip), SecondSocket=뿌리(Base) 관례이므로 뿌리→끝 순서로 전달
-            if (!SecondStr.IsEmpty() && ROPCommonTrail::HasTrailAxisParam(*Found))
+            if (!SecondStr.IsEmpty() && HasTrailAxisParam(*Found))
             {
-                Comp = ROPCommonTrail::TrySpawnBetweenSockets(MeshComp, FName(*SecondStr), EffectiveOverride, *Found);
+                bSpawned = TrySpawnBetweenSockets(MeshComp, FName(*SecondStr), EffectiveOverride, *Found, Trail);
             }
         }
     }
     else
     {
-        Comp = SpawnOnWeaponBlade(MeshComp, MeshSelectionType, *Found);
+        bSpawned = SpawnOnWeaponBlade(MeshComp, MeshSelectionType, *Found, Trail);
     }
 
-    if (!Comp)
+    if (!bSpawned)
     {
         FName Socket;
         USceneComponent* Target = ResolveTarget(MeshComp, MeshSelectionType, EffectiveOverride, Socket);
@@ -230,27 +244,55 @@ void UROPAnimNotifyState_CommonTrail::NotifyBegin(USkeletalMeshComponent* MeshCo
         {
             return;
         }
-        Comp = UNiagaraFunctionLibrary::SpawnSystemAttached(*Found, Target, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
+        Trail.Component = UNiagaraFunctionLibrary::SpawnSystemAttached(*Found, Target, Socket, FVector::ZeroVector, FRotator::ZeroRotator,
             EAttachLocation::KeepRelativeOffset, true);
     }
-    if (Comp)
+    if (Trail.Component.IsValid())
     {
-        Active.FindOrAdd(MeshComp).Add(Comp);
+        Active.FindOrAdd(MeshComp).Add(Trail);
+    }
+}
+
+void UROPAnimNotifyState_CommonTrail::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
+{
+    Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+    if (!MeshComp)
+    {
+        return;
+    }
+    if (TArray<FActiveTrail>* List = Active.Find(MeshComp))
+    {
+        for (int32 Idx = List->Num() - 1; Idx >= 0; --Idx)
+        {
+            const FActiveTrail& Trail = (*List)[Idx];
+            if (Trail.Component.IsValid())
+            {
+                UpdateTrailAxis(Trail);
+            }
+            else
+            {
+                List->RemoveAt(Idx);
+            }
+        }
+        if (List->Num() == 0)
+        {
+            Active.Remove(MeshComp);
+        }
     }
 }
 
 void UROPAnimNotifyState_CommonTrail::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
     Super::NotifyEnd(MeshComp, Animation, EventReference);
-    if (TArray<TWeakObjectPtr<UNiagaraComponent>>* List = Active.Find(MeshComp))
+    if (TArray<FActiveTrail>* List = Active.Find(MeshComp))
     {
         while (List->Num() > 0)
         {
-            TWeakObjectPtr<UNiagaraComponent> C = (*List)[0];
+            const TWeakObjectPtr<UNiagaraComponent> C = (*List)[0].Component;
             List->RemoveAt(0);
             if (C.IsValid())
             {
-                C->Deactivate();  // 새 띠만 멈춘다. 남은 띠는 수명(0.3 s)대로 사라지고 컴포넌트는 자동 파괴
+                C->Deactivate();  // 새 띠만 멈춘다. 남은 띠는 수명대로 사라지고 컴포넌트는 자동 파괴
                 break;
             }
         }

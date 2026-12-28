@@ -10,6 +10,7 @@
 #include "ROPItemProperty.generated.h"
 
 class UROPActionGroupData;
+class UROPActionSetData;
 class UTexture2D;
 /* 아이템 고유 속성 기반 구조체 */
 USTRUCT(BlueprintType)
@@ -69,6 +70,26 @@ public:
        타격의 소모량 = 히트 데이터 ConsumeStaminaPoint + 이 값 x 히트 데이터 ConsumeStaminaRatio */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Stamina", meta = (ClampMin = "0.0"))
     float BaseStaminaCost = 0.f;
+
+    /* 강인도 공격력 : 한 대 때릴 때 강인도를 깎는 양 (히트 데이터의 ToughDamageRatio를 곱한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Tough", meta = (ClampMin = "0.0"))
+    float ToughPower = 1.f;
+};
+
+/* 리전암 관련 속성. 팔의 모습은 AttachActor(AROPLegionArmBase 자식, 소켓 비움), 어빌리티는 GrantAbility로 지정한다 */
+USTRUCT(BlueprintType, DisplayName = "LegionArm")
+struct FROPItemProperty_LegionArm : public FROPItemProperty
+{
+    GENERATED_BODY()
+
+public:
+    /* 이 리전암의 동작 (몽타주, 콤보 표). 자세는 들고 있는 무기를 따르므로 애님 레이어가 없는 동작 데이터를 쓴다 */
+    UPROPERTY(EditDefaultsOnly, Category = "LegionArm")
+    TObjectPtr<UROPActionSetData> ActionSet = nullptr;
+
+    /* 이 리전암의 물리 공격력 (원작 _ItemSlaveArm_array). 아직 피해 계산에 쓰지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float AttackPower = 0.f;
 };
 
 // 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용
@@ -96,9 +117,9 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
     UPROPERTY(EditDefaultsOnly, Category="Item")
     bool bStopMovementWhileUsing = false;
     
-    // 아이템 사용에 대한 애니메이션 정보를 담을 ActionGroup
+    // 아이템 사용에 대한 애니메이션 정보를 담을 동작 데이터 (자세를 바꾸지 않으므로 부모 타입. 기존 ActionGroup 에셋도 넣을 수 있다)
     UPROPERTY(EditDefaultsOnly, Category="Item")
-    TObjectPtr<UROPActionGroupData> ActionGroup = nullptr;
+    TObjectPtr<UROPActionSetData> ActionGroup = nullptr;
     
     // 사용 동작 이름 (액션 그룹 Actions의 키). 비워 두면 어빌리티 기본 이름(UseItem / HoldUseItem)
     // ActionGroup에 없으면 캐릭터의 현재 ActionGroup → CommonMontages에서 같은 이름으로 찾는다

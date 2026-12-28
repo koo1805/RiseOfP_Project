@@ -6,12 +6,19 @@
 #include <GameFramework/HUD.h>
 #include <AttributeSet.h>
 #include <GameplayTagContainer.h>
+#include <FieldNotificationId.h>
 #include <Player/State/ROPPlayerState.h>
 #include <Game/Defines/ROPGameEnums.h>
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
 class UROPViewModelItemAcquired;
+class UROPViewModelBossStatus;
+class UROPViewModelScreenFade;
+class UROPViewModelAlertKill;
+class UROPViewModelHUDVisibility;
+class UROPViewModelMonologue;
+class AROPMonsterBase;
 class UROPViewModelCurrency;
 class UROPViewModelEquipment;
 class UROPViewModelQuickSlot;
@@ -22,6 +29,7 @@ class UROPViewModelListMenu;
 class UROPViewModelTravel;
 class UROPViewModelConfirmPopup;
 class UROPViewModelGameMenu;
+class UROPViewModelSetting;
 class UROPViewModelWindow;
 class UROPWidgetWindow;
 class UROPViewModelUIScreen;
@@ -208,6 +216,20 @@ public:
     void CloseWindow(UROPViewModelWindow* Window);
 #pragma endregion
 
+#pragma region [Setting]
+private:
+    /* 설정 창에서 "타이틀 화면"을 골랐을 때 → 확인 팝업 → ReturnToTitle */
+    void OnSettingReturnToTitleRequested();
+
+    /* 설정 창에서 "게임 종료"를 골랐을 때 → 확인 팝업 → 종료 */
+    void OnSettingQuitGameRequested();
+
+    /* 접속을 정리하고 이 클라이언트만 타이틀 맵으로 나간다 (남은 플레이어는 계속 플레이한다) */
+    void ReturnToTitle();
+
+    void QuitGame();
+#pragma endregion
+
 #pragma region [UI Screen Stack]
 private:
     /**
@@ -252,6 +274,8 @@ private:
     void OnMaxStaminaChanged(const FOnAttributeChangeData& Data);
     void OnFableChanged(const FOnAttributeChangeData& Data);
     void OnMaxFableChanged(const FOnAttributeChangeData& Data);
+    void OnLegionGaugeChanged(const FOnAttributeChangeData& Data);
+    void OnMaxLegionGaugeChanged(const FOnAttributeChangeData& Data);
 
     /* 기절 몽타주가 끝나 자리 잡음(State.Downed.Settled) 태그 변경 → 셀프 소생 안내 갱신 */
     void OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount);
@@ -308,8 +332,47 @@ private:
     /* 지금 단계가 전멸이면 위젯 연출을 한 번 시작한다 */
     void RefreshWipePresentation();
 
+    /* 처치 알림 뷰모델의 bPlaying이 바뀜 → 나오는 동안 HUD를 전부 숨긴다 (알림을 언제 띄울지는 뷰모델이 GameState를 보고 정한다) */
+    void OnKillAlertPlayingChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+
     /* 남은 시간을 매 틱 갱신해야 하는 동안에만 Tick을 켠다 (화면 중앙 카운트다운 또는 출발 카운트다운) */
     void RefreshTickEnabled();
+#pragma endregion
+
+#pragma region [Boss Status]
+public:
+    /**
+     * 내가 대상에게 피해를 줬다 (컨트롤러가 서버의 알림을 받아 부른다. 조작 중인 클라이언트에서만).
+     * 대상이 지금 보스면 보스 체력바의 숫자에 더하고 true. 아니면 아무것도 하지 않고 false (머리 위 체력바가 처리한다).
+     * 숫자가 떠 있는 동안(BossDamageShowTime) 또 주면 더하고, 시간이 지나면 지운다
+     */
+    bool NotifyBossDamageDealt(AActor* Target, float Damage);
+
+private:
+    /**
+     * 보스 체력바용 뷰모델 채우기 (인게임 GameState를 구독하는 동안)
+     *  - 현재 보스가 바뀌면(스폰·제거·페이즈 교체) 그 보스 ASC의 체력·최대 체력 변화를 구독하고 이름·체력을 넣는다
+     *  - 보일지 여부 : 현재 보스가 있고, 보스방 입장이 안쪽 도착 단계(보스가 깨어나는 시점) 이후이거나 보스전 단계일 때
+     */
+    void OnCurrentBossChanged(AROPMonsterBase* NewBoss);
+    void OnBossEntryChanged();
+
+    /* 보스 페이즈 전환 암전이 켜지거나 꺼짐 → 화면 암전 뷰모델에 넣는다 (화면 페이드 위젯이 보고 화면을 가린다) */
+    void OnBossPhaseBlackoutChanged(bool bBlackout);
+
+    /* 보스의 체력 변화를 구독 / 해제 */
+    void BindBoss(AROPMonsterBase* NewBoss);
+    void UnbindBoss();
+    void HandleBossHealthChanged(const FOnAttributeChangeData& Data);
+
+    /* 보스의 지금 체력·최대 체력을 뷰모델에 넣는다 */
+    void RefreshBossHealth();
+
+    /* 보스 체력바를 보일지 다시 정한다 */
+    void RefreshBossStatusVisible();
+
+    /* 준 피해 숫자를 지운다 (시간 만료·보스 교체) */
+    void ClearBossDealtDamage();
 #pragma endregion
 
 #pragma region [Departure Info]
@@ -389,6 +452,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<UROPViewModelGameMenu> GameMenuViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelSetting> SettingViewModel;
     
     /* 인벤토리 내용 (HUD와 같은 수명. 창이 닫혀 있어도 항목 이벤트를 받아 캐시를 최신으로 유지한다) */
     UPROPERTY()
@@ -412,6 +478,21 @@ private:
     UPROPERTY()
     TObjectPtr<UROPViewModelItemAcquired> ItemAcquiredViewModel;
 
+    UPROPERTY()
+    TObjectPtr<UROPViewModelBossStatus> BossStatusViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelScreenFade> ScreenFadeViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelAlertKill> AlertKillViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelHUDVisibility> HUDVisibilityViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelMonologue> MonologueViewModel;
+
 private:
     /* 지금 UI 전용 입력 모드를 걸어 둔 상태인지 (이 HUD가 건 것만 되돌린다) */
     bool bUIInputModeApplied = false;
@@ -431,6 +512,20 @@ private:
 
     /* 구독 중인 인게임 GameState */
     TWeakObjectPtr<AROPGSInGame> BoundInGameState;
+
+    /* 인게임 GameState의 현재 보스·보스방 입장 구독 핸들 */
+    FDelegateHandle CurrentBossChangedHandle;
+    FDelegateHandle BossEntryChangedHandle;
+    FDelegateHandle BossPhaseBlackoutChangedHandle;
+
+    /* 체력을 구독 중인 보스와 그 ASC, 구독 핸들 */
+    TWeakObjectPtr<AROPMonsterBase> BoundBoss;
+    TWeakObjectPtr<UAbilitySystemComponent> BoundBossAbilitySystemComponent;
+    FDelegateHandle BossHealthChangedHandle;
+    FDelegateHandle BossMaxHealthChangedHandle;
+
+    /* 보스에게 준 피해 숫자를 지우는 타이머 */
+    FTimerHandle BossDamageExpireTimerHandle;
 
     /* 구독 중인 로비 GameState */
     TWeakObjectPtr<AROPGSLobby> BoundLobbyGameState;
@@ -528,6 +623,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 ESC 메뉴 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGameMenu::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName GameMenuViewModelName = TEXT("GameMenu");
+
+    /* 위젯이 전역 컬렉션에서 설정 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetSetting::SettingViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName SettingViewModelName = TEXT("Setting");
     
     /* 위젯이 전역 컬렉션에서 인벤토리 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetInventory::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
@@ -553,6 +652,35 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName ItemAcquiredViewModelName = TEXT("ItemAcquired");
 
+    /* 위젯이 전역 컬렉션에서 보스 상태 뷰모델을 찾을 때 쓰는 이름 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName BossStatusViewModelName = TEXT("BossStatus");
+
+    /* 위젯이 전역 컬렉션에서 화면 암전 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetScreenFade::FadeViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName ScreenFadeViewModelName = TEXT("ScreenFade");
+
+    /* 위젯이 전역 컬렉션에서 처치 알림 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetAlertKill::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName AlertKillViewModelName = TEXT("AlertKill");
+
+    /* 메인 HUD 위젯이 전역 컬렉션에서 HUD 숨김 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGameHUD::HUDVisibilityViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName HUDVisibilityViewModelName = TEXT("HUDVisibility");
+
+    /* 자막 위젯이 전역 컬렉션에서 대사 자막 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetMonologue::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName MonologueViewModelName = TEXT("Monologue");
+
+    /* 보스에게 준 피해 숫자가 떠 있는 시간 (초). 그 안에 또 주면 더한다 (원작 UIDT_Time Show_Damage = 3) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Boss", meta = (ClampMin = "0.1"))
+    float BossDamageShowTime = 3.f;
+
+    /* 보스를 잡은 뒤 처치 알림이 뜨기까지의 시간(초). 처치 알림 뷰모델에 넘긴다. 원작 영상(1초 간격)으로 잰 약 4초 : 보스가 쓰러지는 동작이 끝난 뒤에 뜬다.
+       알림(5.25초)까지 여유 구간(UROPCoopRules::ClearCelebrateTime) 안에 들어가야 귀환 카운트다운과 겹치지 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Boss", meta = (ClampMin = "0.0", Units = "Seconds"))
+    float KillAlertDelay = 4.f;
+
     /* 창 이름(ESC 메뉴 버튼의 WidgetName) → 창 위젯 클래스. 예 : Equipment → UIW_Equipment, Inventory → UIW_Inventory */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
     TMap<FName, TSoftClassPtr<UROPWidgetWindow>> WindowClasses;
@@ -560,6 +688,24 @@ protected:
     /* 창을 올릴 뷰포트 Z 순서 (메인 HUD 위젯 = 0보다 위) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
     int32 WindowZOrder = 10;
+
+    /* 설정 창 "타이틀 화면"으로 나갈 맵 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    TSoftObjectPtr<UWorld> TitleMap;
+
+    /* "타이틀 화면" 확인 팝업 제목 / 문구 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    FText ReturnToTitlePopupTitle;
+
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting", meta = (MultiLine = "true"))
+    FText ReturnToTitlePopupMessage;
+
+    /* "게임 종료" 확인 팝업 제목 / 문구 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    FText QuitGamePopupTitle;
+
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting", meta = (MultiLine = "true"))
+    FText QuitGamePopupMessage;
 
     /* 목록 메뉴 설명 문구에 씌우는 리치 텍스트 형식 ({0} = 설명, 스타일 이름은 UIDT_TextStyle 행). 설명이 비어 있으면 씌우지 않는다 */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ListMenu")

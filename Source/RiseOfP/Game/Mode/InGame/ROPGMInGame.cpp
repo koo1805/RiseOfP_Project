@@ -10,8 +10,16 @@
 #include <Data/Coop/ROPCoopRules.h>
 #include <Data/Coop/ROPCoopSettings.h>
 #include <AbilitySystemBlueprintLibrary.h>
+#include <AbilitySystemComponent.h>
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
+#include <LevelObject/BossGate/ROPBossGate.h>
+#include <Game/Components/ROPBossEncounterComponent.h>
+#include <Character/ROPCharacterBase.h>
+#include <Components/SceneComponent.h>
+#include <GameFramework/PlayerState.h>
+#include <EngineUtils.h>
+#include <Engine/PlayerStartPIE.h>
 
 #if WITH_EDITOR
 #include <Settings/LevelEditorPlaySettings.h>
@@ -26,6 +34,8 @@ AROPGMInGame::AROPGMInGame()
 {
     GameStateClass = AROPGSInGame::StaticClass();
     GameSessionClass = AROPGameSession::StaticClass();
+
+    BossEncounterComponent = CreateDefaultSubobject<UROPBossEncounterComponent>(TEXT("BossEncounterComponent"));
 }
 
 bool AROPGMInGame::IsAcceptingNewPlayers() const
@@ -55,7 +65,21 @@ void AROPGMInGame::SetInGamePhase(EROPInGamePhase NewPhase)
 {
     if (AROPGSInGame* InGameGS = GetInGameGameState())
     {
+        /* 보스전이 끝나는 단계(전멸·클리어·중단)로 가면 진행 중이던 보스 페이즈 전환도 그만둔다
+           (전멸 화면 위로 암전이 걸리거나, 끝난 판에 다음 보스가 나오지 않게) */
+        if (NewPhase != EROPInGamePhase::Exploring && NewPhase != EROPInGamePhase::BossFight)
+        {
+            BossEncounterComponent->CancelPhaseTransition();
+        }
+
         InGameGS->SetInGamePhase(NewPhase);
+
+        /* 탐험이 끝나면(보스전·전멸·클리어 등) 진행 중이던 보스방 입장 내용도 비운다 (막이 열린 채 남지 않게).
+           단계를 바꾼 뒤에 비운다 : 먼저 비우면 "입장도 아니고 보스전도 아닌" 순간이 생겨 보스 체력바가 깜빡이고 보스 음악이 다시 시작된다 */
+        if (NewPhase != EROPInGamePhase::Exploring && InGameGS->GetBossEntry().IsValid())
+        {
+            InGameGS->ClearBossEntry();
+        }
     }
 }
 
@@ -69,7 +93,8 @@ bool AROPGMInGame::ReturnToHotel(EROPInGamePhase ReasonPhase)
 {
     const EROPInGamePhase Phase = GetInGamePhase();
     if (Phase == EROPInGamePhase::Wiped || 
-        Phase == EROPInGamePhase::Cleared || 
+        Phase == EROPInGamePhase::Cleared ||
+        Phase == EROPInGamePhase::Returning ||
         Phase == EROPInGamePhase::Aborted)
     {
         /* 이미 복귀 중 */
@@ -85,6 +110,7 @@ bool AROPGMInGame::ReturnToHotel(EROPInGamePhase ReasonPhase)
     GetWorldTimerManager().ClearTimer(ArrivalTimeoutHandle);
     ClearAllDownedCountdown();
     GetWorldTimerManager().ClearTimer(WipeReturnTimerHandle);
+    GetWorldTimerManager().ClearTimer(ClearCelebrateTimerHandle);
     GetWorldTimerManager().ClearTimer(ClearReturnTimerHandle);
     SetInGamePhase(ReasonPhase);
 
@@ -136,6 +162,12 @@ void AROPGMInGame::InitGameState()
 void AROPGMInGame::StartPlay()
 {
     Super::StartPlay();
+
+    BindBossGates();
+
+    /* 마지막 페이즈 보스까지 죽으면 클리어 */
+    BossEncounterComponent->OnAllBossesDefeated.AddUObject(this, &ThisClass::NotifyBossDefeated);
+    BossEncounterComponent->OnPhaseSwapping.AddUObject(this, &ThisClass::HandleBossPhaseSwapping);
 
     /* seamless로 들어왔는데 아직 아무도 로드를 끝내지 못했으면 여기서 대기를 시작한다. */
     BeginWaitingPlayers();
@@ -204,6 +236,23 @@ void AROPGMInGame::Logout(AController* Exiting)
         UpdateArrivalCount();
         TryStartExpedition();
         return;
+    }
+
+    /* 막에 상호작용한 플레이어가 나가면 진행 중이던 보스방 입장을 취소한다 (PlayerState는 Super::Logout 뒤에는 쓸 수 없다) */
+    if (const AROPGSInGame* InGameGS = GetInGameGameState())
+    {
+        const FROPBossEntry& BossEntry = InGameGS->GetBossEntry();
+        if (BossEntry.IsValid() && Exiting && BossEntry.Initiator == Exiting->PlayerState)
+        {
+            ROP_LOG(LogROPGame, Log, TEXT("Boss entry : initiator left"));
+            EndBossEntry(true);
+        }
+        else if (BossEntry.IsValid() && Exiting && BossEntryParticipants.Remove(TWeakObjectPtr<APlayerState>(Exiting->PlayerState.Get())) > 0)
+        {
+            /* 기다리던 플레이어가 나갔다 → 그 사람은 기다리지 않는다 */
+            ROP_LOG(LogROPGame, Log, TEXT("Boss entry : follower left"));
+            TryFinishBossEntry();
+        }
     }
 
     Super::Logout(Exiting);
@@ -440,10 +489,40 @@ void AROPGMInGame::SpawnArrivedPlayer(APlayerController* PC)
     }
 
     /* 엔진 기본 입장 처리와 같은 조건(관전자 시작·관전 강제·리스폰 가능) */
-    if (!bStartPlayersAsSpectators && !MustSpectate(PC) && PlayerCanRestart(PC))
+    if (bStartPlayersAsSpectators || MustSpectate(PC) || !PlayerCanRestart(PC))
     {
-        RestartPlayer(PC);
+        return;
     }
+
+#if WITH_EDITOR
+    /* 에디터의 "여기서 플레이" : 모든 플레이어의 시작 지점이 클릭한 한 점(APlayerStartPIE)이 된다.
+       여러 명을 같은 점에 한꺼번에 스폰하면 겹쳐서 스폰에 실패하거나(로딩 화면에서 멈춤) 머신마다 다르게 밀려난다
+       → 먼저 스폰된 인원 수만큼 옆으로 벌려 세운다 (0, +1, -1, +2, -2 … 칸). 맵에 놓인 시작 지점을 쓰는 정식 흐름은 그대로 */
+    if (const AActor* StartSpot = FindPlayerStart(PC); StartSpot && StartSpot->IsA<APlayerStartPIE>())
+    {
+        int32 SpawnedCount = 0;
+        for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+        {
+            const APlayerController* OtherPC = It->Get();
+            if (OtherPC && OtherPC != PC && OtherPC->GetPawn())
+            {
+                ++SpawnedCount;
+            }
+        }
+
+        const float SlotSpacing = 120.f;
+        const int32 Slot = (SpawnedCount + 1) / 2;
+        const float Side = (SpawnedCount % 2 == 1) ? 1.f : -1.f;
+
+        const FRotator StartRotation(0.f, StartSpot->GetActorRotation().Yaw, 0.f);
+        const FVector StartLocation = StartSpot->GetActorLocation() + StartRotation.RotateVector(FVector::RightVector) * (Slot * SlotSpacing * Side);
+
+        RestartPlayerAtTransform(PC, FTransform(StartRotation, StartLocation));
+        return;
+    }
+#endif
+
+    RestartPlayer(PC);
 }
 
 #pragma region [Coop Rules]
@@ -495,8 +574,9 @@ void AROPGMInGame::OnWatchedPlayerStateRemoved(APlayerState* PlayerState)
 
 void AROPGMInGame::OnWatchedPlayerLifeStateChanged(AROPPlayerState* PlayerState, EROPPlayerLifeState NewState, EROPPlayerLifeState OldState)
 {
-    /* 클리어 중에 쓰러지면 바로 일으킨다 (기절 Ability가 시작되는 도중이므로 다음 틱에) */
-    if (NewState == EROPPlayerLifeState::Downed && GetInGamePhase() == EROPInGamePhase::Cleared)
+    /* 클리어 뒤(여유 구간·귀환 카운트다운)에 쓰러지면 바로 일으킨다 (기절 Ability가 시작되는 도중이므로 다음 틱에) */
+    const EROPInGamePhase CurrentPhase = GetInGamePhase();
+    if (NewState == EROPPlayerLifeState::Downed && (CurrentPhase == EROPInGamePhase::Cleared || CurrentPhase == EROPInGamePhase::Returning))
     {
         TWeakObjectPtr<AROPPlayerState> WeakPlayerState = PlayerState;
         GetWorldTimerManager().SetTimerForNextTick([this, WeakPlayerState]()
@@ -504,6 +584,12 @@ void AROPGMInGame::OnWatchedPlayerLifeStateChanged(AROPPlayerState* PlayerState,
             RevivePlayer(WeakPlayerState.Get());
         });
         return;
+    }
+
+    /* 보스전 중에 플레이어가 쓰러졌다 → 보스가 한마디 할 수 있다 */
+    if (NewState == EROPPlayerLifeState::Downed && CurrentPhase == EROPInGamePhase::BossFight)
+    {
+        BossEncounterComponent->NotifyMonologueEvent(EROPBossMonologueEvent::PlayerDowned);
     }
 
     EvaluateWipe();
@@ -643,10 +729,35 @@ void AROPGMInGame::BeginClear()
 
     ClearAllDownedCountdown();
 
-    /* 단계를 먼저 바꾼다 (클라이언트가 귀환 카운트다운을 띄우고, 이후 쓰러지는 플레이어도 자동으로 일으킨다) */
+    /* 단계를 먼저 바꾼다 (클라이언트가 처치 알림을 띄우고, 이후 쓰러지는 플레이어도 자동으로 일으킨다) */
     SetInGamePhase(EROPInGamePhase::Cleared);
 
     ReviveAllDownedPlayers();
+
+    /* 여유 구간 : 귀환 카운트다운은 이 시간이 지난 뒤에 시작한다 */
+    const float CelebrateTime = InGameGS->GetCoopRules()->ClearCelebrateTime;
+    ROP_LOG(LogROPGame, Log, TEXT("Clear : return countdown starts in %.1fs"), CelebrateTime);
+
+    if (CelebrateTime > 0.f)
+    {
+        GetWorldTimerManager().SetTimer(ClearCelebrateTimerHandle, this, &ThisClass::BeginClearReturn, CelebrateTime, false);
+    }
+    else
+    {
+        BeginClearReturn();
+    }
+}
+
+void AROPGMInGame::BeginClearReturn()
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || InGameGS->GetInGamePhase() != EROPInGamePhase::Cleared)
+    {
+        return;
+    }
+
+    /* 단계가 바뀌면 클라이언트가 귀환 카운트다운을 띄운다 (마감 = 이 단계 시작 시각 + ClearReturnDelay) */
+    SetInGamePhase(EROPInGamePhase::Returning);
 
     const float ReturnDelay = InGameGS->GetCoopRules()->ClearReturnDelay;
     ROP_LOG(LogROPGame, Log, TEXT("Clear : returning to hotel in %.1fs"), ReturnDelay);
@@ -706,6 +817,212 @@ void AROPGMInGame::OnClearReturnTimer()
 }
 #pragma endregion
 
+#pragma region [Boss Entry]
+void AROPGMInGame::BindBossGates()
+{
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return;
+    }
+
+    int32 NumGates = 0;
+    for (TActorIterator<AROPBossGate> It(World); It; ++It)
+    {
+        It->OnInteracted.AddUObject(this, &ThisClass::HandleBossGateInteracted);
+        It->OnEntryStageReached.AddUObject(this, &ThisClass::HandleBossGateEntryStageReached);
+        It->OnEntryFinished.AddUObject(this, &ThisClass::HandleBossGateEntryFinished);
+        ++NumGates;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss gates bound : %d"), NumGates);
+}
+
+void AROPGMInGame::HandleBossGateInteracted(AROPBossGate* Gate, AController* Interactor)
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    APlayerState* InteractorState = Interactor ? Interactor->PlayerState.Get() : nullptr;
+    if (!InGameGS || !Gate || !InteractorState)
+    {
+        return;
+    }
+
+    /* 클라이언트가 본 안내와 달라졌을 수 있다 → 서버 기준으로 다시 확인한다 */
+    const EROPBossGateEntryCheck Check = Gate->CheckEntry();
+    if (Check != EROPBossGateEntryCheck::Ready)
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("Boss entry refused : Gate[%s] Player[%s] Reason[%s]"),
+            *GetNameSafe(Gate), *InteractorState->GetPlayerName(), AROPBossGate::EntryCheckToString(Check));
+        return;
+    }
+
+    FROPBossEntry NewEntry;
+    NewEntry.Gate = Gate;
+    NewEntry.Initiator = InteractorState;
+    InGameGS->SetBossEntry(NewEntry);
+    BossFightGate = Gate;
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss entry started : Gate[%s] Player[%s]"), *GetNameSafe(Gate), *InteractorState->GetPlayerName());
+
+    /* 보스를 미리 세워 둔다 (등장 동작의 대기 구간에서 기다린다). 입장이 취소되면 EndBossEntry에서 없앤다 */
+    BossEncounterComponent->SpawnBoss();
+
+    /* 전원에게 입장 동작을 시킨다 (서버가 발동, 각자의 클라이언트도 실행).
+       누른 플레이어 = 막을 걸어서 통과, 나머지 = 무릎 꿇고 기다리다 안쪽에서 등장 (OptionalObject2 = 등장할 자리 컴포넌트) */
+    BossEntryParticipants.Reset();
+
+    const TArray<USceneComponent*> AppearPoints = Gate->GetAppearPoints();
+    int32 FollowerCount = 0;
+    bool bWalkerStarted = false;
+    for (APlayerState* PlayerState : InGameGS->PlayerArray)
+    {
+        if (!PlayerState || PlayerState->IsInactive() || PlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        APawn* Pawn = PlayerState->GetPawn();
+        if (!Pawn)
+        {
+            continue;
+        }
+
+        const bool bWalker = PlayerState == InteractorState;
+
+        FGameplayEventData EventData;
+        EventData.EventTag = bWalker ? ROPGameplayTags::Event_Character_BossEntry_Walk : ROPGameplayTags::Event_Character_BossEntry_Follow;
+        EventData.Instigator = Interactor->GetPawn();
+        EventData.Target = Pawn;
+        EventData.OptionalObject = Gate;
+        if (!bWalker && !AppearPoints.IsEmpty())
+        {
+            /* 맵에 놓인 막의 컴포넌트라 클라이언트에서도 같은 것을 가리킨다 (자리가 모자라면 돌려 쓴다) */
+            EventData.OptionalObject2 = AppearPoints[FollowerCount++ % AppearPoints.Num()];
+        }
+        UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Pawn, EventData.EventTag, EventData);
+
+        /* 입장 동작 Ability는 이벤트를 받는 즉시 서버에서 발동한다. 발동한 플레이어만 참가자로 센다 (끝났다는 알림을 기다릴 대상) */
+        const UAbilitySystemComponent* PlayerASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Pawn);
+        if (PlayerASC && PlayerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_BossEntry))
+        {
+            BossEntryParticipants.Add(TWeakObjectPtr<APlayerState>(PlayerState));
+            bWalkerStarted |= bWalker;
+        }
+        else
+        {
+            ROP_LOG(LogROPGame, Warning, TEXT("Boss entry : entry ability did not start (Player[%s] %s)"),
+                *PlayerState->GetPlayerName(), bWalker ? TEXT("walker") : TEXT("follower"));
+        }
+    }
+
+    /* 통과하는 플레이어가 시작하지 못했으면 단계를 넘길 사람이 없다 → 취소 (기다리던 플레이어는 입장이 사라진 것을 보고 일어난다) */
+    if (!bWalkerStarted)
+    {
+        EndBossEntry(true);
+    }
+}
+
+void AROPGMInGame::HandleBossGateEntryStageReached(AROPBossGate* Gate, EROPBossEntryStage Stage)
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !Gate || InGameGS->GetBossEntry().Gate != Gate)
+    {
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss entry stage : Gate[%s] Stage[%s]"), *GetNameSafe(Gate), *UEnum::GetValueAsString(Stage));
+
+    InGameGS->SetBossEntryStage(Stage);
+
+    /* 통과자가 안쪽에 도착했다 → 보스에게 쫓을 대상(접속한 전원의 캐릭터)을 알려 준다. 등장 대기 중이던 보스가 깨어난다 */
+    if (Stage == EROPBossEntryStage::WalkerInside)
+    {
+        TArray<AROPCharacterBase*> Targets;
+        for (APlayerState* PlayerState : InGameGS->PlayerArray)
+        {
+            if (!PlayerState || PlayerState->IsInactive() || PlayerState->IsOnlyASpectator())
+            {
+                continue;
+            }
+
+            if (AROPCharacterBase* PlayerCharacter = Cast<AROPCharacterBase>(PlayerState->GetPawn()))
+            {
+                Targets.Add(PlayerCharacter);
+            }
+        }
+
+        BossEncounterComponent->EngageBoss(Targets);
+    }
+}
+
+void AROPGMInGame::HandleBossGateEntryFinished(
+AROPBossGate* Gate, AActor* Participant, bool bCancelled)
+{
+    const AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !Gate || InGameGS->GetBossEntry().Gate != Gate)
+    {
+        return;
+    }
+
+    const APawn* ParticipantPawn = Cast<APawn>(Participant);
+    APlayerState* ParticipantState = ParticipantPawn ? ParticipantPawn->GetPlayerState() : nullptr;
+    const bool bWalker = ParticipantState && ParticipantState == InGameGS->GetBossEntry().Initiator;
+
+    BossEntryParticipants.Remove(TWeakObjectPtr<APlayerState>(ParticipantState));
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss entry participant done : Player[%s] %s Result[%s] Remaining[%d]"),
+        ParticipantState ? *ParticipantState->GetPlayerName() : TEXT("None"), bWalker ? TEXT("walker") : TEXT("follower"),
+        bCancelled ? TEXT("cancelled") : TEXT("finished"), BossEntryParticipants.Num());
+
+    /* 통과가 끊겼으면 입장 전체를 취소한다. 기다리던 플레이어가 끊긴 것은 그 사람만 빠진다 */
+    if (bWalker && bCancelled)
+    {
+        EndBossEntry(true);
+        return;
+    }
+
+    TryFinishBossEntry();
+}
+
+void AROPGMInGame::TryFinishBossEntry()
+{
+    /* 접속을 끊은 플레이어는 기다리지 않는다 */
+    BossEntryParticipants.RemoveAll([](const TWeakObjectPtr<APlayerState>& PlayerState) { return !PlayerState.IsValid(); });
+
+    if (BossEntryParticipants.IsEmpty())
+    {
+        EndBossEntry(false);
+    }
+}
+
+void AROPGMInGame::EndBossEntry(bool bCancelled)
+{
+    AROPGSInGame* InGameGS = GetInGameGameState();
+    if (!InGameGS || !InGameGS->GetBossEntry().IsValid())
+    {
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss entry ended : Gate[%s] Result[%s]"), *GetNameSafe(InGameGS->GetBossEntry().Gate), bCancelled ? TEXT("cancelled") : TEXT("finished"));
+
+    BossEntryParticipants.Reset();
+
+    /* 전원의 입장 동작이 끝났다 → 보스전 (취소됐으면 탐험 그대로). 입장 내용은 단계를 바꾼 뒤에 비운다 (SetInGamePhase 주석 참고) */
+    if (!bCancelled && GetInGamePhase() == EROPInGamePhase::Exploring)
+    {
+        SetInGamePhase(EROPInGamePhase::BossFight);
+    }
+
+    InGameGS->ClearBossEntry();
+
+    /* 취소됐으면 미리 세워 둔 보스를 없앤다 */
+    if (bCancelled)
+    {
+        BossEncounterComponent->DespawnBoss();
+    }
+}
+#pragma endregion
+
 #pragma region [Test Commands]
 void AROPGMInGame::ROPForceStart()
 {
@@ -733,12 +1050,12 @@ void AROPGMInGame::ROPSetPhase(const FString& PhaseName)
     EROPInGamePhase NewPhase;
     if (!ParseInGamePhase(PhaseName, NewPhase))
     {
-        ROP_LOG(LogROPGame, Warning, TEXT("ROPSetPhase : unknown phase [%s] (WaitingPlayers / Exploring / BossFight / Wiped / Cleared / Aborted)"), *PhaseName);
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPSetPhase : unknown phase [%s] (WaitingPlayers / Exploring / BossFight / Wiped / Cleared / Returning / Aborted)"), *PhaseName);
         return;
     }
 
-    /* 클리어는 자동 부활·귀환 타이머까지 같이 (단계만 바꾸면 호텔로 가지 않는다) */
-    if (NewPhase == EROPInGamePhase::Cleared)
+    /* 클리어는 자동 부활·여유 구간·귀환 타이머까지 같이 (단계만 바꾸면 호텔로 가지 않는다) */
+    if (NewPhase == EROPInGamePhase::Cleared || NewPhase == EROPInGamePhase::Returning)
     {
         NotifyBossDefeated();
         return;
@@ -754,7 +1071,7 @@ void AROPGMInGame::ROPReturnToHotel(const FString& ReasonPhaseName)
     EROPInGamePhase ReasonPhase = EROPInGamePhase::Wiped;
     if (!ReasonPhaseName.IsEmpty() && !ParseInGamePhase(ReasonPhaseName, ReasonPhase))
     {
-        ROP_LOG(LogROPGame, Warning, TEXT("ROPReturnToHotel : unknown phase [%s] (Wiped / Cleared / Aborted)"), *ReasonPhaseName);
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPReturnToHotel : unknown phase [%s] (Wiped / Returning / Aborted)"), *ReasonPhaseName);
         return;
     }
 
@@ -786,6 +1103,14 @@ void AROPGMInGame::ROPForceClear()
 #endif
 }
 
+void AROPGMInGame::ROPEndBossEntry()
+{
+#if !UE_BUILD_SHIPPING
+    ROP_LOG(LogROPGame, Log, TEXT("ROPEndBossEntry"));
+    EndBossEntry(true);
+#endif
+}
+
 bool AROPGMInGame::ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& OutPhase)
 {
     const UEnum* PhaseEnum = StaticEnum<EROPInGamePhase>();
@@ -801,6 +1126,62 @@ bool AROPGMInGame::ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& O
         }
     }
     return false;
+}
+#pragma endregion
+
+#pragma region [Boss Phase Reset]
+void AROPGMInGame::HandleBossPhaseSwapping()
+{
+    const AROPGSInGame* InGameGS = GetInGameGameState();
+    const AROPBossGate* Gate = BossFightGate.Get();
+    if (!InGameGS || !Gate)
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Boss phase reset skipped : no boss gate remembered"));
+        return;
+    }
+
+    TArray<USceneComponent*> ResetPoints = Gate->GetResetPoints();
+    ResetPoints.RemoveAll([](const USceneComponent* Point) { return Point == nullptr; });
+    if (ResetPoints.IsEmpty())
+    {
+        return;
+    }
+
+    int32 PlayerCount = 0;
+    for (APlayerState* PlayerState : InGameGS->PlayerArray)
+    {
+        if (!PlayerState || PlayerState->IsInactive() || PlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        AROPCharacterBase* PlayerCharacter = Cast<AROPCharacterBase>(PlayerState->GetPawn());
+        if (!PlayerCharacter)
+        {
+            continue;
+        }
+
+        /* 자리는 접속 순서대로 (자리가 모자라면 돌려 쓴다). 옮기는 것은 그 플레이어의 Ability가 한다 (서버가 발동, 본인 클라이언트도 실행).
+           맵에 놓인 막의 컴포넌트라 클라이언트에서도 같은 것을 가리킨다 */
+        USceneComponent* ResetPoint = ResetPoints[PlayerCount++ % ResetPoints.Num()];
+
+        FGameplayEventData EventData;
+        EventData.EventTag = ROPGameplayTags::Event_Character_BossPhaseReset;
+        EventData.Instigator = PlayerCharacter;
+        EventData.Target = PlayerCharacter;
+        EventData.OptionalObject = ResetPoint;
+        UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(PlayerCharacter, EventData.EventTag, EventData);
+
+        const UAbilitySystemComponent* PlayerASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(PlayerCharacter);
+        const bool bStarted = PlayerASC && PlayerASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_BossPhaseReset);
+        if (!bStarted)
+        {
+            ROP_LOG(LogROPGame, Warning, TEXT("Boss phase reset : reset ability did not start (Player[%s] Point[%s])"),
+                *PlayerState->GetPlayerName(), *GetNameSafe(ResetPoint));
+        }
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Boss phase reset : Gate[%s] Players[%d]"), *GetNameSafe(Gate), PlayerCount);
 }
 #pragma endregion
 

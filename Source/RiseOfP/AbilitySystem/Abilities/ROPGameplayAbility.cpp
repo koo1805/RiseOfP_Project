@@ -291,6 +291,14 @@ void UROPGameplayAbility::EndByMoveInput()
     EndAbilityNormally();
 }
 
+void UROPGameplayAbility::EndByGuardInput()
+{
+    ROP_COMBO_NET_LOG(GetAvatarActorFromActorInfo(), TEXT("GuardCancel end ability=%s"), *GetName());
+
+    /* EndByMoveInput과 같다. 몽타주는 태스크가 어빌리티 종료와 함께 멈춘다 (몽타주의 블렌드 아웃 시간을 따른다) */
+    EndAbilityNormally();
+}
+
 #pragma endregion
 
 #pragma region[Stamina Regen Block]

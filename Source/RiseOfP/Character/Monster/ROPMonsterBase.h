@@ -8,6 +8,7 @@
 #include <Character/Interface/ROPTargetLockInterface.h>
 #include <GenericTeamAgentInterface.h>
 #include <Character/Defines/ROPCharacterStructs.h>
+#include <Character/Defines/ROPCharacterEnums.h>
 #include <AI/Defines/ROPAIEnums.h>
 #include "ROPMonsterBase.generated.h"
 
@@ -103,8 +104,19 @@ public:
     UBehaviorTree* GetBehaviorTree() const { return BehaviorTree; }
     EROPMonsterInitialBehavior GetInitialBehavior() const { return InitialBehavior; }
 
+    /* 화면에 보이는 이름 (보스 체력바 등). BP 기본값이라 클라이언트도 같은 값을 갖는다 */
+    UFUNCTION(BlueprintPure, Category = "Character")
+    const FText& GetDisplayName() const { return DisplayName; }
+
+    /* 종족 (원작 _npc_kind). BP 기본값이라 클라이언트도 같은 값을 갖는다 */
+    UFUNCTION(BlueprintPure, Category = "Character")
+    EROPMonsterKind GetMonsterKind() const { return MonsterKind; }
+
     float GetReturnDistance() const { return ReturnDistance; }
     float GetRoamRadius() const { return RoamRadius; }
+
+    /* 대상 주변에 다른 몬스터가 몇 마리 있으면 물러날지 (스탯 테이블의 PassiveAllyCount). 0이면 물러나지 않는다 */
+    int32 GetPassiveAllyCount() const;
 private:
     /* 복귀 거리 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Return", meta = (AllowPrivateAccess))
@@ -160,6 +172,14 @@ private:
     /* 처음 생성됐을 때 하는 행동. AI 컨트롤러가 BT를 시작할 때 블랙보드 키(InitialBehavior)에 넣는다. 배치된 인스턴스에서 바꿀 수 있다. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI", meta = (AllowPrivateAccess))
     EROPMonsterInitialBehavior InitialBehavior = EROPMonsterInitialBehavior::Opening;
+
+    /* 화면에 보이는 이름 (보스 체력바 등) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character", meta = (AllowPrivateAccess))
+    FText DisplayName;
+
+    /* 종족 (원작 NPCInfo의 _npc_kind). 보스 처치 알림이 이 값으로 아이콘을 고른다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character", meta = (AllowPrivateAccess))
+    EROPMonsterKind MonsterKind = EROPMonsterKind::None;
 
     /* 몬스터의 기본 스탯 초기화 정보 */
     UPROPERTY(EditDefaultsOnly, Category = "AbilitySystem", meta = (AllowPrivateAccess))

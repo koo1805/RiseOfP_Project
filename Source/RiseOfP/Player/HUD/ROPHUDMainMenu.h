@@ -139,9 +139,9 @@ private:
 #pragma endregion
 
 private:
-    /* 아무 키를 누른 뒤 트는 메뉴 음악 (MU_MS_Title_DLC_Cue). UROPBGMSubsystem으로 튼다 */
+    /* 아무 키를 누른 뒤 트는 메뉴 음악 : BGM 표(DT_BGM)의 행 이름 (원작 행 TitleD1_P = MU_MS_Title_DLC_Cue). UROPSoundSubsystem으로 튼다 */
     UPROPERTY(EditDefaultsOnly, Category = "MainMenu|Sound")
-    TObjectPtr<USoundBase> MenuMusic;
+    FName MenuMusicName = TEXT("TitleD1_P");
 
     /* 접속할 때 음악이 사라지는 시간 */
     UPROPERTY(EditDefaultsOnly, Category = "MainMenu|Sound", meta = (ClampMin = "0"))

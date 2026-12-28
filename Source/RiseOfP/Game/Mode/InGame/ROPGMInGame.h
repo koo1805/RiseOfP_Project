@@ -11,6 +11,9 @@ class AROPGSInGame;
 class AROPPlayerState;
 class APlayerState;
 class UROPCoopRules;
+class AROPBossGate;
+class UROPBossEncounterComponent;
+class AController;
 enum class EROPPlayerLifeState : uint8;
 
 /**
@@ -31,7 +34,8 @@ enum class EROPPlayerLifeState : uint8;
  *  - 생존 상태 변경·플레이어 추가·제거·퇴장 때마다 다시 검사한다 (게이지는 소생으로만 줄어 생존 상태 변경으로 충분)
  *
  * 클리어 (보스 처치, 서버) :
- *  - NotifyBossDefeated → Cleared 단계 → 쓰러진 플레이어를 모두 일으킨다(게이지 차감 없음) → ClearReturnDelay 뒤 호텔로 이동
+ *  - NotifyBossDefeated → Cleared 단계(여유 구간 ClearCelebrateTime. 쓰러진 플레이어를 모두 일으킨다, 게이지 차감 없음)
+ *    → Returning 단계(귀환 카운트다운 ClearReturnDelay) → 호텔로 이동
  *  - 클리어 중에 다시 쓰러진 플레이어도 바로 일으킨다
  *
  * 전원 퇴장 (서버) :
@@ -77,7 +81,7 @@ public:
     UFUNCTION(Exec)
     void ROPSetPhase(const FString& PhaseName);
 
-    /* 호텔로 복귀. 이유 단계 Wiped(기본) / Cleared / Aborted */
+    /* 호텔로 복귀. 이유 단계 Wiped(기본) / Returning / Aborted */
     UFUNCTION(Exec)
     void ROPReturnToHotel(const FString& ReasonPhaseName = TEXT("Wiped"));
 
@@ -88,6 +92,10 @@ public:
     /* 지금 바로 보스를 잡은 것처럼 클리어 처리 (자동 부활 → 귀환 카운트다운 → 호텔). 탐험·보스전일 때만 */
     UFUNCTION(Exec)
     void ROPForceClear();
+
+    /* 진행 중인 보스방 입장을 취소한다 (시험용. 입장 동작 중인 플레이어는 그대로 동작을 마친다) */
+    UFUNCTION(Exec)
+    void ROPEndBossEntry();
 
 private:
     /* 짧은 이름(BossFight)으로 단계를 찾는다. 없으면 false */
@@ -166,10 +174,79 @@ private:
     FTimerHandle WipeReturnTimerHandle;
 #pragma endregion
 
+#pragma region [Boss Entry]
+    /*
+     * 보스방 입장 (탐험 중, 서버)
+     *  - 플레이어가 막에 상호작용하면 막(AROPBossGate)이 OnInteracted를 낸다. GameMode는 시작할 때 월드의 막을 찾아 구독해 둔다
+     *  - 받으면 입장할 수 있는지 다시 확인(AROPBossGate::CheckEntry : 탐험 단계, 진행 중인 입장 없음, 접속한 전원이 쓰러지지 않고 모임 범위 안)
+     *  - 통과하면 GameState에 입장 내용(막, 누른 플레이어, 단계 Approaching)을 넣고 전원에게 입장 동작 이벤트를 보낸다
+     *    (누른 플레이어 = Event.Character.BossEntry.Walk → UROPGA_BossEntryWalk, 나머지 = .Follow → UROPGA_BossEntryFollow)
+     *  - 통과 Ability가 몽타주 노티파이를 받아 막에 알리면(OnEntryStageReached) 단계를 넘긴다 → 복제 → 각 머신의 막이 WallOpen 동안 열린다
+     *  - 각자의 입장 동작이 끝날 때마다(OnEntryFinished) 참가자에서 뺀다. 전원이 끝나면 입장을 끝내고 보스전(BossFight)으로 바꾼다
+     *  - 통과가 끊기거나 누른 플레이어가 접속을 끊으면 취소한다 (탐험 그대로)
+     */
+public:
+    /* 서버 전용: 진행 중인 보스방 입장을 끝낸다. 취소가 아니면 보스전 단계로 바꾼다 (bCancelled = 끝까지 가지 못하고 취소 → 탐험 그대로) */
+    UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "InGame|BossEntry")
+    void EndBossEntry(bool bCancelled);
+
+private:
+    /* 월드의 막을 찾아 상호작용 이벤트를 구독한다 (StartPlay에서 한 번) */
+    void BindBossGates();
+
+    /* 플레이어가 막에 상호작용했다 → 조건을 확인하고 입장을 시작한다 */
+    void HandleBossGateInteracted(AROPBossGate* Gate, AController* Interactor);
+
+    /* 입장이 어느 단계에 닿았다 → GameState의 단계를 넘긴다 */
+    void HandleBossGateEntryStageReached(AROPBossGate* Gate, EROPBossEntryStage Stage);
+
+    /* 플레이어 한 명의 입장 동작이 끝났다 → 참가자에서 빼고, 전원이 끝났으면 입장을 끝낸다 */
+    void HandleBossGateEntryFinished(AROPBossGate* Gate, AActor* Participant, bool bCancelled);
+
+    /* 남은 참가자가 없으면 입장을 끝낸다 (→ 보스전) */
+    void TryFinishBossEntry();
+
+private:
+    /* 입장 동작이 아직 끝나지 않은 플레이어 */
+    TArray<TWeakObjectPtr<APlayerState>> BossEntryParticipants;
+#pragma endregion
+
+#pragma region [Boss Encounter]
+    /*
+     * 보스 스폰·깨우기·제거 (서버). 실제 일은 보스 관리 컴포넌트가 하고, GameMode는 언제 부를지만 정한다
+     *  - 보스방 입장이 시작되면 SpawnBoss (플레이어가 막을 통과하는 동안 보스는 등장 동작의 대기 구간에서 기다린다)
+     *  - 통과자가 안쪽에 도착하면(WalkerInside) EngageBoss : 접속한 전원을 보스가 쫓을 대상으로 알려 준다 (보스가 깨어나 등장 동작을 한다)
+     *  - 입장이 취소되면 DespawnBoss
+     *  - 보스가 죽으면 컴포넌트가 다음 페이즈를 스폰하고, 마지막 페이즈까지 죽으면 OnAllBossesDefeated → NotifyBossDefeated(클리어)
+     */
+public:
+    UROPBossEncounterComponent* GetBossEncounterComponent() const { return BossEncounterComponent; }
+
+private:
+    /*
+     * 보스 페이즈 전환 중 플레이어 다시 세우기 (서버)
+     *  - 컴포넌트가 보스를 바꾸는 순간(화면이 검다) : 접속한 전원에게 입장에 쓴 막의 안쪽 자리(AROPBossGate::GetResetPoints)를
+     *    하나씩 배정해 이벤트(Event.Character.BossPhaseReset, OptionalObject = 자리 컴포넌트)를 보낸다
+     *  - 실제로 옮기고 행동·이동을 막았다 푸는 것은 각 플레이어의 UROPGA_BossPhaseReset이 한다
+     */
+    void HandleBossPhaseSwapping();
+
+
+private:
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPBossEncounterComponent> BossEncounterComponent;
+
+    /* 이번 보스전에 들어올 때 쓴 막 (입장이 끝난 뒤에도 기억한다. 페이즈 전환 때 플레이어를 다시 세울 자리를 여기서 얻는다) */
+    TWeakObjectPtr<AROPBossGate> BossFightGate;
+#pragma endregion
+
 #pragma region [Clear]
 private:
-    /* 클리어 : Cleared 단계로 바꾸고, 쓰러진 플레이어를 일으키고, 복귀 대기 뒤 호텔로 */
+    /* 클리어 : Cleared 단계로 바꾸고, 쓰러진 플레이어를 일으키고, 여유 시간(ClearCelebrateTime) 뒤 귀환 카운트다운으로 */
     void BeginClear();
+
+    /* 여유 시간이 끝났다 → Returning 단계로 바꾸고 ClearReturnDelay 뒤 호텔로 */
+    void BeginClearReturn();
 
     /* 쓰러진(기절) 플레이어를 모두 일으킨다 (소생 이벤트를 직접 보내 게이지를 쓰지 않는다) */
     void ReviveAllDownedPlayers();
@@ -180,6 +257,9 @@ private:
     void OnClearReturnTimer();
 
 private:
+    /* 클리어 직후 여유 시간 타이머 (Cleared 단계) */
+    FTimerHandle ClearCelebrateTimerHandle;
+
     FTimerHandle ClearReturnTimerHandle;
 #pragma endregion
 
