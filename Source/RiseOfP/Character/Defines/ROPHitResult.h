@@ -8,6 +8,7 @@
 
 // 전방 선언
 struct FROPHurtboxQueryHit;
+struct FGameplayCueParameters;
 
 /*  Hit Task가 공격 판정에 성공하면 이 구조체를 하나 만듬
     피격 방향/데미지/리액션/검증 로그는 이 구조체만 봄
@@ -32,6 +33,12 @@ public:
     // 대상 액터가 아직 유효한지 (사망 여부 확인 X)
     bool IsValid() const { return Target.IsValid(); }
 
+    // 공격이 날아온 위치 (투사체 = 투사체 위치 / 근접 = 공격자 위치) -> 알 수 없으면 false
+    bool GetAttackOrigin(FVector& OutOrigin) const;
+
+    // 피격 Cue의 공통 값 (위치 / 방향 / 공격자)
+    void SetCueParameters(FGameplayCueParameters& OutParameters) const;
+
 #pragma region[Actor]
     // 맞은 액터
     UPROPERTY()
@@ -44,6 +51,12 @@ public:
     // 무엇으로 때렸는지 (Attacker는 언제나 캐릭터라서 무기인지 리전암인지 구분되지 않는다)
     UPROPERTY(BlueprintReadOnly, Category = "Hit")
     EROPHitSource HitSource = EROPHitSource::Default;
+
+    // 몬스터가 쏜 투사체인지 -> 공격자가 사라진 뒤에도 강인도 계산에 사용
+    bool bMonsterProjectile = false;
+
+    // 투사체 위치 (근접은 비워 둠)
+    TOptional<FVector> ProjectileOrigin;
 #pragma endregion
 
 #pragma region[Hit Info]

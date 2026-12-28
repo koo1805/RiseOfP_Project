@@ -50,6 +50,10 @@ protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 
+public:
+    // 겹침 판정이 있는 투사체만 틱
+    virtual void Tick(float DeltaTime) override;
+
 private:
     // 발사 순간의 값 보관
     void InitProjectile(const FROPProjectileLaunchParams& Params);
@@ -57,8 +61,14 @@ private:
     // 터짐 : 폭발 판정 -> 사라짐
     void Explode();
 
-    // 판정 하나를 지금 위치에서 처리
-    void ApplyHitInfo(const FROPProjectileHitInfo& HitInfo);
+    // 겹침 판정 : 지난 틱 위치 -> 지금 위치
+    void CheckOverlap();
+
+    // 판정 하나를 처리 -> 맞은 대상이 있으면 true (FromTransform : 겹침 판정의 시작 위치)
+    bool ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform);
+
+    // 겹침 판정으로 지금 (다시) 맞을 수 있는 대상인지
+    bool CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const;
 
     // 데미지 스펙 -> 데미지 0이면 빈 핸들 (맞음 처리는 계속)
     FGameplayEffectSpecHandle MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const;
@@ -78,4 +88,18 @@ private:
     FGameplayEffectSpecHandle DamageSpecTemplate;
 
     FTimerHandle LifeTimerHandle;
+
+    // 겹침 판정 기록 (대상별)
+    struct FOverlapHitRecord
+    {
+        double LastHitTime = 0.0;
+        int32 HitCount = 0;
+    };
+    TMap<TWeakObjectPtr<AActor>, FOverlapHitRecord> OverlapHitRecords;
+
+    // 지난 틱 위치
+    FTransform PrevTransform = FTransform::Identity;
+
+    uint8 bMonsterAttacker : 1 = false;
+    uint8 bExploded : 1 = false;
 };

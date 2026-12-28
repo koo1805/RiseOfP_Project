@@ -6,6 +6,7 @@
 #include <AbilitySystem/Abilities/Common/ROPGA_ComboAttackBase.h>
 #include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <Character/ROPCharacterBase.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
@@ -39,7 +40,11 @@ namespace
 AROPProjectileBase::AROPProjectileBase()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = false;
+    // 겹침 판정은 캐릭터 본이 갱신된 뒤에
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
+    PrimaryActorTick.TickGroup = TG_PostPhysics;
+
     bReplicates = false;
 
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("RootComponent")));
@@ -85,11 +90,27 @@ void AROPProjectileBase::BeginPlay()
     const float LifeTime = FMath::Max(ProjectileData->LifeTime, 0.01f);
     GetWorldTimerManager().SetTimer(LifeTimerHandle, this, &ThisClass::Explode, LifeTime, false);
 
+    PrevTransform = GetActorTransform();
+
+    const bool bHasOverlapHit = ProjectileData->HitInfos.ContainsByPredicate([](const FROPProjectileHitInfo& HitInfo)
+        {
+            return EROPProjectileHitTiming::Overlap == HitInfo.Timing;
+        });
+    SetActorTickEnabled(bHasOverlapHit);
+
     if (IsProjectileDebugEnabled())
     {
         UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f)"),
             *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw);
     }
+}
+
+void AROPProjectileBase::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    CheckOverlap();
+    PrevTransform = GetActorTransform();
 }
 
 void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params)
@@ -103,6 +124,8 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
     {
         return;
     }
+
+    bMonsterAttacker = (nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>());
 
     // 속성은 히트 데이터에 속성 타입이 있을 때만 계산에 들어감
     AttackPower.Physical = AttackerASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
@@ -122,11 +145,25 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
 
 void AROPProjectileBase::Explode()
 {
+    if (bExploded)
+    {
+        return;
+    }
+
+    bExploded = true;
+    GetWorldTimerManager().ClearTimer(LifeTimerHandle);
+    SetActorTickEnabled(false);
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Explode : %s (Data : %s, HitTargets : %d)"), *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), OverlapHitRecords.Num());
+    }
+
     for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
     {
         if (EROPProjectileHitTiming::Explode == HitInfo.Timing)
         {
-            ApplyHitInfo(HitInfo);
+            ApplyHitInfo(HitInfo, GetActorTransform());
         }
     }
 
@@ -134,7 +171,29 @@ void AROPProjectileBase::Explode()
     SetLifeSpan(1.0f);
 }
 
-void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
+void AROPProjectileBase::CheckOverlap()
+{
+    if (bExploded || nullptr == ProjectileData)
+    {
+        return;
+    }
+
+    bool bAnyHit = false;
+    for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
+    {
+        if (EROPProjectileHitTiming::Overlap == HitInfo.Timing && ApplyHitInfo(HitInfo, PrevTransform))
+        {
+            bAnyHit = true;
+        }
+    }
+
+    if (bAnyHit && ProjectileData->bExplodeOnCharacterHit)
+    {
+        Explode();
+    }
+}
+
+bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform)
 {
     UWorld* World = GetWorld();
     const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(this);
@@ -143,26 +202,32 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
     {
         UE_LOG(LogROPAbility, Warning, TEXT("Projectile : skill hit row not found (%s, Data : %s)"),
             *HitInfo.SkillHitRowName.ToString(), *GetNameSafe(ProjectileData));
-        return;
+        return false;
     }
 
     if (false == ROPHitTarget::CanHitOpponent(SkillHitRow))
     {
-        return;
+        return false;
     }
 
     const bool bDebug = IsProjectileDebugEnabled();
-    const FVector Center = GetActorLocation();
+    const bool bOverlap = (EROPProjectileHitTiming::Overlap == HitInfo.Timing);
+    const double Now = World->GetTimeSeconds();
 
-    // 1. 판정 도형
+    // 공격이 날아온 위치 (폭발은 지금 위치와 같음)
+    const FVector AttackOrigin = FromTransform.GetLocation();
+
+    // 1. 판정 도형 (겹침 판정은 지난 틱 도형에서 Sweep -> 빠르게 날아도 건너뛰지 않음, Box는 Sweep 없음)
     TArray<FROPHitCheckWorldShape> WorldShapes;
+    TArray<FROPHitCheckWorldShape> FromShapes;
     for (const FROPProjectileShape& Shape : HitInfo.Shapes)
     {
         WorldShapes.Add(Shape.BuildWorldShape(GetActorTransform()));
+        FromShapes.Add(Shape.BuildWorldShape(FromTransform));
 
         if (bDebug)
         {
-            ROPHitCheck::DrawShape(World, WorldShapes.Last(), FColor::Red, 1.0f);
+            ROPHitCheck::DrawShape(World, WorldShapes.Last(), FColor::Red, bOverlap ? 0.0f : 1.0f);
         }
     }
 
@@ -172,6 +237,11 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
     for (TActorIterator<AROPCharacterBase> It(World); It; ++It)
     {
         AActor* Target = *It;
+        if (bOverlap && false == CanOverlapHit(HitInfo, Target, Now))
+        {
+            continue;
+        }
+
         UROPHurtboxComponent* Hurtbox = ROPHitTarget::GetHittableHurtbox(Attacker.Get(), AttackerTeam, Target, true);
         if (nullptr == Hurtbox)
         {
@@ -183,10 +253,11 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
 
         // 도형이 여러 개여도 대상당 1회 -> 앞 도형 우선
         FROPHurtboxQueryHit QueryHit;
-        const bool bHit = WorldShapes.ContainsByPredicate([&HurtboxShapes, &QueryHit](const FROPHitCheckWorldShape& Shape)
-            {
-                return ROPHitCheck::QueryHurtbox(Shape, nullptr, HurtboxShapes, QueryHit);
-            });
+        bool bHit = false;
+        for (int32 Index = 0; Index < WorldShapes.Num() && false == bHit; ++Index)
+        {
+            bHit = ROPHitCheck::QueryHurtbox(WorldShapes[Index], bOverlap ? &FromShapes[Index] : nullptr, HurtboxShapes, QueryHit);
+        }
         if (false == bHit)
         {
             continue;
@@ -204,7 +275,7 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         }
 
         FHitResult BlockHit;
-        const FVector OcclusionStart = Center + FVector::UpVector * ProjectileData->OcclusionStartHeight;
+        const FVector OcclusionStart = AttackOrigin + FVector::UpVector * ProjectileData->OcclusionStartHeight;
         if (ProjectileData->bCheckOcclusion && ROPHitTarget::IsBlockedByWall(World, OcclusionStart, QueryHit.ImpactPoint, Attacker.Get(), Target, BlockHit))
         {
             if (bDebug)
@@ -219,8 +290,10 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         HitResult.SetFromQueryHit(QueryHit);
         HitResult.Target = Target;
         HitResult.Attacker = Attacker;
+        HitResult.bMonsterProjectile = bMonsterAttacker;
+        HitResult.ProjectileOrigin = AttackOrigin;
         HitResult.TargetTransform = Target->GetActorTransform();
-        HitResult.HitServerTime = World->GetTimeSeconds();
+        HitResult.HitServerTime = Now;
         HitResult.SkillHitRowName = HitInfo.SkillHitRowName;
 
         ROPHitTarget::SetHitZone(HitResult, Hurtbox);
@@ -229,7 +302,14 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         const FVector DirectionToAttack = (EROPHitDirectionBasis::HitPosition == SkillHitRow->HitDirectionBasis)
             ? HitResult.ImpactPoint - HitResult.TargetTransform.GetLocation()
             : FVector::ZeroVector;
-        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, Center);
+        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, AttackOrigin);
+
+        if (bOverlap)
+        {
+            FOverlapHitRecord& Record = OverlapHitRecords.FindOrAdd(Target);
+            Record.LastHitTime = Now;
+            ++Record.HitCount;
+        }
     }
 
     // 3. 전달
@@ -244,6 +324,31 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
 
         DeliverHit(HitResult, SkillHitRow);
     }
+
+    return false == HitResults.IsEmpty();
+}
+
+bool AROPProjectileBase::CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const
+{
+    const FOverlapHitRecord* Record = OverlapHitRecords.Find(Target);
+    if (nullptr == Record)
+    {
+        return true;
+    }
+
+    // 다단 히트가 아니면 한 번만
+    if (HitInfo.HitInterval <= 0.0f)
+    {
+        return false;
+    }
+
+    // 최대 횟수 (0 = 제한 없음)
+    if (HitInfo.MaxHitCount > 0 && Record->HitCount >= HitInfo.MaxHitCount)
+    {
+        return false;
+    }
+
+    return Now - Record->LastHitTime >= HitInfo.HitInterval;
 }
 
 FGameplayEffectSpecHandle AROPProjectileBase::MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const

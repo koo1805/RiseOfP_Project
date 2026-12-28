@@ -10,6 +10,7 @@ UENUM(BlueprintType)
 enum class EROPProjectileHitTiming : uint8
 {
     Explode,    // 터지는 순간 1회
+    Overlap,    // 닿는 동안 -> 간격마다 다시 맞음 (간격 0이면 대상당 1회)
 };
 
 // 투사체 위치 기준 판정 도형 (Box / Sphere만 사용)
@@ -51,6 +52,14 @@ struct RISEOFP_API FROPProjectileHitInfo
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     EROPProjectileHitTiming Timing = EROPProjectileHitTiming::Explode;
 
+    // 다단 히트 간격 -> 0이면 대상당 1회
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "Timing == EROPProjectileHitTiming::Overlap", EditConditionHides, ClampMin = "0", Units = "s"))
+    float HitInterval = 0.0f;
+
+    // 대상당 최대 횟수 -> 0이면 제한 없음 (간격이 0보다 클 때만)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "Timing == EROPProjectileHitTiming::Overlap && HitInterval > 0", EditConditionHides, ClampMin = "0"))
+    int32 MaxHitCount = 0;
+
     // 도형이 여러 개 겹쳐도 대상당 1회
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     TArray<FROPProjectileShape> Shapes;
@@ -74,9 +83,13 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     TArray<FROPProjectileHitInfo> HitInfos;
 
+    // 캐릭터를 맞히면 수명이 남아도 바로 터짐 (겹침 판정용)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
+    uint8 bExplodeOnCharacterHit : 1 = false;
+
     // 폭발 중심과 맞은 점 사이가 벽에 막히면 맞지 않음
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
-    bool bCheckOcclusion = true;
+    uint8 bCheckOcclusion : 1 = true;
 
     // 벽 검사를 시작하는 높이 (바닥에서 터지는 투사체가 바닥에 막히지 않게)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "bCheckOcclusion", Units = "cm"))

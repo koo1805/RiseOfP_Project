@@ -412,7 +412,7 @@ float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, cons
 
     // 공격자 강인도 공격력 : 몬스터는 항상 깨짐 / 플레이어는 들고 있는 무기의 ToughPower (무기가 없으면 1)
     const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Attacker.Get());
-    if (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>())
+    if (HitResult.bMonsterProjectile || (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>()))
     {
         return AlwaysBreakToughDamage;
     }
@@ -540,12 +540,7 @@ void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSk
     }
 
     FGameplayCueParameters CueParameters;
-    CueParameters.Instigator = HitResult.Attacker.Get();
-    CueParameters.EffectCauser = HitResult.Attacker.Get();
-
-    // FX : 조건만 보낸다 (어느 FX를 띄울지는 각 클라이언트가 고름) -> 맞은 지점 / 공격 쪽 방향 / 세기 / 공격 종류
-    CueParameters.Location = HitResult.ImpactPoint;
-    CueParameters.Normal = HitResult.DirectionToAttack;
+    HitResult.SetCueParameters(CueParameters);
 
     if (bPlayFx)
     {
