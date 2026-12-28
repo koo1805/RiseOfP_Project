@@ -26,3 +26,15 @@ struct FROPMarkComboLinkExtension : public FROPComboLinkExtension
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (Categories = "State.Mark"))
     FGameplayTag RequiredMarkTag;
 };
+
+/**
+ * 콤보 연결의 확장 데이터 : 이 연결은 퍼펫 스트링의 줄이 대상에 맞았을 때만 넘어간다 (FROPComboLink::Extension에 넣는다).
+ *
+ * 맞았는지는 서버가 정하므로, 이 확장이 붙은 몽타주 끝 연결은 서버가 정해 클라이언트에 알린다 (UROPGA_PuppetString).
+ * 같은 동작에 이 확장이 없는 몽타주 끝 연결을 아래에 두면 빗나갔을 때 그쪽(실패 동작)으로 간다. 값은 없다.
+ */
+USTRUCT(BlueprintType)
+struct FROPWireHitComboLinkExtension : public FROPComboLinkExtension
+{
+    GENERATED_BODY()
+};

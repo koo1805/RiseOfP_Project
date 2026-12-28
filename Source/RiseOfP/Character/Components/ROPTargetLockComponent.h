@@ -74,6 +74,9 @@ public:
      */
     AActor* FindAttackTarget() const;
 
+    /* 소유 캐릭터의 앞쪽 HalfAngle(도)·Radius(cm) 안에서 가장 가까운 잠금 가능 대상. 잠금 대상은 따로 보지 않는다. 모든 머신에서 쓸 수 있다 */
+    AActor* FindNearestTargetInFront(float Radius, float HalfAngle) const;
+
 public:
     /* 잠금 대상이 바뀌었을 때 (모든 머신, 그 머신이 아는 값 기준) */
     FROPOnLockedTargetChanged OnLockedTargetChanged;

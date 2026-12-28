@@ -2,6 +2,7 @@
 
 
 #include "ROPGameplayFunctionLibrary.h"
+#include <Camera/ROPPlayerCameraManager.h>
 #include <Character/ROPCharacterBase.h>
 #include <Character/Player/ROPPlayerCharacter.h>
 #include <Character/Monster/ROPMonsterBase.h>
@@ -555,6 +556,19 @@ AROPHUD* UROPGameplayFunctionLibrary::GetROPHUD(const AActor* Actor)
     }
 
     return nullptr;
+}
+
+AROPPlayerCameraManager* UROPGameplayFunctionLibrary::GetROPPlayerCameraManager(const AActor* Actor)
+{
+    const APlayerController* Controller = Cast<APlayerController>(Actor);
+
+    // Character/Pawn을 전달한 경우
+    if (const APawn* Pawn = Cast<APawn>(Actor))
+    {
+        Controller = Pawn->GetController<APlayerController>();
+    }
+
+    return Controller && Controller->IsLocalController() ? Cast<AROPPlayerCameraManager>(Controller->PlayerCameraManager) : nullptr;
 }
 
 bool UROPGameplayFunctionLibrary::IsDownedOrDead(const AActor* Actor)

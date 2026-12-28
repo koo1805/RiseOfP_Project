@@ -22,6 +22,7 @@ class UROPInteractorComponent;
 class UROPHeadTagComponent;
 class AROPGameStateBase;
 class AROPHUD;
+class AROPPlayerCameraManager;
 class USkeletalMeshComponent;
 struct FAnimNotifyEventReference;
 struct FROPItemProperty_Weapon;
@@ -111,6 +112,13 @@ public:
      */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static AROPHUD* GetROPHUD(const AActor* Actor);
+
+    /**
+     * Pawn, Controller에서 카메라 매니저를 찾아서 반환 (연출 카메라, 화면 흔들림)
+     * 화면은 조작 중인 머신에만 있으므로, 그 머신이 아니면(서버의 원격 플레이어, 다른 클라이언트의 캐릭터) nullptr
+     */
+    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
+    static AROPPlayerCameraManager* GetROPPlayerCameraManager(const AActor* Actor);
 
     /**
      * 가해자가 대상의 앞(앞쪽 반원)에 있으면 State.FallDirection.Front, 뒤에 있으면 Back.

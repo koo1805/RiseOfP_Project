@@ -53,6 +53,9 @@ protected:
     /* 근접 타격 한 번으로 사라지는 공격력 버프는 리전암 피해에 들어가지 않으므로 지우지도 않는다 */
     virtual void ConsumeMeleeHitBuffs() override {}
 
+    /* 서버 : 지금 동작의 ConsumeGauge만큼 게이지를 뺀다. 타격 판정이 없는 팔은 자기가 정한 순간에 부른다 (퍼펫 스트링 = 줄을 쏠 때) */
+    void ConsumeLegionGauge();
+
 private:
     /* 그 동작의 게이지 비용. 비용 속성이 없으면 nullptr */
     const FROPActionProperty_LegionGaugeCost* FindGaugeCost(const FGameplayAbilityActorInfo* ActorInfo, const FName& ActionName) const;

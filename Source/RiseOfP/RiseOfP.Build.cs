@@ -36,6 +36,7 @@ public class RiseOfP : ModuleRules
 
         PrivateDependencyModuleNames.AddRange(new string[]
         {
+            "CableComponent",
             "GameplayTasks",
             "NetCore",
             "Niagara",

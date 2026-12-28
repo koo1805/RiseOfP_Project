@@ -3,6 +3,7 @@
 
 #include "ROPPlayerController.h"
 #include <AbilitySystemInterface.h>
+#include <Camera/ROPPlayerCameraManager.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/DamageType.h>
 #include <Kismet/KismetMathLibrary.h>
@@ -21,6 +22,9 @@
 #include <EngineUtils.h>
 
 #include <Item/Components/ROPInventoryManagerComponent.h>
+#include <Item/Data/ROPItemData.h>
+#include <Item/Data/Property/ROPItemProperty.h>
+#include <Item/Subsystem/ROPItemSubsystem.h>
 #include <Player/HUD/ROPHUD.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 #include <Character/Components/ROPHeadTagComponent.h>
@@ -30,6 +34,11 @@
 #include <NiagaraSystem.h>
 
 #pragma region [Member Functions]
+AROPPlayerController::AROPPlayerController()
+{
+    PlayerCameraManagerClass = AROPPlayerCameraManager::StaticClass();
+}
+
 void AROPPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
@@ -574,6 +583,38 @@ void AROPPlayerController::ROPAddFable(float Amount)
 
     ClientMessage(FString::Printf(TEXT("ROPAddFable : %+.0f -> Fable %.0f / %.0f (%d / %d units)"),
         Amount, PlayerSet->GetFable(), PlayerSet->GetMaxFable(), PlayerSet->GetFableUnits(), PlayerSet->GetMaxFableUnits()));
+#endif
+}
+
+void AROPPlayerController::ROPEquipItem(const FString& ItemAssetName)
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPEquipItem %s"), *ItemAssetName)))
+    {
+        return;
+    }
+
+    const FPrimaryAssetId ItemId = UROPItemData::MakeItemId(FName(*ItemAssetName));
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState);
+    UROPItemSubsystem* ItemSubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UROPItemSubsystem>() : nullptr;
+    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->LoadItemDataSync(ItemId) : nullptr;
+    const FROPItemProperty_Equippable* Equippable = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Equippable>() : nullptr;
+    if (nullptr == Inventory || nullptr == Equippable || Equippable->AllowedEquipmentSlots.IsEmpty())
+    {
+        ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s is not an equippable item"), *ItemAssetName));
+        return;
+    }
+
+    if (nullptr == Inventory->FindEntryByItemId(ItemId))
+    {
+        Inventory->AddItem(ItemId);
+    }
+
+    /* AddItem이 목록을 바꾸므로 항목은 그 뒤에 찾는다 */
+    const FROPInventoryEntry* Entry = Inventory->FindEntryByItemId(ItemId);
+    const FGameplayTag SlotTag = Equippable->AllowedEquipmentSlots.First();
+    const bool bEquipped = Entry && Inventory->EquipItem(Entry->EntryId, SlotTag);
+    ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s -> %s (%s)"), *ItemAssetName, *SlotTag.ToString(), bEquipped ? TEXT("equipped") : TEXT("failed")));
 #endif
 }
 

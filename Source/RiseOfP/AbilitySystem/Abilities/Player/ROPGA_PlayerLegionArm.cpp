@@ -72,6 +72,11 @@ void UROPGA_PlayerLegionArm::OnHitWindowOpened(int32 HitIndex, const FROPSkillHi
 {
     Super::OnHitWindowOpened(HitIndex, SkillHitRow);
 
+    ConsumeLegionGauge();
+}
+
+void UROPGA_PlayerLegionArm::ConsumeLegionGauge()
+{
     const FName ActionName = GetCurrentActionName();
     const FROPActionProperty_LegionGaugeCost* Cost = FindGaugeCost(GetCurrentActorInfo(), ActionName);
     UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
