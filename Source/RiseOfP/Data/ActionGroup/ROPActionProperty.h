@@ -34,3 +34,21 @@ struct FROPActionProperty_FableCost : public FROPActionProperty
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fable", meta = (ClampMin = "0", ClampMax = "6"))
     int32 ConsumeUnits = 1;
 };
+
+/**
+ * 리전암 게이지 비용 (원작 SkillInfo._require_slave_magazine_point, SkillHitInfo._consume_slave_magazine)
+ *  - RequireGauge : 시작하거나 다음 동작으로 넘어갈 때 게이지가 이만큼 있어야 한다
+ *  - ConsumeGauge : 타격 판정이 열릴 때(주먹이 나가는 순간) 서버가 이만큼 뺀다. 맞았는지와 상관없다
+ * 이 속성이 없는 동작 = 게이지 없이 쓸 수 있다
+ */
+USTRUCT(BlueprintType, DisplayName = "Legion Gauge Cost")
+struct FROPActionProperty_LegionGaugeCost : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float RequireGauge = 0.f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float ConsumeGauge = 0.f;
+};

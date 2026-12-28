@@ -26,6 +26,7 @@ class USkeletalMeshComponent;
 struct FAnimNotifyEventReference;
 struct FROPItemProperty_Weapon;
 struct FROPItemProperty_WeaponInfo;
+struct FROPItemProperty_LegionArm;
 
 /**
  * 게임플레이 시스템에서 공통으로 사용하는 유틸리티 함수 라이브러리
@@ -53,6 +54,9 @@ public:
 
     /* 지금 든 무기의 정보 속성 (가드 감소율 등). 없으면 nullptr (C++ 전용) */
     static const FROPItemProperty_WeaponInfo* GetEquippedWeaponInfo(const AActor* Actor);
+
+    /* 지금 장착한 리전암의 속성 (동작 데이터, 공격력). 없거나 아이템 데이터가 아직 로드되지 않았으면 nullptr (C++ 전용) */
+    static const FROPItemProperty_LegionArm* GetEquippedLegionArmProperty(const AActor* Actor);
 
     /* Pawn, Controller, PlayerState등의 참조관계에서 ActionGroupComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")

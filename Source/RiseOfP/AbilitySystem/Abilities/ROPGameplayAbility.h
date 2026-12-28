@@ -325,8 +325,9 @@ protected:
     /**
      * 아바타의 액션 그룹 컴포넌트에서 동작 이름에 해당하는 몽타주를 찾는다. 없으면 nullptr.
      * (현재 액션 그룹 → 공용 몽타주 순으로 찾는다. 무기에 따라 같은 동작 이름이 다른 몽타주가 된다)
+     * 액션 그룹이 아닌 동작 데이터를 쓰는 어빌리티(리전암)는 자식에서 바꾼다.
      */
-    UAnimMontage* FindActionMontage(const FName& ActionName) const;
+    virtual UAnimMontage* FindActionMontage(const FName& ActionName) const;
 #pragma endregion
 
 public:

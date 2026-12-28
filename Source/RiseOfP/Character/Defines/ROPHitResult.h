@@ -40,6 +40,10 @@ public:
     // 때린 액터 -> 공격자 위치 기준 피격 방향에 사용
     UPROPERTY()
     TWeakObjectPtr<AActor> Attacker;
+
+    // 무엇으로 때렸는지 (Attacker는 언제나 캐릭터라서 무기인지 리전암인지 구분되지 않는다)
+    UPROPERTY(BlueprintReadOnly, Category = "Hit")
+    EROPHitSource HitSource = EROPHitSource::Default;
 #pragma endregion
 
 #pragma region[Hit Info]

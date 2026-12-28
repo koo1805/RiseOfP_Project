@@ -29,6 +29,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SelfRevive, "Input.Ability.SelfRevive");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableArt, "Input.Ability.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableHandle, "Input.Ability.FableHandle");
+    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_LegionArm, "Input.Ability.LegionArm");
 #pragma endregion
 
 #pragma region [Monster]
@@ -50,6 +51,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Guard, "Ability.Action.Guard");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack, "Ability.Action.Attack");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_Combo, "Ability.Action.Attack.Combo");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_LegionArm, "Ability.Action.Attack.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Dodge, "Ability.Action.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
@@ -164,6 +166,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Guard, "InputWindow.Apply.Guard");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArm, "InputWindow.Apply.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FollowUpCheck, "InputWindow.Apply.FollowUpCheck");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
@@ -174,6 +177,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Combo, "Combo");
     UE_DEFINE_GAMEPLAY_TAG(Combo_Attack, "Combo.Attack");
     UE_DEFINE_GAMEPLAY_TAG(Combo_FableArt, "Combo.FableArt");
+    UE_DEFINE_GAMEPLAY_TAG(Combo_LegionArm, "Combo.LegionArm");
 #pragma endregion
 
 #pragma region [DefenseWindow]

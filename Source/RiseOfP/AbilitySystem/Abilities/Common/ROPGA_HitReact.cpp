@@ -417,6 +417,13 @@ float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, cons
         return AlwaysBreakToughDamage;
     }
 
+    // 리전암으로 때렸으면 들고 있는 무기가 아니라 장착한 리전암의 ToughPower
+    if (EROPHitSource::LegionArm == HitResult.HitSource)
+    {
+        const FROPItemProperty_LegionArm* LegionArmProperty = UROPGameplayFunctionLibrary::GetEquippedLegionArmProperty(HitResult.Attacker.Get());
+        return Ratio * ((nullptr != LegionArmProperty) ? LegionArmProperty->ToughPower : 1.f);
+    }
+
     const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get());
     const float AttackerToughPower = (nullptr != WeaponProperty) ? WeaponProperty->ToughPower : 1.f;
     return Ratio * AttackerToughPower;

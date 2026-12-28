@@ -92,6 +92,7 @@ public:
 
     /* 콤보 표 종류 → 콤보 연결 (동작 이름은 Actions의 키)
        Combo.Attack   : 일반 공격 (플레이어 약·강·차지, 몬스터 스킬 연결)
+       Combo.LegionArm : 리전암 (비용은 Actions 동작 속성의 Legion Gauge Cost)
        Combo.FableArt : 페이블아츠 (비용은 Actions 동작 속성의 Fable Cost)
                         시작 : 입력 Input.Ability.FableArt + RequiredTag State.Guard.InputPress = 손잡이, RequiredTag 없음 = 날 (위에서부터 검사하므로 손잡이를 먼저 둔다)
                         연속 : 입력 Input.Ability.FableArt + 적용 구간 InputWindow.Apply.FableArt → 다음 타 */

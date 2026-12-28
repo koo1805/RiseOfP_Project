@@ -127,3 +127,11 @@ enum class EROPRepulseDirection : uint8
     Left,
     Right,
 };
+
+// 무엇으로 때렸는지 -> 공격자의 능력치(강인도 공격력 등)를 어디서 읽을지 정한다
+UENUM(BlueprintType)
+enum class EROPHitSource : uint8
+{
+    Default,    // 평소 공격 : 들고 있는 무기, 없으면 맨손 (몬스터 포함)
+    LegionArm   // 리전암
+};

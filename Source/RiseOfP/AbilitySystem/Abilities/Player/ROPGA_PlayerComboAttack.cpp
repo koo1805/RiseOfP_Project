@@ -32,6 +32,9 @@ UROPGA_PlayerComboAttack::UROPGA_PlayerComboAttack()
 
     /* 약 / 강 입력에 따라 시작 동작이 달라진다. 발동 입력을 서버도 알 수 있게 이벤트 데이터로 발동한다 */
     SetActivateWithInputEvent(true);
+
+    /* 리전암 몽타주의 공격 구간에서도 끊고 시작한다 (리전암도 State.UseAbility.Attack을 붙이므로 통과 태그는 부모의 것으로 된다) */
+    CancelAbilitiesWithTag.AddTag(ROPGameplayTags::Ability_Action_Attack_LegionArm);
 }
 
 void UROPGA_PlayerComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -434,7 +437,7 @@ void UROPGA_PlayerComboAttack::ApplyFableGainOnHit(const FROPHitResult& HitResul
     }
 
     const float GainRatio = SkillHitRow ? SkillHitRow->FableGainRatio : 0.f;
-    const float WeaponGain = GetWeaponFableGainOnAttack();
+    const float WeaponGain = GetFableGainOnAttack();
     const float Gain = WeaponGain * GainRatio;
 
     if (CVarROPDebugFable.GetValueOnGameThread() >= 1)
@@ -459,7 +462,7 @@ void UROPGA_PlayerComboAttack::ApplyFableGainOnHit(const FROPHitResult& HitResul
     ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 }
 
-float UROPGA_PlayerComboAttack::GetWeaponFableGainOnAttack() const
+float UROPGA_PlayerComboAttack::GetFableGainOnAttack() const
 {
     const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetAvatarActorFromActorInfo());
     return Weapon ? Weapon->FableGainOnAttack : 0.f;

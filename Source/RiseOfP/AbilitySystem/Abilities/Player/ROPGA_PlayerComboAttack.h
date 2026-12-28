@@ -73,16 +73,16 @@ protected:
 private:
     /*
      * 페이블 충전 (FableGainEffectClass를 지정한 경우만)
-     *  - 양   : 든 무기의 FableGainOnAttack x 히트 데이터 FableGainRatio (원작 _attack_gain_frenzy_point_ratio / 1000, 0이면 충전 안 함)
+     *  - 양   : GetFableGainOnAttack (든 무기의 FableGainOnAttack, 리전암은 리전암의 값) x 히트 데이터 FableGainRatio (원작 _attack_gain_frenzy_point_ratio / 1000, 0이면 충전 안 함)
      *  - 적용 : 공격자 자신에게 FableGainEffectClass (SetByCaller Data.Fable.Gain)
      */
     void ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
     /* 근접 타격 한 번으로 사라지는 버프 (State.Buff.ConsumeOnMeleeHit) 를 지운다. 타격 직후 서버에서 */
-    void ConsumeMeleeHitBuffs();
+    virtual void ConsumeMeleeHitBuffs();
 
     /* 아바타가 지금 든 무기(Weapons 슬롯)의 공격 충전 기준값. 무기가 없거나 아이템 데이터가 아직 로드되지 않았으면 0 */
-    float GetWeaponFableGainOnAttack() const;
+    virtual float GetFableGainOnAttack() const;
 
 private:
     /* 발동 요청에 실린 질주 여부 (FROPGameplayAbilityTargetData_ComboStart). 없으면 false */

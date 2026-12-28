@@ -87,9 +87,17 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "LegionArm")
     TObjectPtr<UROPActionSetData> ActionSet = nullptr;
 
-    /* 이 리전암의 물리 공격력 (원작 _ItemSlaveArm_array). 아직 피해 계산에 쓰지 않는다 */
+    /* 물리 공격력 (원작 _slavearm_physical_attack). 리전암 타격은 캐릭터 공격력 대신 이 값으로 피해를 계산한다 */
     UPROPERTY(EditDefaultsOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
     float AttackPower = 0.f;
+
+    /* 강인도 공격력 (원작 _rigidity. 무기의 ToughPower와 같은 값) */
+    UPROPERTY(EditDefaultsOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float ToughPower = 1.f;
+
+    /* 공격 적중 시 페이블 충전 기준값 (원작 _attack_gain_frenzy_point_passive). 히트 데이터 FableGainRatio를 곱한다 */
+    UPROPERTY(EditDefaultsOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float FableGainOnAttack = 0.f;
 };
 
 // 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용
