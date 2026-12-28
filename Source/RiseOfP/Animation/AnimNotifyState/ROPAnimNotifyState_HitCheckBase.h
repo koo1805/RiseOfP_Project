@@ -37,6 +37,13 @@ public:
     // 이번 틱의 공격 도형들 (월드 공간) -> 도형이 하나도 없으면 false (예 : 무기가 없음)
     virtual bool BuildWorldShapes(const USkeletalMeshComponent* MeshComp, TArray<FROPHitCheckWorldShape>& OutShapes) const { return false; }
 
+    // 도형이 따라 움직이는 본 이름 -> 히트 태스크가 틱 사이의 도형 위치를 애니메이션에서 계산할 때 사용
+    // None이면 이전 틱과 이번 틱 사이를 직선으로 이음
+    virtual FName GetShapeBoneName(const USkeletalMeshComponent* MeshComp) const { return NAME_None; }
+
+    // 공격자 몸과 무기 사이도 판정할지 (바짝 붙은 대상이 칼 안쪽에 들어와 빗나가는 것을 막음)
+    virtual bool ShouldFillInnerArea() const { return false; }
+
     // 이전 틱 위치부터 스윕할지 (false = 매 틱 겹침 판정)
     virtual bool UseSweepTest() const { return false; }
 

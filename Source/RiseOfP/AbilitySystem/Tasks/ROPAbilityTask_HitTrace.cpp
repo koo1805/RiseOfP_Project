@@ -21,7 +21,10 @@
 #include <Abilities/GameplayAbility.h>
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimInstance.h>
+#include <Animation/AnimSequence.h>
+#include <Animation/Skeleton.h>
 #include <Components/SkeletalMeshComponent.h>
+#include <Misc/ScopeExit.h>
 #include <Engine/World.h>
 #include <EngineUtils.h>
 #include <GenericTeamAgentInterface.h>
@@ -102,6 +105,146 @@ namespace
         return Result;
     }
 
+    // 틱 사이 칼 위치를 애니메이션에서 계산할 때의 간격(몽타주 시간, 초)과 최대 칸 수
+    constexpr float SwingPathStepTime = 0.008f;
+    constexpr int32 MaxSwingPathStepCount = 16;
+
+    // 한 번에 훑는 최대 몽타주 시간(초) -> 섹션 이동 등으로 크게 건너뛰면 사이를 판정하지 않음
+    constexpr float MaxSwingPathRange = 0.25f;
+
+    // 애니메이션으로 계산한 이전 틱 위치와 실제 이전 틱 도형의 허용 차이(cm) -> 넘으면 직선으로 이음
+    constexpr float MaxSwingPathError = 80.0f;
+
+    // 이번 틱에 도형이 지나간 길
+    struct FSwingPath
+    {
+        // 이번 틱 도형에 적용하면 그 시점의 도형이 되는 변환 (0번 = 시작점, 마지막 = 끝점)
+        TArray<FTransform> Deltas;
+
+        // 이전 틱(0) -> 이번 틱(1) 진행률
+        TArray<float> Alphas;
+    };
+
+    FROPHitCheckWorldShape TransformShape(const FROPHitCheckWorldShape& Shape, const FTransform& Delta)
+    {
+        FROPHitCheckWorldShape Result = Shape;
+        Result.Center = Delta.TransformPosition(Shape.Center);
+        Result.PointA = Delta.TransformPosition(Shape.PointA);
+        Result.PointB = Delta.TransformPosition(Shape.PointB);
+        Result.Rotation = Delta.GetRotation() * Shape.Rotation;
+        return Result;
+    }
+
+    // 공격자 몸의 중심축 -> 무기의 안쪽 끝을 잇는 캡슐 (높이는 무기 높이)
+    FROPHitCheckWorldShape MakeInnerShape(const FROPHitCheckWorldShape& WeaponShape, const FVector& BodyLocation)
+    {
+        const bool bPointAIsInner = FVector::DistSquared2D(WeaponShape.PointA, BodyLocation) <= FVector::DistSquared2D(WeaponShape.PointB, BodyLocation);
+
+        FROPHitCheckWorldShape Result = WeaponShape;
+        Result.ShapeType = EROPHitCheckShapeType::Capsule;
+        Result.PointB = bPointAIsInner ? WeaponShape.PointA : WeaponShape.PointB;
+        Result.PointA = FVector(BodyLocation.X, BodyLocation.Y, Result.PointB.Z);
+        Result.Center = (Result.PointA + Result.PointB) * 0.5f;
+
+        const FVector Axis = (Result.PointB - Result.PointA).GetSafeNormal();
+        Result.Rotation = Axis.IsNearlyZero() ? FQuat::Identity : FQuat::FindBetweenNormals(FVector::UpVector, Axis);
+        return Result;
+    }
+
+    // 몽타주 재생 위치(초) (재생이 없으면 음수)
+    float GetMontagePosition(const USkeletalMeshComponent* Mesh, int32 MontageInstanceId)
+    {
+        UAnimInstance* AnimInstance = Mesh ? Mesh->GetAnimInstance() : nullptr;
+        const FAnimMontageInstance* Instance = (AnimInstance && INDEX_NONE != MontageInstanceId) ? AnimInstance->GetMontageInstanceForID(MontageInstanceId) : nullptr;
+        return (nullptr != Instance && nullptr != Instance->Montage) ? Instance->GetPosition() : -1.0f;
+    }
+
+    // 몽타주의 그 시점에 본이 있는 위치 (메시 컴포넌트 공간)
+    bool SampleBoneTransform(const USkeletalMeshComponent& Mesh, const UAnimMontage& Montage, const FName& BoneName, float Position, FTransform& OutTransform)
+    {
+        for (const FSlotAnimationTrack& SlotTrack : Montage.SlotAnimTracks)
+        {
+            const FAnimSegment* Segment = SlotTrack.AnimTrack.GetSegmentAtTime(Position);
+            const UAnimSequence* Sequence = Segment ? Cast<UAnimSequence>(Segment->GetAnimReference()) : nullptr;
+            const USkeleton* Skeleton = Sequence ? Sequence->GetSkeleton() : nullptr;
+            if (nullptr == Skeleton || Sequence->IsValidAdditive())
+            {
+                continue;
+            }
+
+            const FReferenceSkeleton& RefSkeleton = Skeleton->GetReferenceSkeleton();
+            int32 BoneIndex = RefSkeleton.FindBoneIndex(BoneName);
+            if (INDEX_NONE == BoneIndex)
+            {
+                continue;
+            }
+
+            const FAnimExtractContext Context(static_cast<double>(Segment->ConvertTrackPosToAnimPos(Position)));
+
+            // 본 -> 부모 순서로 곱함
+            OutTransform = FTransform::Identity;
+            for (int32 ParentIndex = RefSkeleton.GetParentIndex(BoneIndex); INDEX_NONE != ParentIndex; ParentIndex = RefSkeleton.GetParentIndex(BoneIndex))
+            {
+                FTransform LocalTransform;
+                Sequence->GetBoneTransform(LocalTransform, FSkeletonPoseBoneIndex(BoneIndex), Context, false);
+                OutTransform = OutTransform * LocalTransform;
+                BoneIndex = ParentIndex;
+            }
+
+            // 루트는 루트 모션 때문에 애니메이션 값 대신 지금 메시의 값을 사용 (이동은 메시 컴포넌트 위치에 이미 들어 있음)
+            OutTransform = OutTransform * Mesh.GetSocketTransform(RefSkeleton.GetBoneName(BoneIndex), RTS_Component);
+            return true;
+        }
+
+        return false;
+    }
+
+    // FromPosition -> ToPosition 사이에 도형이 지나간 길 (기준은 이번 틱 = CurPosition)
+    bool BuildSwingPath(const USkeletalMeshComponent& Mesh, const UAnimMontage& Montage, const FName& BoneName,
+        float FromPosition, float ToPosition, float CurPosition, const FTransform& PrevComponentTransform, FSwingPath& OutPath)
+    {
+        const float Range = ToPosition - FromPosition;
+        if (BoneName.IsNone() || Range <= UE_KINDA_SMALL_NUMBER)
+        {
+            return false;
+        }
+
+        const FTransform& CurComponentTransform = Mesh.GetComponentTransform();
+
+        FTransform CurBone;
+        if (false == SampleBoneTransform(Mesh, Montage, BoneName, CurPosition, CurBone))
+        {
+            return false;
+        }
+
+        // 상체 숙임(AttackHeight) 등 몽타주 위에 더해진 자세 -> 지금 본과 애니메이션 본의 차이를 각 칸에도 적용
+        const FTransform ActualBone = Mesh.GetSocketTransform(BoneName, RTS_Component);
+        const FTransform PoseOffset = CurBone.Inverse() * ActualBone;
+        const FTransform CurBoneInverse = (ActualBone * CurComponentTransform).Inverse();
+        const int32 StepCount = FMath::Clamp(FMath::CeilToInt32(Range / SwingPathStepTime), 1, MaxSwingPathStepCount);
+
+        for (int32 Step = 0; Step <= StepCount; ++Step)
+        {
+            const float Position = FromPosition + Range * Step / StepCount;
+
+            FTransform StepBone;
+            if (false == SampleBoneTransform(Mesh, Montage, BoneName, Position, StepBone))
+            {
+                return false;
+            }
+
+            const float Alpha = (Position - FromPosition) / (CurPosition - FromPosition);
+
+            FTransform StepComponentTransform;
+            StepComponentTransform.Blend(PrevComponentTransform, CurComponentTransform, Alpha);
+
+            OutPath.Deltas.Add(CurBoneInverse * (StepBone * PoseOffset * StepComponentTransform));
+            OutPath.Alphas.Add(Alpha);
+        }
+
+        return true;
+    }
+
     // 상대 팀을 맞힐 수 있는 히트인지 : 행이 없으면 맞힘 (지금까지와 같음)
     /* 처형 전용(FatalOnly)/아군(Friend)/자기 자신(Self)은 판정 안 함 -> 같은 그룹의 진짜 공격 기록을 차지하지 않게
     bool CanHitOpponent(const FROPSkillHitRow* SkillHitRow)
@@ -173,12 +316,26 @@ void UROPAbilityTask_HitTrace::Activate()
         HitCheckEventHandle = ASC->AddGameplayEventTagContainerDelegate(
             FGameplayTagContainer(ROPGameplayTags::Event_HitCheck),
             FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(this, &ThisClass::OnHitCheckEvent));
+
+        // 이번 프레임의 Bone 갱신이 끝난 뒤에 판정 (기다리지 않으면 칼 위치가 한 프레임 늦을 수 있음)
+        // 같은 메시를 여러 번 추가해도 한 번만 등록됨
+        const ACharacter* Character = Cast<ACharacter>(GetAvatarActor());
+        if (USkeletalMeshComponent* MeshComp = Character ? Character->GetMesh() : nullptr)
+        {
+            ASC->AddTickPrerequisiteComponent(MeshComp);
+        }
     }
 }
 
 void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 {
     Super::TickTask(DeltaTime);
+
+    // 닫힘 표시된 구간은 이번 틱 판정이 끝나면 지움 (중간에 return해도 실행됨)
+    ON_SCOPE_EXIT
+    {
+        ActiveWindows.RemoveAllSwap([](const FActiveWindow& Window) { return Window.bClosing; });
+    };
 
     // 닫힘 신호가 안 온 구간 정리 (판정 전에 처리)
     CloseStaleWindows();
@@ -261,8 +418,49 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
         // 이전 틱 도형이 같은 개수로 있을 때만 Sweep / 서브스텝 (무기가 바뀌면 개수가 달라질 수 있음)
         const bool bHasPrevShapes = Window.PrevShapes.Num() == AttackShapes.Num();
-        const bool bSweep = Notify->UseSweepTest() && bHasPrevShapes;
-        const bool bSubstep = bSubstepEnabled && bHasPrevShapes && false == bSweep;
+
+        // 이번 틱에 훑을 몽타주 범위 : 이전 틱(첫 틱이면 노티파이 시작) -> 이번 틱(노티파이 끝을 넘으면 끝)
+        const float CurrentPosition = GetMontagePosition(Mesh, Window.MontageInstanceId);
+        const float FromPosition = Window.PrevPosition < 0.0f ? Window.StartPosition : (bHasPrevShapes ? Window.PrevPosition : CurrentPosition);
+        const float ToPosition = FMath::Min(CurrentPosition, Window.EndPosition);
+        const bool bValidRange = CurrentPosition >= 0.0f && Window.EndPosition > Window.StartPosition
+            && ToPosition - FromPosition > UE_KINDA_SMALL_NUMBER && CurrentPosition - FromPosition <= MaxSwingPathRange;
+
+        // 닫히는 구간인데 남은 이동분이 없음
+        if (Window.bClosing && false == bValidRange)
+        {
+            continue;
+        }
+
+        // 틱 사이의 도형 위치를 애니메이션에서 계산 (칼이 도는 길 그대로) -> 안 되면 지금까지처럼 직선
+        const UAnimMontage* NotifyMontage = Notify->GetTypedOuter<UAnimMontage>();
+        FSwingPath SwingPath;
+
+        bool bAnimPath = bSubstepEnabled && bValidRange && nullptr != NotifyMontage
+            && BuildSwingPath(*Mesh, *NotifyMontage, Notify->GetShapeBoneName(Mesh), FromPosition, ToPosition, CurrentPosition,
+                bHasPrevShapes ? Window.PrevComponentTransform : Mesh->GetComponentTransform(), SwingPath);
+
+        // 계산한 시작점이 실제 이전 틱 도형과 너무 다르면 믿지 않음
+        float SwingPathError = 0.0f;
+        if (bAnimPath && bHasPrevShapes)
+        {
+            for (int32 ShapeIndex = 0; ShapeIndex < AttackShapes.Num(); ++ShapeIndex)
+            {
+                SwingPathError = FMath::Max(SwingPathError, GetShapeMoveDistance(TransformShape(AttackShapes[ShapeIndex], SwingPath.Deltas[0]), Window.PrevShapes[ShapeIndex]));
+            }
+
+            bAnimPath = SwingPathError <= MaxSwingPathError;
+        }
+
+        const bool bSweep = Notify->UseSweepTest() && bHasPrevShapes && false == bAnimPath;
+        const bool bSubstep = bSubstepEnabled && bHasPrevShapes && false == bSweep && false == bAnimPath;
+
+        if (DebugLevel >= 1)
+        {
+            UE_LOG(LogROPAbility, Log, TEXT("HitTrace Tick : %s (Row : %s, Pos : %.3f -> %.3f, Now : %.3f, End : %.3f, Path : %s, Step : %d, Error : %.1f cm, Closing : %d)"),
+                *GetNameSafe(Attacker), *Notify->SkillHitRowName.ToString(), FromPosition, ToPosition, CurrentPosition, Window.EndPosition,
+                bAnimPath ? TEXT("Anim") : TEXT("Line"), bAnimPath ? SwingPath.Deltas.Num() - 1 : 0, SwingPathError, Window.bClosing ? 1 : 0);
+        }
 
         /* 디버그용 : 이번 틱 몽타주 재생 속도 (AnimPlayRate 노티파이로 판정 순간 빨라지는지 확인)
         float MontagePlayRate = 1.0f;
@@ -280,18 +478,52 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
         for (int32 ShapeIndex = 0; ShapeIndex < AttackShapes.Num(); ++ShapeIndex)
         {
-            const FROPHitCheckWorldShape& Shape = AttackShapes[ShapeIndex];
+            FROPHitCheckWorldShape Shape = AttackShapes[ShapeIndex];
             const FROPHitCheckWorldShape* LastShape = bHasPrevShapes ? &Window.PrevShapes[ShapeIndex] : nullptr;
             const FROPHitCheckWorldShape* PrevShape = bSweep ? &Window.PrevShapes[ShapeIndex] : nullptr;
 
+            // 훑기 시작하는 도형
+            FROPHitCheckWorldShape StartShape = LastShape ? *LastShape : Shape;
+
+            StepShapes.Reset();
+
+            if (bAnimPath)
+            {
+                const FROPHitCheckWorldShape PathStart = TransformShape(AttackShapes[ShapeIndex], SwingPath.Deltas[0]);
+                if (nullptr == LastShape)
+                {
+                    StartShape = PathStart;
+                }
+
+                // 계산한 시작점과 실제 이전 틱 도형의 차이 -> 이번 틱으로 갈수록 줄여 두 끝을 맞춤
+                const FVector ErrorA = StartShape.PointA - PathStart.PointA;
+                const FVector ErrorB = StartShape.PointB - PathStart.PointB;
+
+                for (int32 Step = 1; Step < SwingPath.Deltas.Num(); ++Step)
+                {
+                    const float ErrorScale = 1.0f - SwingPath.Alphas[Step];
+
+                    FROPHitCheckWorldShape& StepShape = StepShapes.Add_GetRef(TransformShape(AttackShapes[ShapeIndex], SwingPath.Deltas[Step]));
+                    StepShape.PointA += ErrorA * ErrorScale;
+                    StepShape.PointB += ErrorB * ErrorScale;
+                    StepShape.Center += (ErrorA + ErrorB) * 0.5f * ErrorScale;
+                }
+
+                Shape = StepShapes.Last();
+            }
+            else if (Window.bClosing && nullptr != LastShape)
+            {
+                // 직선으로 잇는 경우 : 노티파이 끝까지만
+                Shape = LerpShape(*LastShape, Shape, (ToPosition - FromPosition) / (CurrentPosition - FromPosition));
+            }
+
             // 후보 거리 : 도형 크기 + 이번 틱 이동 거리 + 여유
-            const float MoveDistance = LastShape ? GetShapeMoveDistance(*LastShape, Shape) : 0.0f;
+            const float MoveDistance = GetShapeMoveDistance(StartShape, Shape);
             const float CandidateRange = GetShapeBoundRadius(Shape) + MoveDistance + CandidateDistance;
 
             // 서브스텝 칸 : 이동거리가 도형 두께보다 크면 나눈 중간 도형 + 마지막 칸 = 이번 틱 도형
             // 칸 사이는 Sweep으로 이음 -> 칸 수는 휘두르는 호를 직선 몇 개로 나눌지 (틈 막기는 Sweep이 담당, Box 제외)
-            StepShapes.Reset();
-
+            // (애니메이션으로 계산했으면 위에서 이미 채움)
             if (bSubstep && LastShape->ShapeType == Shape.ShapeType)
             {
                 const float StepLength = FMath::Max(GetShapeThickness(Shape) * SubstepLengthScale, 1.0f);
@@ -311,7 +543,10 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                 }
             }
 
-            StepShapes.Add(Shape);
+            if (false == bAnimPath)
+            {
+                StepShapes.Add(Shape);
+            }
 
             for (const TPair<AActor*, UROPHurtboxComponent*>& Candidate : Candidates)
             {
@@ -353,7 +588,7 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
                     // 서브스텝이면 각 칸을 앞 칸(첫 칸은 지난 틱 도형)에서 Sweep -> 칸 사이 틈 없음 (Box는 Sweep이 없어 겹침)
                     for (int32 Step = 0; Step < StepShapes.Num(); ++Step)
                     {
-                        const FROPHitCheckWorldShape* StepFrom = bSubstep ? (0 == Step ? LastShape : &StepShapes[Step - 1]) : nullptr;
+                        const FROPHitCheckWorldShape* StepFrom = (bSubstep || bAnimPath) ? (0 == Step ? &StartShape : &StepShapes[Step - 1]) : nullptr;
 
                         if (ROPHitCheck::QueryHurtbox(StepShapes[Step], StepFrom, *Shapes, QueryHit))
                         {
@@ -375,6 +610,37 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
 
                             break;
                         }
+                    }
+                }
+
+                // 무기에 안 닿았으면 몸과 무기 사이 확인 (마지막 도형 = 손잡이 기준으로 한 번만)
+                if (false == bQueryHit && Notify->ShouldFillInnerArea() && ShapeIndex == AttackShapes.Num() - 1)
+                {
+                    const FVector BodyLocation = Attacker->GetActorLocation();
+                    FROPHitCheckWorldShape InnerFrom = MakeInnerShape(StartShape, BodyLocation);
+
+                    for (int32 Step = 0; Step < StepShapes.Num(); ++Step)
+                    {
+                        const FROPHitCheckWorldShape InnerShape = MakeInnerShape(StepShapes[Step], BodyLocation);
+
+                        if (ROPHitCheck::QueryHurtbox(InnerShape, &InnerFrom, *Shapes, QueryHit))
+                        {
+                            // 같은 틱에 칼날도 닿았으면 칼날 쪽이 뽑히게 가장 늦은 시점으로 둠
+                            QueryHit.SweepTime = 1.0f;
+                            bQueryHit = true;
+
+                            if (DebugLevel >= 1)
+                            {
+                                ROPHitCheck::DrawShape(World, InnerShape, FColor::Orange, 1.0f);
+
+                                UE_LOG(LogROPAbility, Log, TEXT("HitTrace Inner : %s -> %s (Bone : %s, Step : %d / %d)"),
+                                    *GetNameSafe(Attacker), *GetNameSafe(Target), *QueryHit.BoneName.ToString(), Step + 1, StepShapes.Num());
+                            }
+
+                            break;
+                        }
+
+                        InnerFrom = InnerShape;
                     }
                 }
 
@@ -437,6 +703,8 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
         }
 
         Window.PrevShapes = AttackShapes;
+        Window.PrevPosition = CurrentPosition;
+        Window.PrevComponentTransform = Mesh->GetComponentTransform();
     }
 
     if (PendingHits.IsEmpty())
@@ -501,7 +769,12 @@ void UROPAbilityTask_HitTrace::TickTask(float DeltaTime)
             continue;
         }
 
-        RecordHit(Window, Target, Now);
+        // 닫히면서 기록이 지워진 구간은 이번이 마지막 판정 -> 새로 기록하면 다음 구간을 막으므로 남기지 않음
+        if (false == Window.bRecordsClosed)
+        {
+            RecordHit(Window, Target, Now);
+        }
+
         Results.Emplace(MakeHitResult(Window, Pending, Now), Window.SkillHitRow);
 
         if (DebugLevel >= 1)
@@ -601,7 +874,7 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     // 같은 구간이 이미 열려 있으면 닫고 새로 연다
     const bool bAlreadyOpen = ActiveWindows.ContainsByPredicate([Notify, Mesh](const FActiveWindow& Window)
         {
-            return Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
+            return false == Window.bClosing && Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
         });
 
     if (bAlreadyOpen)
@@ -611,7 +884,7 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
             UE_LOG(LogROPAbility, Log, TEXT("HitTrace Reopen : %s (Row : %s, Montage : %s)"),
                 *GetNameSafe(GetAvatarActor()), *Notify->SkillHitRowName.ToString(), *GetNameSafe(NotifyMontage));
         }
-        CloseWindow(Notify, Mesh);
+        CloseWindow(Notify, Mesh, true);
     }
 
     FActiveWindow& Window = ActiveWindows.AddDefaulted_GetRef();
@@ -619,6 +892,20 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     Window.Mesh = Mesh;
     Window.WindowId = NextWindowId++;
     Window.MontageInstanceId = FindLatestMontageInstanceId(Mesh, NotifyMontage);
+
+    // 노티파이의 시작/끝 위치 -> 첫 틱 이전과 마지막 틱 이후의 이동분까지 판정할 때 사용
+    if (nullptr != NotifyMontage)
+    {
+        for (const FAnimNotifyEvent& NotifyEvent : NotifyMontage->Notifies)
+        {
+            if (NotifyEvent.NotifyStateClass.Get() == Notify)
+            {
+                Window.StartPosition = NotifyEvent.GetTriggerTime();
+                Window.EndPosition = NotifyEvent.GetEndTriggerTime();
+                break;
+            }
+        }
+    }
 
     // 히트 데이터 행은 구간 시작 때 한 번만 찾음 (히트마다 찾지 않음, 테이블은 서브시스템이 붙잡고 있어 포인터 보관 가능)
     const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(GetAvatarActor());
@@ -645,43 +932,65 @@ void UROPAbilityTask_HitTrace::OpenWindow(const UROPAnimNotifyState_HitCheckBase
     }
 }
 
-void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh)
+void UROPAbilityTask_HitTrace::CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh, bool bImmediate)
 {
     const int32 WindowIndex = ActiveWindows.IndexOfByPredicate([Notify, Mesh](const FActiveWindow& Window)
         {
-            return Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
+            return false == Window.bClosing && Window.Notify.Get() == Notify && Window.Mesh.Get() == Mesh;
         });
     if (INDEX_NONE == WindowIndex)
     {
         return;
     }
 
+    ActiveWindows[WindowIndex].bClosing = true;
+
     const int32 ClosedWindowId = ActiveWindows[WindowIndex].WindowId;
     const int32 ClosedGroup = Notify->HitGroup;
-    ActiveWindows.RemoveAtSwap(WindowIndex);
 
     // 그룹 0 : 이 구간의 기록 삭제
-    // 그룹 1 이상 : 같은 그룹의 구간이 모두 닫혔을 때만 기록 삭제
-    if (ClosedGroup <= 0)
-    {
-        HitRecords.RemoveAllSwap([ClosedWindowId](const FHitRecord& Record)
-            {
-                return Record.HitGroup <= 0 && Record.WindowId == ClosedWindowId;
-            });
-        return;
-    }
-
-    const bool bGroupStillOpen = ActiveWindows.ContainsByPredicate([ClosedGroup](const FActiveWindow& Window)
+    // 그룹 1 이상 : 같은 그룹의 구간이 모두 닫혔을 때만 기록 삭제 (닫힘 표시된 구간은 닫힌 것으로 봄)
+    const bool bGroupStillOpen = ClosedGroup > 0 && ActiveWindows.ContainsByPredicate([ClosedGroup](const FActiveWindow& Window)
         {
             const UROPAnimNotifyState_HitCheckBase* OpenNotify = Window.Notify.Get();
-            return nullptr != OpenNotify && OpenNotify->HitGroup == ClosedGroup;
+            return false == Window.bClosing && nullptr != OpenNotify && OpenNotify->HitGroup == ClosedGroup;
         });
+
     if (false == bGroupStillOpen)
     {
-        HitRecords.RemoveAllSwap([ClosedGroup](const FHitRecord& Record)
+        auto IsClosedRecord = [ClosedGroup, ClosedWindowId](const FHitRecord& Record)
             {
-                return Record.HitGroup == ClosedGroup;
-            });
+                return ClosedGroup > 0 ? Record.HitGroup == ClosedGroup : (Record.HitGroup <= 0 && Record.WindowId == ClosedWindowId);
+            };
+
+        // 마지막 판정이 남은 구간이 이미 때린 대상을 다시 때리지 않게 대상만 옮겨 둠
+        TArray<TWeakObjectPtr<AActor>> ClosedTargets;
+        for (const FHitRecord& Record : HitRecords)
+        {
+            if (IsClosedRecord(Record))
+            {
+                ClosedTargets.Add(Record.Target);
+            }
+        }
+
+        for (FActiveWindow& Window : ActiveWindows)
+        {
+            const UROPAnimNotifyState_HitCheckBase* WindowNotify = Window.Notify.Get();
+            const bool bSameGroup = ClosedGroup > 0 && nullptr != WindowNotify && WindowNotify->HitGroup == ClosedGroup;
+
+            if (Window.bClosing && false == Window.bRecordsClosed && (Window.WindowId == ClosedWindowId || bSameGroup))
+            {
+                Window.bRecordsClosed = true;
+                Window.ClosedTargets = ClosedTargets;
+            }
+        }
+
+        HitRecords.RemoveAllSwap(IsClosedRecord);
+    }
+
+    if (bImmediate)
+    {
+        ActiveWindows.RemoveAtSwap(WindowIndex);
     }
 }
 
@@ -697,7 +1006,7 @@ void UROPAbilityTask_HitTrace::CloseStaleWindows()
 
         const UROPAnimNotifyState_HitCheckBase* Notify = ActiveWindows[Index].Notify.Get();
         const USkeletalMeshComponent* Mesh = ActiveWindows[Index].Mesh.Get();
-        if (nullptr == Notify || nullptr == Mesh)
+        if (nullptr == Notify || nullptr == Mesh || ActiveWindows[Index].bClosing)
         {
             ActiveWindows.RemoveAtSwap(Index);
             continue;
@@ -711,7 +1020,7 @@ void UROPAbilityTask_HitTrace::CloseStaleWindows()
         }
 
         // 히트 기록 정리까지 같은함수로 진행
-        CloseWindow(Notify, Mesh);
+        CloseWindow(Notify, Mesh, true);
     }
 }
 
@@ -1000,6 +1309,15 @@ bool UROPAbilityTask_HitTrace::CanHitAgain(const FActiveWindow& Window, const AA
     if (nullptr == Notify)
     {
         return false;
+    }
+
+    // 닫히면서 기록이 지워진 구간의 마지막 판정 : 아직 안 맞은 대상만
+    if (Window.bRecordsClosed)
+    {
+        return false == Window.ClosedTargets.ContainsByPredicate([Target](const TWeakObjectPtr<AActor>& ClosedTarget)
+            {
+                return ClosedTarget.Get() == Target;
+            });
     }
 
     const int32 RecordIndex = FindHitRecordIndex(Notify->HitGroup, Window.WindowId, Target);

@@ -21,18 +21,7 @@ bool UROPANS_WeaponHitCheck::BuildWorldShapes(const USkeletalMeshComponent* Mesh
 {
     OutShapes.Reset();
 
-    const AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
-    const UROPEquipmentActorComponent* EquipmentComp = Owner ? Owner->FindComponentByClass<UROPEquipmentActorComponent>() : nullptr;
-    if (nullptr == EquipmentComp)
-    {
-        return false;
-    }
-
-    // 손 -> 장비 슬롯
-    const FGameplayTag SlotTag = (WeaponAttachPoint == EROPWeaponAttachPoint::Left) ? ROPGameplayTags::Item_EquipmentSlots_WeaponSub : ROPGameplayTags::Item_EquipmentSlots_Weapons;
-
-    // 무기 액터는 저장하지 않고 매번 찾음 (공격 중 무기 전환으로 이전 액터가 파괴될 수 있음)
-    const AROPWeaponBase* Weapon = Cast<AROPWeaponBase>(EquipmentComp->GetEquipmentActor(SlotTag));
+    const AROPWeaponBase* Weapon = FindWeapon(MeshComp);
     if (nullptr == Weapon)
     {
         return false;
@@ -51,6 +40,21 @@ bool UROPANS_WeaponHitCheck::BuildWorldShapes(const USkeletalMeshComponent* Mesh
     }
 
     return OutShapes.Num() > 0;
+}
+
+FName UROPANS_WeaponHitCheck::GetShapeBoneName(const USkeletalMeshComponent* MeshComp) const
+{
+    const AROPWeaponBase* Weapon = FindWeapon(MeshComp);
+    const USceneComponent* WeaponRoot = Weapon ? Weapon->GetRootComponent() : nullptr;
+
+    // 이 메쉬에 붙어 있지 않으면 애니메이션으로 위치를 계산 할 수 없음
+    if (nullptr == WeaponRoot || WeaponRoot->GetAttachParent() != MeshComp)
+    {
+        return NAME_None;
+    }
+
+    // 소켓이면 소켓이 붙은 본 / 본 이름이면 그대로
+    return MeshComp->GetSocketBoneName(WeaponRoot->GetAttachSocketName());
 }
 
 FString UROPANS_WeaponHitCheck::GetNotifyName_Implementation() const
@@ -76,6 +80,22 @@ FString UROPANS_WeaponHitCheck::GetNotifyName_Implementation() const
     }
 
     return FString::Printf(TEXT("Weapon Hit [%s] %s #%d"), *HandName, *CapsuleName, HitIndex);
+}
+
+const AROPWeaponBase* UROPANS_WeaponHitCheck::FindWeapon(const USkeletalMeshComponent* MeshComp) const
+{
+    const AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
+    const UROPEquipmentActorComponent* EquipmentComp = Owner ? Owner->FindComponentByClass<UROPEquipmentActorComponent>() : nullptr;
+    if (nullptr == EquipmentComp)
+    {
+        return nullptr;
+    }
+
+    // 손 -> 장비 슬롯
+    const FGameplayTag SlotTag = (WeaponAttachPoint == EROPWeaponAttachPoint::Left) ? ROPGameplayTags::Item_EquipmentSlots_WeaponSub : ROPGameplayTags::Item_EquipmentSlots_Weapons;
+
+    // 무기 액터는 저장하지 않고 매번 찾음 (공격 중 무기 전환으로 이전 액터가 파괴될 수 있음)
+    return Cast<AROPWeaponBase>(EquipmentComp->GetEquipmentActor(SlotTag));
 }
 
 bool UROPANS_WeaponHitCheck::MakeCapsuleShape(const UCapsuleComponent* Capsule, FROPHitCheckWorldShape& OutShape)
