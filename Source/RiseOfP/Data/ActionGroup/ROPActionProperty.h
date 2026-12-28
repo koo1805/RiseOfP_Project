@@ -52,3 +52,24 @@ struct FROPActionProperty_LegionGaugeCost : public FROPActionProperty
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
     float ConsumeGauge = 0.f;
 };
+
+/**
+ * 줄에 끌려 대상에게 날아가는 동작 (퍼펫 스트링, 원작 BP_Action_SlaveArm_GrappleGun_Following)
+ * 이 속성이 있는 동작으로 넘어가면 갈고리가 닿을 때 대상 앞까지 포물선으로 날아간다. 대상을 끌어오지는 않는다.
+ */
+USTRUCT(BlueprintType, DisplayName = "Wire Fly")
+struct FROPActionProperty_WireFly : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    /* 날아가는 처음 속도(cm/s)와 중력(cm/s^2). 거리에 맞는 각도와 높이는 이 둘로 정해진다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "1.0"))
+    float Speed = 3500.f;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "1.0"))
+    float Gravity = 7000.f;
+
+    /* 도착했을 때 대상과 몸(캡슐) 사이에 남기는 거리(cm) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float StopGap = 10.f;
+};

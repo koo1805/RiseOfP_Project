@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTTaskNode.h"
+#include <AI/Defines/ROPAIStructs.h>
 #include "ROPBTTask_TimeAfter.generated.h"
 
 /**
@@ -21,11 +22,5 @@ private:
 
 private:
     UPROPERTY(EditAnywhere, Category = "Timer")
-    FName TimerName;
-
-    UPROPERTY(EditAnywhere, Category = "Timer")
-    float MinTime;
-
-    UPROPERTY(EditAnywhere, Category = "Timer")
-    float MaxTime;
+    TArray<FROPTimerSetting> Timers;
 };

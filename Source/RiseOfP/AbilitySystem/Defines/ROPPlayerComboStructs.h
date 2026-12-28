@@ -38,3 +38,21 @@ struct FROPWireHitComboLinkExtension : public FROPComboLinkExtension
 {
     GENERATED_BODY()
 };
+
+/**
+ * 줄에 끌려 날아갈 방향과 거리 (조작 중인 클라이언트 -> 서버, Event.Ability.LegionArm.WireFly)
+ * 두 머신의 포물선이 같아야 위치가 어긋나지 않으므로 클라이언트 값을 쓰고, 서버는 자기가 아는 대상 위치와 비교해 확인한다.
+ */
+USTRUCT()
+struct FROPWireFlyPayload
+{
+    GENERATED_BODY()
+
+    /* 날아갈 방향 (월드 Yaw, 도) */
+    UPROPERTY()
+    float Yaw = 0.f;
+
+    /* 수평 거리 (cm) */
+    UPROPERTY()
+    float Distance = 0.f;
+};

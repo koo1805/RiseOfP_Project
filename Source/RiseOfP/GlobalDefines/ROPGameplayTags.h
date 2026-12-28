@@ -240,6 +240,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableHandle);
     /* 리전암 입력 적용 구간 (원작 ApplyInput_SlaveArm). 일반 공격·대시 중이면 끊고 리전암으로, 리전암 중이면 다음 타로 넘어간다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArm);
+    /* 리전암 키를 계속 누르고 있는지 보는 구간. 누름이 아니라 눌려 있는 상태로 넘어간다 (퍼펫 스트링 : 누르고 있으면 끌어오지 않고 날아간다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmHold);
     /* 몽타주가 끝까지 재생된 순간 (몽타주에 노티파이로 놓지 않는다). 콤보 표에서 입력 없이 이 구간을 단 연결 = 끝나면 이어 재생할 동작 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_MontageEnd);
     /* 서버가 정하는 몽타주 끝 연결의 결정 시점 (몽타주에 이 태그의 입력 구간 노티파이를 놓는다. 입력과는 무관).
@@ -359,6 +361,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Projectile_Fire);
     /* 퍼펫 스트링이 줄을 쏘는 순간 (발사 몽타주의 Gameplay Event 노티파이). UROPGA_PuppetString이 받는다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_LaunchWire);
+    /* 줄에 끌려 날아갈 방향과 거리 (조작 중인 클라이언트 → 서버의 UROPGA_PuppetString. Payload = FROPWireFlyPayload) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_WireFly);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterSkill);
     /* 몬스터 등장 Ability 발동 (MakeOpeningEventData : OptionalObject = 등장 몽타주, Target = 이미 있는 대상) */

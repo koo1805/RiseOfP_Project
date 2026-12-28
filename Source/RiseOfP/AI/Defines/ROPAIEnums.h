@@ -29,3 +29,14 @@ enum class EROPSkillSelectionMode : uint8
     WeightedCandidates  UMETA(DisplayName = "가중치 스킬"),
     ChosenSkill         UMETA(DisplayName = "선선택 스킬")
 };
+
+/* 
+* 블랙보드 타입 
+*/
+UENUM(BlueprintType)
+enum class EROPBBType : uint8
+{
+    Int,
+    Float,
+    Bool,
+};

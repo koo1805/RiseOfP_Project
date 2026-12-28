@@ -72,7 +72,7 @@ void AROPLegionArm_PuppetString::LaunchWire(const FVector& TargetLocation, AActo
     {
         const AGameStateBase* GameState = GetWorld()->GetGameState();
         Shot.ServerTime = GameState ? GameState->GetServerWorldTimeSeconds() : 0.f;
-        Shot.ShotCount = WireShot.ShotCount + 1;
+        Shot.ShotCount = WireShot.ShotCount == MAX_uint8 ? 1 : WireShot.ShotCount + 1;
         WireShot = Shot;
         ForceNetUpdate();
     }
@@ -80,8 +80,27 @@ void AROPLegionArm_PuppetString::LaunchWire(const FVector& TargetLocation, AActo
     PlayWire(Shot);
 }
 
+void AROPLegionArm_PuppetString::CancelPull()
+{
+    bPullingTarget = false;
+
+    if (HasAuthority() && WireShot.bPullTarget)
+    {
+        WireShot.bPullTarget = false;
+        ForceNetUpdate();
+    }
+}
+
 void AROPLegionArm_PuppetString::OnRep_WireShot()
 {
+    /* 이미 보여 주고 있는 발사다. 끌어오기를 그만둔 것만 반영한다 */
+    if (WireShot.ShotCount == PlayedShotCount)
+    {
+        bPullingTarget = WireShot.bPullTarget;
+        return;
+    }
+    PlayedShotCount = WireShot.ShotCount;
+
     /* 이미 끝났을 발사는 보여 주지 않는다 (멀리 있다가 이 캐릭터를 처음 받은 경우) */
     const AGameStateBase* GameState = GetWorld()->GetGameState();
     if (GameState && GameState->GetServerWorldTimeSeconds() - WireShot.ServerTime > FireDuration + RewindDuration)

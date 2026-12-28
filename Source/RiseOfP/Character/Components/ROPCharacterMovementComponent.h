@@ -213,6 +213,12 @@ public:
     /* 서버 : 지금 처리하는(마지막으로 처리한) 원격 플레이어 이동에 Reaction 입력 플래그가 실려 있는지 */
     FORCEINLINE bool HasServerReactionInput() const { return bServerPrevReactionInput; }
 
+    /* 서버 : 원격 플레이어의 이동 패킷에 WireFly 입력 플래그가 처음 실린 이동을 처리하기 직전. 이때 시작한 이동은 그 이동부터 적용된다 */
+    FSimpleMulticastDelegate OnServerWireFlyInputStarted;
+
+    /* 조작 중인 머신 : 다음 이동부터 날아가는 중이라는 표시를 싣는다 (UROPAbilityTask_WireFly) */
+    void SetWireFlyInput(bool bFlying) { SetMovementInputFlag(EROPMovementInputFlags::WireFly, bFlying); }
+
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
     void OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
@@ -480,6 +486,9 @@ private:
 
     /* 서버 : 직전에 처리한 원격 플레이어 이동의 Reaction 입력 플래그 */
     bool bServerPrevReactionInput = false;
+
+    /* 서버 : 직전에 처리한 원격 플레이어 이동의 WireFly 입력 플래그 */
+    bool bServerPrevWireFlyInput = false;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

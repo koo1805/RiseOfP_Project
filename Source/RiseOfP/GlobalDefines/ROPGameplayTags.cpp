@@ -139,6 +139,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_Power, "State.Monster.Power");
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_Pulse, "State.Monster.Pulse");
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_TakeDamage, "State.Monster.TakeDamage");
+    UE_DEFINE_GAMEPLAY_TAG(State_Monster_FinalAttack, "State.Monster.FinalAttack");
 
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
@@ -169,6 +170,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArm, "InputWindow.Apply.LegionArm");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmHold, "InputWindow.Apply.LegionArmHold");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FollowUpCheck, "InputWindow.Apply.FollowUpCheck");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
@@ -251,6 +253,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Projectile_Fire, "Event.Ability.Projectile.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_LaunchWire, "Event.Ability.LegionArm.LaunchWire");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireFly, "Event.Ability.LegionArm.WireFly");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterOpening, "Event.Ability.MonsterOpening");
 

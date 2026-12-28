@@ -617,6 +617,15 @@ void UROPCharacterMovementComponent::UpdateFallTracking(const FVector& OldLocati
         return;
     }
 
+    /* 줄에 끌려 날아가는 동안은 떨어지는 것이 아니다. 세면 낙하 Ability가 날아가는 동작을 끊는다.
+       도착한 뒤에도 공중이면 그 높이부터 센다 */
+    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly))
+    {
+        bTrackingFall = false;
+        bFallStartSent = false;
+        return;
+    }
+
     const double CurrentZ = UpdatedComponent->GetComponentLocation().Z;
 
     if (IsFalling())
@@ -815,6 +824,15 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const 
         if (bStarted)
         {
             OnServerReactionInputStarted.Broadcast();
+        }
+
+        const bool bWireFlyInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly);
+        const bool bWireFlyStarted = bWireFlyInput && !bServerPrevWireFlyInput;
+        bServerPrevWireFlyInput = bWireFlyInput;
+
+        if (bWireFlyStarted)
+        {
+            OnServerWireFlyInputStarted.Broadcast();
         }
     }
 }

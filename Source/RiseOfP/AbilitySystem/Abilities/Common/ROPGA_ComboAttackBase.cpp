@@ -995,6 +995,11 @@ const FROPComboLink* UROPGA_ComboAttackBase::FindFollowUpLinkTo(const FName& Nex
     return nullptr;
 }
 
+const FROPComboLink* UROPGA_ComboAttackBase::GetReceivedFollowUpLink() const
+{
+    return bHasReceivedFollowUp ? FindFollowUpLinkTo(ReceivedFollowUp.NextAction) : nullptr;
+}
+
 void UROPGA_ComboAttackBase::TryCommitFollowUp(bool bFinal)
 {
     /* 서버만 정한다. 한 번 정한 것은 바꾸지 않는다 (클라이언트에 이미 알렸다) */
@@ -1085,6 +1090,7 @@ void UROPGA_ComboAttackBase::HandleServerEvent(const FGameplayTag& EventTag, con
     {
         ReceivedFollowUp = *FollowUpPayload;
         bHasReceivedFollowUp = true;
+        OnFollowUpReceived();
         return;
     }
 

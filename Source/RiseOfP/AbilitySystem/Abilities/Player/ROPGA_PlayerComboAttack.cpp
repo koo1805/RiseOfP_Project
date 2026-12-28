@@ -335,12 +335,13 @@ const FROPComboLink* UROPGA_PlayerComboAttack::FindPressLink(const FGameplayTag&
 
     for (const FROPComboLink& Link : *Links)
     {
-        /* 차지 구간의 연결은 "누름"이 아니라 "떼어져 있음"으로 넘어가므로 제외한다.
+        /* 차지 구간의 연결은 "누름"이 아니라 "떼어져 있음"으로, 누르고 있기 구간의 연결은 "눌려 있음"으로 넘어가므로 제외한다.
            적용 구간을 지정하지 않은 연결은 넘어갈 수 없다 (데이터 오류) */
         if (Link.bEnabled &&
             Link.InputTag == InputTag &&
             Link.ApplyWindowTag.IsValid() &&
-            Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_Attack_Charge)
+            Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_Attack_Charge &&
+            Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_LegionArmHold)
         {
             return &Link;
         }
@@ -370,7 +371,7 @@ const FROPComboLink* UROPGA_PlayerComboAttack::FindChargeLink() const
 
 bool UROPGA_PlayerComboAttack::ShouldKeepCharging(const FROPComboLink& ChargeLink) const
 {
-    return HeldInputTags.HasTagExact(ChargeLink.InputTag);
+    return IsInputHeld(ChargeLink.InputTag);
 }
 
 void UROPGA_PlayerComboAttack::TryChargeCancel()

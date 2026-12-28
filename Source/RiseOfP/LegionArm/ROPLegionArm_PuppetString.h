@@ -48,7 +48,7 @@ struct FROPWireShot
     UPROPERTY()
     float ServerTime = -1.f;
 
-    /* 몇 번째 발사인지. 같은 곳에 연달아 쏴도 새 발사로 알아보게 한다 */
+    /* 몇 번째 발사인지. 0은 아직 쏘지 않음. 같은 곳에 연달아 쏴도 새 발사로 알아보게 한다 */
     UPROPERTY()
     uint8 ShotCount = 0;
 };
@@ -81,6 +81,9 @@ public:
     /* 줄을 쏜다. 조작 중인 클라이언트와 서버의 어빌리티가 각자 부른다. 서버에서는 다른 플레이어 화면에도 알린다.
        TargetActor가 있으면 갈고리가 그 대상을 따라가 맞고, bPullTarget이면 끌려오는 동안 박혀 있는다 */
     void LaunchWire(const FVector& TargetLocation, AActor* TargetActor, bool bPullTarget);
+
+    /* 방금 쏜 줄로 대상을 끌어오지 않는다 (날아가기로 바뀌었을 때). LaunchWire처럼 조작 중인 클라이언트와 서버가 각자 부른다 */
+    void CancelPull();
 
     /* 줄이 나가는 곳 (월드) */
     FVector GetMuzzleLocation() const;
@@ -182,6 +185,9 @@ private:
     TWeakObjectPtr<USkeletalMeshComponent> WireTargetMesh;
     FName WireTargetBone = NAME_None;
     bool bPullingTarget = false;
+
+    /* 이 화면에서 마지막으로 보여 준 발사. 같은 발사의 값만 바뀐 복제에 줄을 다시 쏘지 않는다 */
+    uint8 PlayedShotCount = 0;
 #pragma endregion
 
 #pragma region[Components]

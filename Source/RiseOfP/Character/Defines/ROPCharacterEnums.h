@@ -42,6 +42,10 @@ enum class EROPMovementInputFlags : uint16
     /* 가드 키로 실행 중인 동작을 끝냄 (가드 구간 InputWindow.Apply.Guard 안에서 가드 키가 눌려 있는 이동에만 켜진다).
        MoveCancel과 같은 방식으로 서버도 같은 이동에서 동작을 끝낸다. 이동 입력이 없어도 되므로 따로 둔다. */
     GuardCancel = 1 << 9,
+
+    /* 줄에 끌려 날아가는 중 (UROPAbilityTask_WireFly). 서버는 이 플래그가 처음 실린 이동에서 같이 날기 시작한다.
+       워낙 빨라서(35 m/s) 이동 하나만 어긋나도 약 38 cm가 벌어진다. */
+    WireFly = 1 << 10,
 };
 ENUM_CLASS_FLAGS(EROPMovementInputFlags);
 

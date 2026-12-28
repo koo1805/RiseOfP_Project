@@ -170,6 +170,12 @@ protected:
     /* 서버 : 서버 조건 연결의 조건이 지금 충족됐는지. 기본 true */
     virtual bool CheckServerLinkCondition(const FROPComboLink& Link) const { return true; }
 
+    /* 조작 중인 클라이언트 : 현재 동작에 대해 서버가 알려 온 몽타주 끝 연결. 아직 오지 않았으면 nullptr */
+    const FROPComboLink* GetReceivedFollowUpLink() const;
+
+    /* 조작 중인 클라이언트 : 현재 동작에 대한 서버의 결정을 받은 직후 호출된다 */
+    virtual void OnFollowUpReceived() {}
+
     /* 서버 : 몽타주 끝 연결을 확정해 본다 (이미 확정했으면 아무것도 하지 않는다).
        bFinal = false : 조건이 이미 충족된 경우만 확정 (아직 모르면 그대로 둔다) / true : 몽타주 끝. 통과하는 첫 연결로 반드시 정한다 */
     void TryCommitFollowUp(bool bFinal);
