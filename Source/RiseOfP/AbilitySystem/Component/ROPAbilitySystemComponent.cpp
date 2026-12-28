@@ -88,6 +88,8 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         if (InputTrigger != ETriggerEvent::None &&
             InputTrigger == Ability->GetInputPressedTrigger())
         {
+            HeldInputTags.AddTag(InputTag);
+
             if (!Spec.InputPressed)
             {
                 AbilitySpecInputPressed(Spec);
@@ -96,6 +98,8 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         else if (InputTrigger != ETriggerEvent::None &&
             InputTrigger == Ability->GetInputReleasedTrigger())
         {
+            HeldInputTags.RemoveTag(InputTag);
+
             if (Spec.InputPressed)
             {
                 AbilitySpecInputReleased(Spec);

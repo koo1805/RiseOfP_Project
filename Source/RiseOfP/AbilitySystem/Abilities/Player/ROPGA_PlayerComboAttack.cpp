@@ -3,6 +3,7 @@
 
 #include "ROPGA_PlayerComboAttack.h"
 #include <AbilitySystemComponent.h>
+#include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -42,9 +43,11 @@ void UROPGA_PlayerComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle 
     ReservedInputTag = FGameplayTag();
     HeldInputTags.Reset();
 
-    /* 발동시킨 입력은 지금 눌려 있다. (발동 입력은 OnNotifyAbilityInput으로 오지 않으므로 여기서 넣는다)
-       강공격으로 시작해 곧바로 떼면 차지 구간이 열릴 때 일반 강공격으로 넘어간다. */
-    if (IsLocallyControlled() && TriggerEventData && TriggerEventData->EventTag.IsValid())
+    /* 발동시킨 입력이 지금 눌려 있으면 기록한다. (발동 입력은 OnNotifyAbilityInput으로 오지 않으므로 여기서 넣는다)
+       강공격으로 시작해 곧바로 떼면 차지 구간이 열릴 때 일반 강공격으로 넘어간다.
+       선입력으로 발동했으면 그 사이에 이미 뗐을 수 있으므로 ASC에 확인한다 */
+    const UROPAbilitySystemComponent* ROPASC = ActorInfo ? Cast<UROPAbilitySystemComponent>(ActorInfo->AbilitySystemComponent.Get()) : nullptr;
+    if (IsLocallyControlled() && TriggerEventData && TriggerEventData->EventTag.IsValid() && ROPASC && ROPASC->IsInputHeld(TriggerEventData->EventTag))
     {
         HeldInputTags.AddTag(TriggerEventData->EventTag);
     }
