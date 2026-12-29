@@ -828,11 +828,18 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const 
 
         const bool bWireFlyInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly);
         const bool bWireFlyStarted = bWireFlyInput && !bServerPrevWireFlyInput;
+        const bool bWireFlyStopped = !bWireFlyInput && bServerPrevWireFlyInput;
         bServerPrevWireFlyInput = bWireFlyInput;
 
         if (bWireFlyStarted)
         {
             OnServerWireFlyInputStarted.Broadcast();
+        }
+        else if (bWireFlyStopped)
+        {
+            /* 클라이언트가 멈춘 뒤의 첫 이동. 같은 이동에서 멈춘다 */
+            bServerWireFlyPending = false;
+            EndWireFly();
         }
     }
 }
@@ -1161,6 +1168,60 @@ FRotator UROPCharacterMovementComponent::ComputeOrientToMovementRotation(const F
     }
 
     return Super::ComputeOrientToMovementRotation(CurrentRotation, DeltaTime, DeltaRotation);
+}
+
+void UROPCharacterMovementComponent::BeginWireFly(const TSharedPtr<FRootMotionSource>& FlyForce)
+{
+    EndWireFly();
+
+    WireFlySourceID = ApplyRootMotionSource(FlyForce);
+
+    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
+    {
+        SetMovementInputFlag(EROPMovementInputFlags::WireFly, true);
+    }
+}
+
+void UROPCharacterMovementComponent::EndWireFly()
+{
+    if (WireFlySourceID != 0)
+    {
+        RemoveRootMotionSourceByID(WireFlySourceID);
+        WireFlySourceID = 0;
+    }
+    bWireFlyBlocked = false;
+
+    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
+    {
+        SetMovementInputFlag(EROPMovementInputFlags::WireFly, false);
+    }
+}
+
+bool UROPCharacterMovementComponent::IsWireFlying()
+{
+    return WireFlySourceID != 0 && GetRootMotionSourceByID(WireFlySourceID).IsValid();
+}
+
+void UROPCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
+{
+    Super::HandleImpact(Hit, TimeSlice, MoveDelta);
+
+    /* 재실행은 지난 이동이다. 지금 날아가는 것과 섞이지 않게 한다 */
+    if (WireFlySourceID != 0 && CharacterOwner && !CharacterOwner->bClientUpdating)
+    {
+        bWireFlyBlocked = true;
+    }
+}
+
+FVector UROPCharacterMovementComponent::ComputeSlideVector(const FVector& Delta, const float Time, const FVector& Normal, const FHitResult& Hit) const
+{
+    /* 입력 플래그는 이동 기록에 실려 서버, 클라이언트, 재실행이 같은 결과를 낸다 */
+    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly))
+    {
+        return FVector::ZeroVector;
+    }
+
+    return Super::ComputeSlideVector(Delta, Time, Normal, Hit);
 }
 
 void UROPCharacterMovementComponent::PhysicsRotation(float DeltaTime)

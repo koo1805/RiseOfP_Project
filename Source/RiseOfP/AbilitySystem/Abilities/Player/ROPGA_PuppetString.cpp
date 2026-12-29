@@ -171,13 +171,12 @@ void UROPGA_PuppetString::PrepareFly(const FROPActionProperty_WireFly& WireFly)
         if (UROPCharacterMovementComponent* Movement = GetROPMovement())
         {
             ServerFlyInputHandle = Movement->OnServerWireFlyInputStarted.AddUObject(this, &ThisClass::OnServerFlyInputStarted);
+            Movement->SetServerWireFlyPending(true);
         }
         return;
     }
 
-    const FROPWireFlyPayload FlyMove = MakeFlyMove(WireFly);
-    FlyYaw = FlyMove.Yaw;
-    FlyDistance = FlyMove.Distance;
+    FlyMove = MakeFlyMove(WireFly);
     bHasFlyMove = true;
 
     if (!HasAuthority(&CurrentActivationInfo))
@@ -196,7 +195,7 @@ void UROPGA_PuppetString::PrepareFly(const FROPActionProperty_WireFly& WireFly)
     /* 바라보는 방향은 이동 패킷에 실려 서버에도 전해진다 */
     if (AActor* Avatar = GetAvatarActorFromActorInfo())
     {
-        Avatar->SetActorRotation(FRotator(0.f, FlyYaw, 0.f));
+        Avatar->SetActorRotation(FRotator(0.f, FlyMove.Yaw, 0.f));
     }
 
     const float Delay = static_cast<float>(WireArriveTime - GetWorld()->GetTimeSeconds());
@@ -213,26 +212,173 @@ void UROPGA_PuppetString::PrepareFly(const FROPActionProperty_WireFly& WireFly)
 
 FROPWireFlyPayload UROPGA_PuppetString::MakeFlyMove(const FROPActionProperty_WireFly& WireFly) const
 {
-    FROPWireFlyPayload FlyMove;
+    FROPWireFlyPayload NewMove;
 
     const ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
     const ACharacter* Target = Cast<ACharacter>(PendingWireHit.Target.Get());
     if (!Avatar)
     {
-        return FlyMove;
+        return NewMove;
     }
 
-    FlyMove.Yaw = Avatar->GetActorRotation().Yaw;
+    NewMove.Yaw = Avatar->GetActorRotation().Yaw;
     if (!Target)
     {
-        return FlyMove;
+        return NewMove;
     }
 
     const FVector ToTarget = Target->GetActorLocation() - Avatar->GetActorLocation();
     const float TouchDistance = Avatar->GetCapsuleComponent()->GetScaledCapsuleRadius() + Target->GetCapsuleComponent()->GetScaledCapsuleRadius();
-    FlyMove.Yaw = ToTarget.Rotation().Yaw;
-    FlyMove.Distance = FMath::Max(0.f, static_cast<float>(ToTarget.Size2D()) - TouchDistance - WireFly.StopGap);
-    return FlyMove;
+    const float TargetDistance = static_cast<float>(ToTarget.Size2D());
+    const float FrontDistance = TargetDistance - TouchDistance - WireFly.StopGap;
+    NewMove.Yaw = ToTarget.Rotation().Yaw;
+    if (FrontDistance <= 0.f)
+    {
+        return NewMove;
+    }
+    NewMove.Distance = FrontDistance;
+
+    /* 도착했을 때 캡슐 중심의 높이. 우선 대상의 발 높이에 선다고 보고, 아래에서 바닥을 찾으면 그 높이로 바꾼다 */
+    const double TargetFeetZ = Target->GetActorLocation().Z - Target->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    double LandingCenterZ = TargetFeetZ + Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+    /* 내려설 자리 : 대상 바로 앞 -> 가운데 -> 대상 자리 순서로 보고, 바닥이 있는 첫 자리로 정한다.
+       보통은 바로 앞에서 끝난다. 대상이 턱 끝에 서 있으면 앞이 허공이라 대상 쪽으로 더 들어간다 (날아가는 동안은 다른 캐릭터를 통과한다) */
+    const FVector Forward = FRotator(0.f, NewMove.Yaw, 0.f).Vector();
+    const float MiddleDistance = 0.5f * (FrontDistance + TargetDistance);
+    for (const float LandingDistance : { FrontDistance, MiddleDistance, TargetDistance })
+    {
+        const FVector LandingSpot = Avatar->GetActorLocation() + Forward * LandingDistance;
+        if (FindLandingHeight(LandingSpot, TargetFeetZ, LandingCenterZ))
+        {
+            NewMove.Distance = LandingDistance;
+            break;
+        }
+    }
+
+    NewMove.EndHeight = static_cast<float>(LandingCenterZ - Avatar->GetActorLocation().Z);
+    SetFlyArc(WireFly, NewMove);
+    return NewMove;
+}
+
+bool UROPGA_PuppetString::FindLandingHeight(const FVector& Spot, double FeetZ, double& OutCenterZ) const
+{
+    const ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+    const UROPCharacterMovementComponent* Movement = GetROPMovement();
+    if (!Avatar || !Movement)
+    {
+        return false;
+    }
+
+    /* 턱 끝에 걸치면 미끄러져 떨어지므로 가운데가 바닥에 닿는 자리만 세도록 가늘게 내려 본다 */
+    constexpr double SearchUp = 60.0;
+    constexpr double SearchDown = 120.0;
+    const double FloorCenterZ = FeetZ + Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+
+    FHitResult Floor;
+    if (!SweepFlyCapsule(FVector(Spot.X, Spot.Y, FloorCenterZ + SearchUp), FVector(Spot.X, Spot.Y, FloorCenterZ - SearchDown), 0.3f, Floor)
+        || Floor.bStartPenetrating || !Movement->IsWalkable(Floor))
+    {
+        return false;
+    }
+
+    OutCenterZ = Floor.Location.Z;
+    return true;
+}
+
+void UROPGA_PuppetString::SetFlyArc(const FROPActionProperty_WireFly& WireFly, FROPWireFlyPayload& InOutMove) const
+{
+    /* 그 속도로 던져 (거리, 높이)를 지나는 두 각도 중 낮은 쪽.
+       tan(각도) = (v^2 - sqrt(v^4 - g * (g * 거리^2 + 2 * 높이 * v^2))) / (g * 거리). 이 속도로 닿지 못할 만큼 높은 곳이면(Reach < 0)
+       제곱근을 0으로 본 각도를 쓴다. 이동은 정한 길을 따라가므로 그때도 도착하고, 출발 속도만 조금(줄 길이 안에서 약 3%) 빨라진다 */
+    const double Speed = FMath::Max(1.0, static_cast<double>(WireFly.Speed));
+    const double Gravity = FMath::Max(1.0, static_cast<double>(WireFly.Gravity));
+    const double SpeedSquared = FMath::Square(Speed);
+    const double Reach = FMath::Square(SpeedSquared) - Gravity * (Gravity * FMath::Square(static_cast<double>(InOutMove.Distance)) + 2.0 * InOutMove.EndHeight * SpeedSquared);
+    const double TanAngle = (SpeedSquared - FMath::Sqrt(FMath::Max(0.0, Reach))) / (Gravity * InOutMove.Distance);
+    InOutMove.Duration = static_cast<float>(InOutMove.Distance * FMath::Sqrt(1.0 + FMath::Square(TanAngle)) / Speed);
+    InOutMove.ArcHeight = static_cast<float>(Gravity * FMath::Square(InOutMove.Duration) / 8.0);
+
+    if (FMath::Abs(InOutMove.EndHeight) < ArcRaiseMinEndHeight)
+    {
+        return;
+    }
+
+    /* 같은 중력으로 더 높이 뜨면 그만큼 오래 난다 */
+    constexpr float RaiseStep = 30.f;
+    FROPWireFlyPayload Raised = InOutMove;
+    for (float Raise = 0.f; Raise <= MaxArcRaise; Raise += RaiseStep)
+    {
+        Raised.ArcHeight = InOutMove.ArcHeight + Raise;
+        Raised.Duration = static_cast<float>(FMath::Sqrt(8.0 * Raised.ArcHeight / Gravity));
+        if (IsFlyPathClear(Raised))
+        {
+            InOutMove = Raised;
+            return;
+        }
+    }
+}
+
+bool UROPGA_PuppetString::IsFlyPathClear(const FROPWireFlyPayload& Move) const
+{
+    const AActor* Avatar = GetAvatarActorFromActorInfo();
+    const UROPCharacterMovementComponent* Movement = GetROPMovement();
+    if (!Avatar || !Movement)
+    {
+        return false;
+    }
+
+    /* 실제 이동은 이 선보다 조금 늦게 따라가 낮게 지나간다. 그만큼 아래에 턱 모서리가 있으면 걸린다 */
+    constexpr double Clearance = 25.0;
+    constexpr int32 SegmentCount = 10;
+    const FVector Origin = Avatar->GetActorLocation() + FVector(0.0, 0.0, 3.0);
+    const FVector Forward = FRotator(0.f, Move.Yaw, 0.f).Vector();
+
+    /* 걸을 수 있는 바닥인지. 면에 닿으면 부딪힌 방향(Normal)과 면의 방향(ImpactNormal)이 같고, 턱 모서리에 걸리면 다르다 */
+    const auto IsFloor = [Movement](const FHitResult& Hit)
+    {
+        return !Hit.bStartPenetrating && Movement->IsWalkable(Hit) && (Hit.Normal | Hit.ImpactNormal) > 0.99;
+    };
+
+    FVector Previous = Origin;
+    for (int32 Index = 1; Index <= SegmentCount; ++Index)
+    {
+        const bool bLast = Index == SegmentCount;
+        const float Fraction = static_cast<float>(Index) / SegmentCount;
+        const FVector Next = Origin + Forward * (Move.Distance * Fraction)
+            + FVector(0.0, 0.0, Move.EndHeight * Fraction + 4.f * Move.ArcHeight * Fraction * (1.f - Fraction));
+
+        /* 날아갈 길. 끝에서만 내려설 바닥에 닿아도 된다 */
+        FHitResult Hit;
+        if (SweepFlyCapsule(Previous, Next, 1.f, Hit) && !(bLast && IsFloor(Hit)))
+        {
+            return false;
+        }
+
+        /* 바로 아래. 비탈이나 바닥 위를 낮게 지나가는 것은 괜찮다 */
+        if (!bLast && SweepFlyCapsule(Next, Next - FVector(0.0, 0.0, Clearance), 1.f, Hit) && !IsFloor(Hit))
+        {
+            return false;
+        }
+        Previous = Next;
+    }
+    return true;
+}
+
+bool UROPGA_PuppetString::SweepFlyCapsule(const FVector& Start, const FVector& End, float RadiusScale, FHitResult& OutHit) const
+{
+    const ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+    if (!Avatar)
+    {
+        return false;
+    }
+
+    const UCapsuleComponent* Capsule = Avatar->GetCapsuleComponent();
+    const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius() * RadiusScale, Capsule->GetScaledCapsuleHalfHeight());
+    const FCollisionQueryParams Params(SCENE_QUERY_STAT(WireFly), false, Avatar);
+    FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+    Responses.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+    return GetWorld()->SweepSingleByChannel(OutHit, Start, End, FQuat::Identity, Capsule->GetCollisionObjectType(), Shape, Params, Responses);
 }
 
 void UROPGA_PuppetString::StartFly()
@@ -240,25 +386,35 @@ void UROPGA_PuppetString::StartFly()
     FlyDelayTask = nullptr;
 
     const FROPActionProperty_WireFly* WireFly = FindWireFly(GetCurrentActionName());
-    if (!WireFly || !bHasFlyMove || FlyDistance <= 0.f)
+    const ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+    if (!WireFly || !Avatar || !bHasFlyMove || FlyMove.Distance <= 0.f)
     {
         return;
     }
 
-    FlyTask = UROPAbilityTask_WireFly::CreateWireFlyTask(this, FlyYaw, FlyDistance, WireFly->Speed, WireFly->Gravity);
+    /* 처음부터 대상 자리까지 들어가기로 했으면(앞에 설 바닥이 없음) 닿아도 멈추지 않는다 */
+    const ACharacter* Target = Cast<ACharacter>(PendingWireHit.Target.Get());
+    float StopDistance = 0.f;
+    if (Target)
+    {
+        const FVector EndSpot = Avatar->GetActorLocation() + FRotator(0.f, FlyMove.Yaw, 0.f).Vector() * FlyMove.Distance;
+        const float TouchDistance = Avatar->GetCapsuleComponent()->GetScaledCapsuleRadius() + Target->GetCapsuleComponent()->GetScaledCapsuleRadius();
+        StopDistance = FMath::Min(TouchDistance, static_cast<float>(FVector::Dist2D(EndSpot, Target->GetActorLocation())));
+    }
+
+    FlyTask = UROPAbilityTask_WireFly::CreateWireFlyTask(this, FlyMove, Target, StopDistance);
     FlyTask->ReadyForActivation();
 }
 
 void UROPGA_PuppetString::HandleClientEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
 {
-    const FROPWireFlyPayload* FlyMove = EventTag == ROPGameplayTags::Event_Ability_LegionArm_WireFly ? Payload.GetPtr<FROPWireFlyPayload>() : nullptr;
-    if (!FlyMove)
+    const FROPWireFlyPayload* ClientMove = EventTag == ROPGameplayTags::Event_Ability_LegionArm_WireFly ? Payload.GetPtr<FROPWireFlyPayload>() : nullptr;
+    if (!ClientMove)
     {
         return;
     }
 
-    FlyYaw = FlyMove->Yaw;
-    FlyDistance = FlyMove->Distance;
+    FlyMove = *ClientMove;
     bHasFlyMove = true;
 }
 
@@ -273,10 +429,12 @@ void UROPGA_PuppetString::OnServerFlyInputStarted()
 
     /* 클라이언트가 고른 도착점이 서버가 아는 대상 앞에서 너무 멀면 받아들이지 않는다 */
     const FROPWireFlyPayload ServerMove = MakeFlyMove(*WireFly);
-    const FVector ClientEnd = FRotator(0.f, FlyYaw, 0.f).Vector() * FlyDistance;
-    const FVector ServerEnd = FRotator(0.f, ServerMove.Yaw, 0.f).Vector() * ServerMove.Distance;
-    const float EndError = static_cast<float>(FVector::Dist2D(ClientEnd, ServerEnd));
-    if (!bHasFlyMove || EndError > ServerFlyTolerance)
+    const FVector ClientEnd = FRotator(0.f, FlyMove.Yaw, 0.f).Vector() * FlyMove.Distance + FVector::UpVector * FlyMove.EndHeight;
+    const FVector ServerEnd = FRotator(0.f, ServerMove.Yaw, 0.f).Vector() * ServerMove.Distance + FVector::UpVector * ServerMove.EndHeight;
+    const float EndError = static_cast<float>(FVector::Dist(ClientEnd, ServerEnd));
+    /* 시간은 클라이언트가 고른 거리를 정해진 속도보다 빨리 갈 수 없게만 본다 (턱 때문에 더 높이 뜨는 만큼은 달라질 수 있다) */
+    const bool bTooFast = FlyMove.Duration * WireFly->Speed < 0.95f * FlyMove.Distance;
+    if (!bHasFlyMove || EndError > ServerFlyTolerance || bTooFast)
     {
         UE_LOG(LogROPAbility, Warning, TEXT("Wire Fly rejected : %s end error %.0f cm (received %d)"), *GetNameSafe(Avatar), EndError, bHasFlyMove ? 1 : 0);
         CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);
@@ -304,6 +462,7 @@ void UROPGA_PuppetString::ClearFly()
         if (UROPCharacterMovementComponent* Movement = GetROPMovement())
         {
             Movement->OnServerWireFlyInputStarted.Remove(ServerFlyInputHandle);
+            Movement->SetServerWireFlyPending(false);
         }
         ServerFlyInputHandle.Reset();
     }

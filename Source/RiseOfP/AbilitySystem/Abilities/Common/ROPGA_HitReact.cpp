@@ -4,6 +4,7 @@
 #include "AbilitySystem/Abilities/Common/ROPGA_HitReact.h"
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
@@ -161,7 +162,7 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
     EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
     ELOPDirection HitDirection = ELOPDirection::Front;
 
-    float ReactDuration = 0.0f;
+    ReactDuration = 0.0f;
 
     /*
     if (nullptr != TriggerEventData)
@@ -202,6 +203,85 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
         return;
     }
+
+    ReactMontage = HitMontage;
+    ReactActionName = ActionName;
+    ReactMotion = HitMotion;
+
+    if (false == WaitForWireFlyStop())
+    {
+        StartHitReact();
+    }
+}
+
+bool UROPGA_HitReact::WaitForWireFlyStop()
+{
+    UROPCharacterMovementComponent* Movement = CurrentActorInfo ? Cast<UROPCharacterMovementComponent>(CurrentActorInfo->MovementComponent.Get()) : nullptr;
+    if (nullptr == Movement || false == HasAuthority(&CurrentActivationInfo) || IsLocallyControlled()
+        || false == Movement->IsServerWireFlyExpected() || Movement->HasServerReactionInput())
+    {
+        return false;
+    }
+
+    ServerReactionInputHandle = Movement->OnServerReactionInputStarted.AddUObject(this, &ThisClass::OnServerReactionInputStarted);
+
+    if (UAbilityTask_WaitDelay* TimeoutTask = UAbilityTask_WaitDelay::WaitDelay(this, WireFlyHitMaxWaitTime))
+    {
+        TimeoutTask->OnFinish.AddDynamic(this, &ThisClass::OnWireFlyWaitTimeout);
+        TimeoutTask->ReadyForActivation();
+    }
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Wait : %s (Server, wire fly)"), *GetNameSafe(GetAvatarActorFromActorInfo()));
+    }
+    return true;
+}
+
+void UROPGA_HitReact::OnServerReactionInputStarted()
+{
+    if (false == ServerReactionInputHandle.IsValid())
+    {
+        return;
+    }
+
+    UnbindServerReactionInput();
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Begin : %s (Server, after wire fly)"), *GetNameSafe(GetAvatarActorFromActorInfo()));
+    }
+    StartHitReact();
+}
+
+void UROPGA_HitReact::OnWireFlyWaitTimeout()
+{
+    // 이미 시작했으면 연결이 풀려 있어 아무것도 하지 않음
+    OnServerReactionInputStarted();
+}
+
+void UROPGA_HitReact::UnbindServerReactionInput()
+{
+    if (false == ServerReactionInputHandle.IsValid())
+    {
+        return;
+    }
+
+    if (UROPCharacterMovementComponent* Movement = CurrentActorInfo ? Cast<UROPCharacterMovementComponent>(CurrentActorInfo->MovementComponent.Get()) : nullptr)
+    {
+        Movement->OnServerReactionInputStarted.Remove(ServerReactionInputHandle);
+    }
+    ServerReactionInputHandle.Reset();
+}
+
+void UROPGA_HitReact::StartHitReact()
+{
+    const FGameplayAbilitySpecHandle Handle = CurrentSpecHandle;
+    const FGameplayAbilityActorInfo* ActorInfo = CurrentActorInfo;
+    const FGameplayAbilityActivationInfo ActivationInfo = CurrentActivationInfo;
+    UAnimMontage* HitMontage = ReactMontage;
+    const FName ActionName = ReactActionName;
+    const EROPHitMotionType HitMotion = ReactMotion;
 
     // 가드 피격 : 이동 정지 + 가드 유지
     BeginGuardReact(HitMotion);
@@ -297,6 +377,8 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
         }
         GuardInputTagHandle.Reset();
         InputWindowTask = nullptr;
+        UnbindServerReactionInput();
+        ReactMontage = nullptr;
 
         EndGuardReact();
         SetDownTag(false);

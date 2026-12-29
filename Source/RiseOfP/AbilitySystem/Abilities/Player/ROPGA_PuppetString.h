@@ -4,6 +4,7 @@
 
 #include <CoreMinimal.h>
 #include <AbilitySystem/Abilities/Player/ROPGA_PlayerLegionArm.h>
+#include <AbilitySystem/Defines/ROPPlayerComboStructs.h>
 #include <Character/Defines/ROPHitResult.h>
 #include "ROPGA_PuppetString.generated.h"
 
@@ -12,7 +13,6 @@ class UAbilityTask_WaitDelay;
 class UROPAbilityTask_WireFly;
 class UROPCharacterMovementComponent;
 struct FROPActionProperty_WireFly;
-struct FROPWireFlyPayload;
 
 /**
  * 퍼펫 스트링 Ability (원작 SK_PC_Arm_WireAction)
@@ -71,10 +71,22 @@ private:
     /* 날아가는 동작이 시작됐다. 조작 중인 머신은 방향과 거리를 정해 갈고리가 닿을 때 출발하고, 서버는 출발 표시를 기다린다 */
     void PrepareFly(const FROPActionProperty_WireFly& WireFly);
 
-    /* 지금 자리에서 대상 앞까지의 방향과 거리. 이미 그보다 가까우면 거리가 0이다 */
+    /* 지금 자리에서 대상 앞까지 날아갈 포물선. 이미 그보다 가까우면 거리가 0이다 */
     FROPWireFlyPayload MakeFlyMove(const FROPActionProperty_WireFly& WireFly) const;
 
-    /* 정해 둔 방향과 거리로 출발한다 */
+    /* Spot에 내려섰을 때 캡슐 중심의 높이를 찾는다. 대상의 발 높이(FeetZ) 근처에 걸을 수 있는 바닥이 없으면 false */
+    bool FindLandingHeight(const FVector& Spot, double FeetZ, double& OutCenterZ) const;
+
+    /* 원작처럼 처음 속도와 중력으로 포물선을 정한다. 대상이 높거나 낮으면 사이에 있는 턱을 넘을 만큼 더 높이 뜬다 (원작에 없음) */
+    void SetFlyArc(const FROPActionProperty_WireFly& WireFly, FROPWireFlyPayload& InOutMove) const;
+
+    /* 이 포물선을 따라가는 동안 벽이나 턱에 걸리지 않는지 */
+    bool IsFlyPathClear(const FROPWireFlyPayload& Move) const;
+
+    /* 날아가는 캡슐이 막히는 것만 찾는 검사. 다른 캐릭터는 통과한다. RadiusScale : 캡슐 반지름에 곱하는 값 */
+    bool SweepFlyCapsule(const FVector& Start, const FVector& End, float RadiusScale, FHitResult& OutHit) const;
+
+    /* 정해 둔 곳으로 출발한다 */
     UFUNCTION()
     void StartFly();
 
@@ -113,6 +125,13 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "PuppetString", meta = (ClampMin = "0"))
     float ServerFlyTolerance = 300.f;
 
+    /* 대상과의 높이 차이가 이보다 크면(cm) 턱을 넘을 만큼 더 높이 뜬다. 더 뜨는 높이의 한도(cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "PuppetString", meta = (ClampMin = "0"))
+    float ArcRaiseMinEndHeight = 45.f;
+
+    UPROPERTY(EditDefaultsOnly, Category = "PuppetString", meta = (ClampMin = "0"))
+    float MaxArcRaise = 300.f;
+
     /* 잠근 대상이 없을 때 정면에서 이 각도(도) 안의 적을 겨눈다 (원작 조준 보정 20) */
     UPROPERTY(EditDefaultsOnly, Category = "PuppetString", meta = (ClampMin = "0", ClampMax = "90"))
     float AimAssistHalfAngle = 20.f;
@@ -131,9 +150,8 @@ private:
     /* 갈고리가 닿는 시각 (이 머신의 월드 시각) */
     double WireArriveTime = 0.0;
 
-    /* 날아갈 방향과 거리. 서버는 클라이언트가 보낸 값을 받기 전까지 비어 있다 */
-    float FlyYaw = 0.f;
-    float FlyDistance = 0.f;
+    /* 날아갈 방향, 거리, 도착 높이. 서버는 클라이언트가 보낸 값을 받기 전까지 비어 있다 */
+    FROPWireFlyPayload FlyMove;
     bool bHasFlyMove = false;
 
     /* 날아가는 동작 동안 걷지 못하게 붙인 State.Movement.Immobile을 떼야 하는지 */

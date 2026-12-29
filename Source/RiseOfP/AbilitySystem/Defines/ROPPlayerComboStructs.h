@@ -40,7 +40,7 @@ struct FROPWireHitComboLinkExtension : public FROPComboLinkExtension
 };
 
 /**
- * 줄에 끌려 날아갈 방향과 거리 (조작 중인 클라이언트 -> 서버, Event.Ability.LegionArm.WireFly)
+ * 줄에 끌려 날아갈 방향, 거리, 도착 높이 (조작 중인 클라이언트 -> 서버, Event.Ability.LegionArm.WireFly)
  * 두 머신의 포물선이 같아야 위치가 어긋나지 않으므로 클라이언트 값을 쓰고, 서버는 자기가 아는 대상 위치와 비교해 확인한다.
  */
 USTRUCT()
@@ -55,4 +55,16 @@ struct FROPWireFlyPayload
     /* 수평 거리 (cm) */
     UPROPERTY()
     float Distance = 0.f;
+
+    /* 도착 높이 - 출발 높이 (cm) */
+    UPROPERTY()
+    float EndHeight = 0.f;
+
+    /* 출발점과 도착점을 잇는 선 위로 가장 높이 뜨는 높이 (cm) */
+    UPROPERTY()
+    float ArcHeight = 0.f;
+
+    /* 날아가는 시간 (초) */
+    UPROPERTY()
+    float Duration = 0.f;
 };

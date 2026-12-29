@@ -100,6 +100,10 @@ private:
     /* 행동 불능(기절·사망) 상태면 회전하지 않는다 (컨트롤러 방향·이동 방향·잠금 대상 모두) */
     virtual void PhysicsRotation(float DeltaTime) override;
 
+    /* 줄에 끌려 날아가다 벽에 막히면 벽을 타고 미끄러지지 않고 그 자리에서 멈춘다 (원작과 같음) */
+    virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.f, const FVector& MoveDelta = FVector::ZeroVector) override;
+    virtual FVector ComputeSlideVector(const FVector& Delta, const float Time, const FVector& Normal, const FHitResult& Hit) const override;
+
     /**
      * 공중 조작 (낙하 중 이동 입력이 속도를 바꾸는 정도).
      * 떨어지는 속도가 "MinFallingHeightFromFloor만큼 떨어졌을 때의 속도"를 넘으면 조작을 0으로 한다.
@@ -216,8 +220,25 @@ public:
     /* 서버 : 원격 플레이어의 이동 패킷에 WireFly 입력 플래그가 처음 실린 이동을 처리하기 직전. 이때 시작한 이동은 그 이동부터 적용된다 */
     FSimpleMulticastDelegate OnServerWireFlyInputStarted;
 
-    /* 조작 중인 머신 : 다음 이동부터 날아가는 중이라는 표시를 싣는다 (UROPAbilityTask_WireFly) */
-    void SetWireFlyInput(bool bFlying) { SetMovementInputFlag(EROPMovementInputFlags::WireFly, bFlying); }
+    /**
+     * 줄에 끌려 날아가기 (UROPAbilityTask_WireFly)
+     *  - Begin : 이동을 적용한다. 조작 중인 머신은 다음 이동부터 날아가는 중이라는 표시(WireFly 입력 플래그)를 싣는다.
+     *  - End   : 그 자리에서 멈춘다. 조작 중인 머신이 부르고, 서버는 표시가 빠진 이동을 처리하기 직전에 스스로 부른다.
+     */
+    void BeginWireFly(const TSharedPtr<FRootMotionSource>& FlyForce);
+    void EndWireFly();
+    bool IsWireFlying();
+
+    /* 이번 날아가기에서 벽이나 턱에 막혔는지 (조작 중인 머신) */
+    FORCEINLINE bool IsWireFlyBlocked() const { return bWireFlyBlocked; }
+
+    /**
+     * 서버 : 원격 플레이어가 곧 날아가거나 날아가는 중인지.
+     * 이때 맞으면 서버는 클라이언트가 멈춘 이동까지 기다렸다가 피격 동작을 시작한다 (UROPGA_HitReact).
+     * 바로 멈추면 클라이언트가 이미 앞서 날아간 만큼(35 m/s x 왕복 지연) 뒤로 당겨진다.
+     */
+    FORCEINLINE bool IsServerWireFlyExpected() const { return bServerWireFlyPending || bServerPrevWireFlyInput; }
+    FORCEINLINE void SetServerWireFlyPending(bool bPending) { bServerWireFlyPending = bPending; }
 
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
@@ -489,6 +510,13 @@ private:
 
     /* 서버 : 직전에 처리한 원격 플레이어 이동의 WireFly 입력 플래그 */
     bool bServerPrevWireFlyInput = false;
+
+    /* 서버 : 날아가는 동작은 시작했고 출발 표시를 기다리는 중 */
+    bool bServerWireFlyPending = false;
+
+    /* 지금 날아가기에 쓰는 Root Motion Source (없으면 0), 막혔는지 */
+    uint16 WireFlySourceID = 0;
+    bool bWireFlyBlocked = false;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

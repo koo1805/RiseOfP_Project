@@ -105,6 +105,18 @@ private:
     void OnGuardInputTagChanged(const FGameplayTag Tag, int32 NewCount);
     void TryEndByGuardInput();
 
+    // 피격 동작 시작 : 가드 유지, 몽타주 재생, 입력 구간·다운 단계 준비 (ActivateAbility에서 고른 몽타주)
+    void StartHitReact();
+
+    // 서버 : 줄에 끌려 날아가는(리전암 퍼펫 스트링) 원격 플레이어가 맞았으면 바로 멈추지 않고 기다림 > 기다리면 true
+    // 클라이언트가 피격을 시작한 이동(Reaction 입력 플래그가 처음 실린 이동)에서 같이 시작해야 멈춘 자리가 맞음
+    // 신호가 안 오면 WireFlyHitMaxWaitTime 뒤에 시작 (날아가기는 길어야 약 0.4초)
+    bool WaitForWireFlyStop();
+    void OnServerReactionInputStarted();
+    UFUNCTION()
+    void OnWireFlyWaitTimeout();
+    void UnbindServerReactionInput();
+
     // 정상 종료 -> 서버만 클라이언트에 알림 (클라이언트는 자기 몽타주에서 스스로 끝냄)
     void EndHitReactNormally();
 
@@ -182,4 +194,17 @@ private:
     uint8 bGuardWindowOpened : 1 = false;
 
     FDelegateHandle GuardInputTagHandle;
+
+    // 이번 피격에서 재생할 것 (StartHitReact가 씀)
+    UPROPERTY()
+    TObjectPtr<UAnimMontage> ReactMontage;
+    FName ReactActionName;
+    EROPHitMotionType ReactMotion = EROPHitMotionType::Hit;
+    float ReactDuration = 0.0f;
+
+    // 날아가는 중 맞았을 때 클라이언트를 기다리는 최대 시간(초)
+    UPROPERTY(EditDefaultsOnly, Category = "WireFly", meta = (ClampMin = "0.0"))
+    float WireFlyHitMaxWaitTime = 0.7f;
+
+    FDelegateHandle ServerReactionInputHandle;
 };
