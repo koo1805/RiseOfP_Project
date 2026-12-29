@@ -258,6 +258,13 @@ public:
     void BeginWireSmash(const UAnimMontage* Montage, float FallTime);
     void EndWireSmash();
 
+    /**
+     * 피격 몽타주의 루트 모션 이동 배율 (UROPGA_HitReact, 서버와 조작 중인 클라이언트가 각자 부른다).
+     * 이 몽타주가 루트 모션을 내는 동안에만 곱한다. 몽타주의 "Root Motion Scale (ROP)" 구간 배율과도 곱해진다.
+     */
+    void SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale);
+    void ClearHitReactRootMotionScale();
+
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
     void OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
@@ -563,6 +570,10 @@ private:
 
     /* 내려찍기 시작한 뒤 이만큼(초)은 낙하로 치지 않는다. 바닥에 닿기 전에 낙하 Ability가 동작을 끊지 않게 한다 */
     float WireSmashFallGraceTime = 0.f;
+
+    /* 피격 몽타주와 그 루트 모션 이동 배율 */
+    TWeakObjectPtr<const UAnimMontage> HitReactScaleMontage;
+    float HitReactRootMotionScale = 1.f;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

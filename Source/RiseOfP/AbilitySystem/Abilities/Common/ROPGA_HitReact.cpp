@@ -164,6 +164,9 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 
     ReactDuration = 0.0f;
 
+    ReactKnockbackScale = 1.0f;
+    ReactStartLocation = GetAvatarActorFromActorInfo() ? GetAvatarActorFromActorInfo()->GetActorLocation() : FVector::ZeroVector;
+
     /*
     if (nullptr != TriggerEventData)
     {
@@ -176,6 +179,7 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         HitMotion = HitContext->HitReactMotion;
         HitDirection = HitContext->HitReactDirection;
         ReactDuration = HitContext->HitReactDuration;
+        ReactKnockbackScale = HitContext->HitReactKnockbackScale;
     }
     else
     {
@@ -304,6 +308,12 @@ void UROPGA_HitReact::StartHitReact()
     // 다운 모션이면 넘어짐 -> 누워 있기 -> 일어나기 (누워 있기/일어나기 몽타주가 등록돼 있을 때만, 없으면 넘어짐만)
     const bool bDownStages = SetupDownStages(HitMotion, ActionName);
 
+    // 피격 몽타주의 밀려나는 거리 배율 : 첫 이동부터 적용되게 재생 전에 정함
+    if (UROPCharacterMovementComponent* Movement = ActorInfo ? Cast<UROPCharacterMovementComponent>(ActorInfo->MovementComponent.Get()) : nullptr)
+    {
+        Movement->SetHitReactRootMotionScale(HitMontage, ReactKnockbackScale);
+    }
+
     // 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생
     UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, HitMontage);
     if (nullptr == MontageTask)
@@ -364,9 +374,11 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
 {
     if (IsHitReactDebugEnabled())
     {
-        UE_LOG(LogROPAbility, Log, TEXT("HitReact End : %s (%s, Cancelled : %d)"),
-            *GetNameSafe(GetAvatarActorFromActorInfo()),
-            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"), bWasCancelled ? 1 : 0);
+        const AActor* Avatar = GetAvatarActorFromActorInfo();
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact End : %s (%s, Cancelled : %d, Scale : %.2f, Moved : %.0f cm)"),
+            *GetNameSafe(Avatar),
+            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"), bWasCancelled ? 1 : 0,
+            ReactKnockbackScale, Avatar ? FVector::Dist2D(ReactStartLocation, Avatar->GetActorLocation()) : 0.0f);
     }
 
     if (IsEndAbilityValid(Handle, ActorInfo))
@@ -379,6 +391,11 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
         InputWindowTask = nullptr;
         UnbindServerReactionInput();
         ReactMontage = nullptr;
+
+        if (UROPCharacterMovementComponent* Movement = ActorInfo ? Cast<UROPCharacterMovementComponent>(ActorInfo->MovementComponent.Get()) : nullptr)
+        {
+            Movement->ClearHitReactRootMotionScale();
+        }
 
         EndGuardReact();
         SetDownTag(false);
@@ -1012,7 +1029,7 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     Payload.Instigator = HitResult.Attacker.Get();
     Payload.Target = Target;
     //Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
-    Payload.ContextHandle = MakeHitReactContext(HitMotion, HitDirection);
+    Payload.ContextHandle = MakeHitReactContext(HitMotion, HitDirection, 0.0f, SkillHitRow ? SkillHitRow->KnockbackScale : 1.0f);
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
 }
@@ -1163,7 +1180,7 @@ void UROPGA_HitReact::SendObjectRepulseEvent(AActor* Attacker, const AActor* Hit
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
 }
 
-FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)
+FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration, float KnockbackScale)
 {
     FGameplayEffectContextHandle ContextHandle(UAbilitySystemGlobals::Get().AllocGameplayEffectContext());
 
@@ -1172,6 +1189,7 @@ FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionT
         ROPContext->HitReactMotion = HitMotion;
         ROPContext->HitReactDirection = HitDirection;
         ROPContext->HitReactDuration = Duration;
+        ROPContext->HitReactKnockbackScale = KnockbackScale;
     }
 
     return ContextHandle;

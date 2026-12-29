@@ -241,6 +241,12 @@ void UROPCharacterMovementComponent::UpdateAnimRootMotionTranslationScale()
                     break;
                 }
             }
+
+            /* 피격 몽타주 : 히트 데이터의 KnockbackScale */
+            if (HitReactScaleMontage.IsValid() && Montage == HitReactScaleMontage.Get())
+            {
+                NewScale *= HitReactRootMotionScale;
+            }
         }
     }
 
@@ -808,6 +814,18 @@ bool UROPCharacterMovementComponent::IsIncapacitated() const
 bool UROPCharacterMovementComponent::IsImmobile() const
 {
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Immobile);
+}
+
+void UROPCharacterMovementComponent::SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale)
+{
+    HitReactScaleMontage = Montage;
+    HitReactRootMotionScale = FMath::Max(0.f, Scale);
+}
+
+void UROPCharacterMovementComponent::ClearHitReactRootMotionScale()
+{
+    HitReactScaleMontage.Reset();
+    HitReactRootMotionScale = 1.f;
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)

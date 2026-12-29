@@ -56,6 +56,10 @@ public:
     UPROPERTY()
     ELOPDirection HitReactDirection = ELOPDirection::Front;
 
+    // 피격 몽타주의 루트 모션 이동 배율 (히트 데이터의 KnockbackScale)
+    UPROPERTY()
+    float HitReactKnockbackScale = 1.0f;
+
     UPROPERTY()
     float HitReactDuration = 0.0f;
 };

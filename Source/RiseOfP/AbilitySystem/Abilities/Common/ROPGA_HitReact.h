@@ -171,7 +171,7 @@ public:
     //static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);
 
     // 피격 모션/방향/시간을 담은 이펙트 컨텍스트 만들기 (이벤트의 ContextHandle로 보냄), 시간은 가드 피격만 사용
-    static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
+    static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f, float KnockbackScale = 1.0f);
 
 private:
     UPROPERTY()
@@ -201,6 +201,11 @@ private:
     FName ReactActionName;
     EROPHitMotionType ReactMotion = EROPHitMotionType::Hit;
     float ReactDuration = 0.0f;
+
+    float ReactKnockbackScale = 1.0f;
+
+    // 피격을 시작한 위치 (디버그 로그 : 실제로 밀려난 거리)
+    FVector ReactStartLocation = FVector::ZeroVector;
 
     // 날아가는 중 맞았을 때 클라이언트를 기다리는 최대 시간(초)
     UPROPERTY(EditDefaultsOnly, Category = "WireFly", meta = (ClampMin = "0.0"))
