@@ -2,17 +2,19 @@
 
 
 #include "ROPGA_MonsterComboAttack.h"
+#include <Engine/World.h>
+#include <AbilitySystemGlobals.h>
 #include <AbilitySystemComponent.h>
-#include <AbilitySystem/Defines/ROPAbilityStructs.h>
-#include <AbilitySystem/Defines/ROPMonsterComboStructs.h>
+#include <MotionWarpingComponent.h>
+
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <AbilitySystem/Tasks/ROPAbilityTask_Tick.h>
+#include <AbilitySystem/Defines/ROPAbilityStructs.h>
+#include <AbilitySystem/Defines/ROPMonsterComboStructs.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
-#include <AbilitySystem/Tasks/ROPAbilityTask_Tick.h>
-#include <MotionWarpingComponent.h>
-#include <Engine/World.h>
 
 UROPGA_MonsterComboAttack::UROPGA_MonsterComboAttack()
 {
@@ -336,6 +338,19 @@ bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) co
     if (!Avatar || !Target)
     {
         return false;
+    }
+
+    // 공격 대상의 상태 태그 검사
+    if (!Extension->RequiredTargetTags.IsEmpty())
+    {
+        const UAbilitySystemComponent* TargetASC =
+            UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+
+        if (!TargetASC ||
+            !TargetASC->HasAllMatchingGameplayTags(Extension->RequiredTargetTags))
+        {
+            return false;
+        }
     }
 
     if (!Extension->IsTargetInRange(Avatar->GetActorLocation(), Avatar->GetActorRotation(), Target->GetActorLocation()))

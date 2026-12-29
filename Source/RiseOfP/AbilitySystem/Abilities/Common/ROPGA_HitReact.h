@@ -204,6 +204,9 @@ private:
 
     float ReactKnockbackScale = 1.0f;
 
+    FVector ReactKnockback = FVector::ZeroVector;
+    float ReactKnockbackDuration = 0.0f;
+
     // 피격을 시작한 위치 (디버그 로그 : 실제로 밀려난 거리)
     FVector ReactStartLocation = FVector::ZeroVector;
 

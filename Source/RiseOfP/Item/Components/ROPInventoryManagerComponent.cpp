@@ -602,6 +602,11 @@ void UROPInventoryManagerComponent::CopyFrom(const UROPInventoryManagerComponent
 #pragma region[Client Request Functions]
 void UROPInventoryManagerComponent::RequestEquipItem(const FGuid& EntryId, const FGameplayTag& SlotTag)
 {
+    if (!AcceptsSlotRequest(SlotTag))
+    {
+        return;
+    }
+
     if (HasAuthority())
     {
         EquipItem(EntryId, SlotTag);
@@ -614,6 +619,11 @@ void UROPInventoryManagerComponent::RequestEquipItem(const FGuid& EntryId, const
 
 void UROPInventoryManagerComponent::RequestUnequipItem(const FGameplayTag& SlotTag)
 {
+    if (!AcceptsSlotRequest(SlotTag))
+    {
+        return;
+    }
+
     if (!HasAuthority())
     {
         ServerRequestUnequipItem(SlotTag);
@@ -681,6 +691,12 @@ void UROPInventoryManagerComponent::RequestSwitchQuickSlotGroup(const FGameplayT
 
 void UROPInventoryManagerComponent::ServerRequestEquipItem_Implementation(FGuid EntryId, FGameplayTag SlotTag)
 {
+    /* 클라이언트가 검사를 건너뛰고 보낼 수 있으므로 서버에서도 본다 */
+    if (!AcceptsSlotRequest(SlotTag))
+    {
+        return;
+    }
+
     /* 소유 여부와 슬롯 검사는 EquipItem 안에서 한다 */
     EquipItem(EntryId, SlotTag);
 }
@@ -854,6 +870,17 @@ bool UROPInventoryManagerComponent::HasAuthority() const
 {
     const AActor* Owner = GetOwner();
     return Owner && Owner->HasAuthority();
+}
+
+bool UROPInventoryManagerComponent::AcceptsSlotRequest(const FGameplayTag& SlotTag) const
+{
+    if (!SlotTag.MatchesTag(ROPGameplayTags::Item_EquipmentSlots_LegionArm))
+    {
+        return true;
+    }
+
+    UE_LOG(LogROPItem, Log, TEXT("Legion arm slot request ignored : only the machine can change it. Owner[%s] Slot[%s]"), *GetNameSafe(GetOwner()), *SlotTag.ToString());
+    return false;
 }
 
 void UROPInventoryManagerComponent::InitializeStartingItems()

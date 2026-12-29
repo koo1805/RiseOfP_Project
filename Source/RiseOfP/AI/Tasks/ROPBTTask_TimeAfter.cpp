@@ -39,6 +39,21 @@ EBTNodeResult::Type UROPBTTask_TimeAfter::ExecuteTask(UBehaviorTreeComponent& Ow
             continue;
         }
 
+        // 타이머 초기화
+        if (TimerFunctionType == EROPTimerFunctionType::Clear)
+        {
+            MonsterSkillComponent->ClearTimer(Timer.TimerName);
+            continue;
+        }
+
+        // 이미 설정된 타이머가 있다면 유지
+        if (TimerFunctionType == EROPTimerFunctionType::StartIfAbsent &&
+            MonsterSkillComponent->HasTimer(Timer.TimerName))
+        {
+            continue;
+        }
+
+        // 타이머 시간 유효성 검사 
         if (Timer.MinTime < 0.f ||
             Timer.MaxTime <= 0.f ||
             Timer.MinTime > Timer.MaxTime)

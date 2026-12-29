@@ -215,6 +215,9 @@ public:
 private:
     bool HasAuthority() const;
 
+    /* 창(가방 / 장비)에서 온 장착, 해제 요청을 받는 슬롯인지. 리전 암은 호텔의 공작 기계에서만 바꾸므로 받지 않는다 (UROPGA_UseLegionArmMachine) */
+    bool AcceptsSlotRequest(const FGameplayTag& SlotTag) const;
+
     /* 초기 보유 / 장착 아이템 구성 (서버) */
     void InitializeStartingItems();
 

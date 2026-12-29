@@ -107,6 +107,9 @@ private:
     /* 다른 플레이어의 화면에서 이번 프레임만큼 움직인다. 날아가는 캐릭터가 도착점을 지나치지 않게 한다 */
     virtual void MoveSmooth(const FVector& InVelocity, const float DeltaSeconds, FStepDownResult* OutStepDownResult = nullptr) override;
 
+    /* 피격 넉백 거리를 이번 이동의 몽타주 루트 모션에 더한다 */
+    virtual void TickCharacterPose(float DeltaTime) override;
+
     /**
      * 공중 조작 (낙하 중 이동 입력이 속도를 바꾸는 정도).
      * 떨어지는 속도가 "MinFallingHeightFromFloor만큼 떨어졌을 때의 속도"를 넘으면 조작을 0으로 한다.
@@ -264,6 +267,9 @@ public:
      */
     void SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale);
     void ClearHitReactRootMotionScale();
+
+    /* 피격 몽타주가 재생되는 동안 Knockback(월드, cm)만큼 Duration 동안 밀어낸다. SetHitReactRootMotionScale 다음에 부른다 */
+    void SetHitReactKnockback(const FVector& Knockback, float Duration);
 
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
@@ -574,6 +580,10 @@ private:
     /* 피격 몽타주와 그 루트 모션 이동 배율 */
     TWeakObjectPtr<const UAnimMontage> HitReactScaleMontage;
     float HitReactRootMotionScale = 1.f;
+
+    /* 피격 넉백 : 속도(월드, cm/s)와 남은 시간(초) */
+    FVector HitReactKnockbackVelocity = FVector::ZeroVector;
+    float HitReactKnockbackTimeRemaining = 0.f;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

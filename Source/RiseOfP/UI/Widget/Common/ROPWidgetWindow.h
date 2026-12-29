@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 #include <UI/Widget/ROPUserWidget.h>
 #include <FieldNotificationId.h>
+#include <UI/Defines/ROPUIEnums.h>
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPWidgetWindow.generated.h"
 
@@ -64,6 +65,8 @@ public:
     int32 GetSelectedTab() const { return SelectedTabIndex; }
     int32 GetTabCount() const { return ActiveTabs.Num(); }
 
+    EROPCharacterRoomView GetCharacterRoomView() const { return CharacterRoomView; }
+
 protected:
     /* 창 입력이 멈추거나 풀렸을 때 (BP에서 연출을 더할 때) */
     UFUNCTION(BlueprintImplementableEvent, Category = "Window")
@@ -117,6 +120,10 @@ protected:
     /* BP에서 정하는 탭 (비어 있으면 탭 없음). 실행 중 탭을 쓰는 창은 비워 둔다 */
     UPROPERTY(EditDefaultsOnly, Category = "Window")
     TArray<FROPWindowTab> Tabs;
+
+    /* 창 뒤에 내 캐릭터를 보여 줄지 (장비 창 = Equipment) */
+    UPROPERTY(EditDefaultsOnly, Category = "Window")
+    EROPCharacterRoomView CharacterRoomView = EROPCharacterRoomView::None;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UListView> List_Tab;

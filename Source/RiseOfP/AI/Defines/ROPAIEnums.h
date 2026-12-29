@@ -40,3 +40,14 @@ enum class EROPBBType : uint8
     Float,
     Bool,
 };
+
+/*
+* 타이머 옵션
+*/
+UENUM(BlueprintType)
+enum class EROPTimerFunctionType : uint8
+{
+    Start UMETA(DisplayName = "Start"),
+    Clear UMETA(DisplayName = "Clear"),
+    StartIfAbsent UMETA(DisplayName = "Start If Absent")
+};

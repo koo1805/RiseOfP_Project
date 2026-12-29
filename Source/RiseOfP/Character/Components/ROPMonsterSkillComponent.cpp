@@ -616,6 +616,11 @@ void UROPMonsterSkillComponent::ClearTimer(FName TimerName)
     TimerEndTimes.Remove(TimerName);
 }
 
+bool UROPMonsterSkillComponent::HasTimer(FName TimerName) const
+{
+    return TimerEndTimes.Contains(TimerName);
+}
+
 bool UROPMonsterSkillComponent::IsTimerElapsed(FName TimerName) const
 {
     const double* EndTime = TimerEndTimes.Find(TimerName);

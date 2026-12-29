@@ -5,6 +5,7 @@
 #include <AIController.h>
 #include <Navigation/PathFollowingComponent.h>
 #include <GameFramework/Character.h>
+#include <Components/SkeletalMeshComponent.h>
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_RootMotionScale.h>
 #include <AbilitySystemInterface.h>
@@ -826,6 +827,15 @@ void UROPCharacterMovementComponent::ClearHitReactRootMotionScale()
 {
     HitReactScaleMontage.Reset();
     HitReactRootMotionScale = 1.f;
+
+    HitReactKnockbackVelocity = FVector::ZeroVector;
+    HitReactKnockbackTimeRemaining = 0.f;
+}
+
+void UROPCharacterMovementComponent::SetHitReactKnockback(const FVector& Knockback, float Duration)
+{
+    HitReactKnockbackVelocity = Duration > 0.f ? Knockback / Duration : FVector::ZeroVector;
+    HitReactKnockbackTimeRemaining = Knockback.IsNearlyZero() ? 0.f : FMath::Max(0.f, Duration);
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
@@ -1341,6 +1351,28 @@ void UROPCharacterMovementComponent::MoveSmooth(const FVector& InVelocity, const
     }
 
     Super::MoveSmooth(MoveVelocity, DeltaSeconds, OutStepDownResult);
+}
+
+void UROPCharacterMovementComponent::TickCharacterPose(float DeltaTime)
+{
+    /* 이번 틱에 몽타주가 끝날 수 있어 먼저 확인한다 */
+    const FAnimMontageInstance* MontageInstance = CharacterOwner ? CharacterOwner->GetRootMotionAnimMontageInstance() : nullptr;
+    const bool bHitReactMontage = MontageInstance && HitReactScaleMontage.IsValid() && MontageInstance->Montage == HitReactScaleMontage.Get();
+
+    Super::TickCharacterPose(DeltaTime);
+
+    if (false == bHitReactMontage || HitReactKnockbackTimeRemaining <= 0.f || DeltaTime < MIN_TICK_TIME || nullptr == CharacterOwner || nullptr == CharacterOwner->GetMesh())
+    {
+        return;
+    }
+
+    const float StepTime = FMath::Min(DeltaTime, HitReactKnockbackTimeRemaining);
+    HitReactKnockbackTimeRemaining -= StepTime;
+
+    /* 루트 모션은 메시 기준이라 월드 이동을 바꿔서 더한다. KnockbackScale은 이미 곱해져 있어 이 이동에는 걸리지 않는다 */
+    FTransform RootMotion = RootMotionParams.GetRootMotionTransform();
+    RootMotion.AddToTranslation(CharacterOwner->GetMesh()->GetComponentTransform().InverseTransformVector(HitReactKnockbackVelocity * StepTime));
+    RootMotionParams.Set(RootMotion);
 }
 
 void UROPCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)

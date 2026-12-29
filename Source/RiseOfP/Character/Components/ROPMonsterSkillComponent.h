@@ -232,6 +232,9 @@ public:
     /* 타이머 제거 */
     void ClearTimer(FName TimerName);
 
+    /* 타이머 존재 여부 */
+    bool HasTimer(FName TimerName) const;
+
     /* 타이머 만료 여부 */
     bool IsTimerElapsed(FName TimerName) const;
 

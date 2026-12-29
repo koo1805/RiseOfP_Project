@@ -60,6 +60,14 @@ public:
     UPROPERTY()
     float HitReactKnockbackScale = 1.0f;
 
+    // 피격 때 따로 밀어내는 이동 (월드 방향 x 거리 cm)과 시간(초)
+    // 몬스터가 맞을 때만 써서 서버 안에서만 전달 -> 플레이어에게도 쓰려면 NetSerialize에 추가
+    UPROPERTY()
+    FVector HitReactKnockback = FVector::ZeroVector;
+
+    UPROPERTY()
+    float HitReactKnockbackDuration = 0.0f;
+
     UPROPERTY()
     float HitReactDuration = 0.0f;
 };

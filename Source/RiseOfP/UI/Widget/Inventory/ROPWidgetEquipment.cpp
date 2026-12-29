@@ -203,9 +203,13 @@ void UROPWidgetEquipment::BindEquipmentViewModel()
         EquipmentViewModel->AddFieldValueChangedDelegate(FDescriptor::SelectedCandidate, Delegate);
     }
 
-    /* 지난번에 고른 슬롯이 그대로면 알림이 오지 않으므로 직접 맞춘다 */
-    SelectFirstSlot();
-    RefreshSlots();
+    bQuickSelect = TryBeginQuickSelect();
+    if (!bQuickSelect)
+    {
+        /* 지난번에 고른 슬롯이 그대로면 알림이 오지 않으므로 직접 맞춘다 */
+        SelectFirstSlot();
+        RefreshSlots();
+    }
 }
 
 void UROPWidgetEquipment::UnbindEquipmentViewModel()
@@ -756,13 +760,16 @@ void UROPWidgetEquipment::HandleEquipClicked()
         return;
     }
 
-    if (IsSelectingItem())
-    {
-        EquipmentViewModel->RequestEquipCandidate();
-    }
-    else
+    if (!IsSelectingItem())
     {
         EquipmentViewModel->BeginSelectItem();
+        return;
+    }
+
+    /* ESC 메뉴에서 열었으면 장착하고 바로 메뉴로 돌아간다 */
+    if (EquipmentViewModel->RequestEquipCandidate() && bQuickSelect)
+    {
+        RequestClose();
     }
 }
 
@@ -789,12 +796,55 @@ bool UROPWidgetEquipment::CanSelectItemForSlot() const
 
 void UROPWidgetEquipment::HandleBackClicked()
 {
-    /* 고르는 중이면 슬롯 보기로, 아니면 창을 닫는다 */
-    if (IsSelectingItem())
+    /* 고르는 중이면 슬롯 보기로. ESC 메뉴에서 연 경우와 슬롯 보기에서는 창을 닫는다 */
+    if (IsSelectingItem() && !bQuickSelect)
     {
         EquipmentViewModel->EndSelectItem();
         return;
     }
-    
+
     RequestClose();
+}
+
+bool UROPWidgetEquipment::TryBeginQuickSelect()
+{
+    /* 창이 닫힐 때 항상 꺼지므로, 열릴 때 켜져 있으면 ESC 메뉴에서 슬롯을 골라 연 것이다 */
+    if (!IsSelectingItem())
+    {
+        return false;
+    }
+
+    const int32 TabIndex = FindTabOfSlot(EquipmentViewModel->GetSelectedSlotTag());
+    if (TabIndex == INDEX_NONE)
+    {
+        EquipmentViewModel->EndSelectItem();
+        return false;
+    }
+
+    /* 목록 화면은 지금 탭의 패널을 숨기므로 슬롯이 있는 탭으로 먼저 맞춘다 */
+    ApplyTabSelection(TabIndex);
+    RefreshSlots();
+
+    /* 구독 전에 켜진 값이라 알림이 오지 않으므로 직접 맞춘다 */
+    RefreshSelectMode();
+    return true;
+}
+
+int32 UROPWidgetEquipment::FindTabOfSlot(const FGameplayTag& SlotTag) const
+{
+    const TObjectPtr<UROPWidgetInventoryItemEntry>* SlotWidget = SlotWidgets.Find(SlotTag);
+    if (!SlotWidget)
+    {
+        return INDEX_NONE;
+    }
+
+    for (int32 TabIndex = 0; TabIndex < Tabs.Num(); ++TabIndex)
+    {
+        UWidget* Panel = GetWidgetFromName(Tabs[TabIndex].PanelName);
+        if (Panel && (*SlotWidget)->IsChildOf(Panel))
+        {
+            return TabIndex;
+        }
+    }
+    return INDEX_NONE;
 }

@@ -14,7 +14,9 @@
  *
  *  - bBlackout : 켜지면 화면이 검게 어두워져 그대로 있고, 꺼지면 다시 밝아진다
  *
- * 메뉴 배경(목록 메뉴 ViewModel의 bBackdropActive)과는 별개다.
+ *  - bMenuDimHidden : 메뉴 배경의 반투명 검은 막을 잠시 걷는다. 메뉴 위에 캐릭터 방을 쓰는 화면이 떠 있는 동안 (막이 방까지 어둡게 덮는다)
+ *
+ * 메뉴 배경을 켜고 끄는 것은 목록 메뉴 ViewModel(bBackdropActive)이 한다.
  */
 UCLASS(BlueprintType)
 class RISEOFP_API UROPViewModelScreenFade : public UMVVMViewModelBase
@@ -26,7 +28,14 @@ public:
 
     bool GetBlackout() const { return bBlackout; }
 
+    void SetMenuDimHidden(bool bNewValue);
+
+    bool GetMenuDimHidden() const { return bMenuDimHidden; }
+
 private:
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetBlackout, meta = (AllowPrivateAccess = "true"))
     bool bBlackout = false;
+
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetMenuDimHidden, meta = (AllowPrivateAccess = "true"))
+    bool bMenuDimHidden = false;
 };

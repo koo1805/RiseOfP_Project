@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTTaskNode.h"
 #include <AI/Defines/ROPAIStructs.h>
+#include <AI/Defines/ROPAIEnums.h>
 #include "ROPBTTask_TimeAfter.generated.h"
 
 /**
@@ -21,6 +22,10 @@ private:
     virtual EBTNodeResult::Type ExecuteTask(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
 
 private:
+    /* 타이머 세팅 vs 타이머 초기화 */
+    UPROPERTY(EditAnywhere, Category = "Timer")
+    EROPTimerFunctionType TimerFunctionType = EROPTimerFunctionType::Start;
+
     UPROPERTY(EditAnywhere, Category = "Timer")
     TArray<FROPTimerSetting> Timers;
 };

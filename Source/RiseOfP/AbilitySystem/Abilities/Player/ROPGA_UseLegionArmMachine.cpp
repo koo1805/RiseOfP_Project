@@ -5,6 +5,9 @@
 #include <LevelObject/LegionArmMachine/ROPLegionArmMachine.h>
 #include <Player/HUD/ROPHUD.h>
 #include <UI/ViewModel/ROPViewModelListMenu.h>
+#include <UI/ViewModel/ROPViewModelLegionArmExchange.h>
+#include <Item/Components/ROPInventoryManagerComponent.h>
+#include <StructUtils/InstancedStruct.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -26,6 +29,14 @@ void UROPGA_UseLegionArmMachine::OnInteract(AActor* Target, const FGameplayEvent
 
     UE_LOG(LogROPAbility, Log, TEXT("[%s] Legion arm machine use : Player[%s] Machine[%s]"),
         HasAuthority(&CurrentActivationInfo) ? TEXT("SERVER") : TEXT("CLIENT"), *GetNameSafe(GetAvatarActorFromActorInfo()), *GetNameSafe(Target));
+
+    /* 서버(원격 플레이어) : 기계를 사용하는 동안 교체 요청을 받는다 */
+    if (HasAuthority(&CurrentActivationInfo) && !IsLocallyControlled())
+    {
+        OnClientEventReceived.AddUObject(this, &ThisClass::HandleClientEvent);
+        FlushPendingClientEvents();
+        return;
+    }
 
     /* 메뉴는 사용한 사람 화면에만 뜬다. 서버(원격 플레이어)는 클라이언트가 끝낼 때까지 실행 중인 채로 둔다 */
     if (IsLocallyControlled() && !OpenMenu())
@@ -101,7 +112,12 @@ void UROPGA_UseLegionArmMachine::HandleMenuEntrySelected(const FGameplayTag& Act
 {
     UE_LOG(LogROPAbility, Log, TEXT("Legion arm machine menu : %s"), *ActionTag.ToString());
 
-    /* 교체 화면(UI.Menu.LegionArmMachine.Exchange)은 아직 없다 → 지금은 고르면 메뉴를 닫는다 */
+    if (ActionTag == ROPGameplayTags::UI_Menu_LegionArmMachine_Exchange)
+    {
+        OpenExchangeScreen();
+        return;
+    }
+
     FinishUse();
 }
 
@@ -111,5 +127,72 @@ void UROPGA_UseLegionArmMachine::FinishUse()
     {
         EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
     }
+}
+#pragma endregion
+
+#pragma region [Exchange]
+void UROPGA_UseLegionArmMachine::OpenExchangeScreen()
+{
+    AROPHUD* HUD = UROPGameplayFunctionLibrary::GetROPHUD(GetAvatarActorFromActorInfo());
+    if (!bMenuOpen || !HUD || !HUD->OpenLegionArmExchange())
+    {
+        return;
+    }
+
+    /* 띄울 때 이전 연결이 비워지므로 띄운 뒤에 연결한다 (닫을 때도 비워진다) */
+    UROPViewModelLegionArmExchange* ExchangeViewModel = HUD->GetLegionArmExchangeViewModel();
+    ExchangeViewModel->OnExchangeRequested.AddUObject(this, &ThisClass::HandleExchangeRequested);
+    ExchangeViewModel->OnCloseRequested.AddUObject(this, &ThisClass::HandleExchangeCloseRequested);
+}
+
+void UROPGA_UseLegionArmMachine::HandleExchangeCloseRequested()
+{
+    if (AROPHUD* HUD = UROPGameplayFunctionLibrary::GetROPHUD(GetAvatarActorFromActorInfo()))
+    {
+        HUD->CloseLegionArmExchange();
+    }
+}
+
+void UROPGA_UseLegionArmMachine::HandleExchangeRequested(const FGuid& EntryId)
+{
+    /* 장착 결과는 인벤토리 복제로 돌아와 화면에 반영된다 */
+    RequestExchange(EntryId);
+}
+
+void UROPGA_UseLegionArmMachine::RequestExchange(const FGuid& EntryId)
+{
+    if (!IsActive() || !EntryId.IsValid())
+    {
+        return;
+    }
+
+    if (HasAuthority(&CurrentActivationInfo))
+    {
+        ExchangeOnServer(EntryId);
+        return;
+    }
+
+    FROPLegionArmExchangePayload Payload;
+    Payload.EntryId = EntryId;
+    SendClientEventToServer(ROPGameplayTags::Event_Ability_LegionArmMachine_Exchange, FInstancedStruct::Make(Payload));
+}
+
+void UROPGA_UseLegionArmMachine::HandleClientEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
+{
+    const FROPLegionArmExchangePayload* Exchange = Payload.GetPtr<FROPLegionArmExchangePayload>();
+    if (IsActive() && Exchange && EventTag == ROPGameplayTags::Event_Ability_LegionArmMachine_Exchange)
+    {
+        ExchangeOnServer(Exchange->EntryId);
+    }
+}
+
+void UROPGA_UseLegionArmMachine::ExchangeOnServer(const FGuid& EntryId)
+{
+    /* 갖고 있는 항목인지, 리전 암 슬롯에 낄 수 있는 아이템인지는 EquipItem이 검사한다 */
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetAvatarActorFromActorInfo());
+    const bool bExchanged = Inventory && Inventory->EquipItem(EntryId, ROPGameplayTags::Item_EquipmentSlots_LegionArm_1);
+
+    UE_LOG(LogROPAbility, Log, TEXT("Legion arm exchange %s : Player[%s] Item[%s]"), bExchanged ? TEXT("done") : TEXT("rejected"),
+        *GetNameSafe(GetAvatarActorFromActorInfo()), Inventory ? *Inventory->GetActiveItemId(ROPGameplayTags::Item_EquipmentSlots_LegionArm).ToString() : TEXT("None"));
 }
 #pragma endregion

@@ -18,6 +18,8 @@
 
 #include "GlobalDefines/ROPGameplayTags.h"
 #include "UI/ViewModel/ROPViewModelEquipment.h"
+#include "UI/ViewModel/ROPViewModelInventoryItem.h"
+#include "UI/Widget/Common/ROPWidgetKeyButton.h"
 #include "UI/Widget/Inventory/ROPWidgetInventoryItemEntry.h"
 
 UROPWidgetGameMenu::UROPWidgetGameMenu(const FObjectInitializer& ObjectInitializer)
@@ -63,20 +65,40 @@ FReply UROPWidgetGameMenu::NativeOnKeyDown(const FGeometry& InGeometry, const FK
 {
     const FKey Key = InKeyEvent.GetKey();
 
-    if (Key == EKeys::Left || Key == EKeys::A)
+    /* 이동은 누르고 있으면 반복한다 */
+    if (Key == EKeys::Up || Key == EKeys::W)
     {
-        SelectButton(SelectedIndex - 1);
+        MoveSelection(0, -1);
+    }
+    else if (Key == EKeys::Down || Key == EKeys::S)
+    {
+        MoveSelection(0, 1);
+    }
+    else if (Key == EKeys::Left || Key == EKeys::A)
+    {
+        MoveSelection(-1, 0);
     }
     else if (Key == EKeys::Right || Key == EKeys::D)
     {
-        SelectButton(SelectedIndex + 1);
+        MoveSelection(1, 0);
     }
     /* 누르고 있어서 반복된 입력으로는 고르거나 닫지 않는다 (메뉴를 연 ESC가 이어지는 경우) */
     else if (!InKeyEvent.IsRepeat())
     {
         if (Key == EKeys::Enter || Key == EKeys::SpaceBar)
         {
-            ActivateSelectedButton();
+            if (SelectedBeltTag.IsValid())
+            {
+                RequestBeltItemSelect();
+            }
+            else
+            {
+                ActivateSelectedButton();
+            }
+        }
+        else if (Key == UnequipKey)
+        {
+            RequestBeltUnequip();
         }
         else if (Key == EKeys::Escape || Key == EKeys::BackSpace)
         {
@@ -111,10 +133,22 @@ FReply UROPWidgetGameMenu::NativeOnMouseButtonDown(const FGeometry& InGeometry, 
 
 FReply UROPWidgetGameMenu::NativeOnMouseMove(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
+    /* 버튼이나 칸 위에 있을 때만 바꾼다 (빈 곳으로 나가면 마지막 선택 유지) */
     const int32 HoveredIndex = FindHoveredButton();
-    if (HoveredIndex != INDEX_NONE && HoveredIndex != SelectedIndex)
+    if (HoveredIndex != INDEX_NONE)
     {
-        SelectButton(HoveredIndex);
+        if (HoveredIndex != SelectedIndex)
+        {
+            SelectButton(HoveredIndex);
+        }
+    }
+    else
+    {
+        const FGameplayTag HoveredTag = FindHoveredBeltSlot();
+        if (HoveredTag.IsValid() && HoveredTag != SelectedBeltTag)
+        {
+            SelectBeltSlot(HoveredTag);
+        }
     }
 
     return Super::NativeOnMouseMove(InGeometry, InMouseEvent);
@@ -235,33 +269,12 @@ void UROPWidgetGameMenu::CollectMenuButtons()
 
 void UROPWidgetGameMenu::SelectButton(int32 Index)
 {
-    if (MenuButtons.Num() == 0)
-    {
-        SelectedIndex = INDEX_NONE;
-        return;
-    }
+    /* 메뉴 버튼과 벨트 칸은 둘 중 하나만 선택된다 */
+    SelectedBeltTag = FGameplayTag();
+    RefreshBeltSelection();
 
-    SelectedIndex = FMath::Clamp(Index, 0, MenuButtons.Num() - 1);
-
-    for (int32 ButtonIndex = 0; ButtonIndex < MenuButtons.Num(); ++ButtonIndex)
-    {
-        UUserWidget* Button = MenuButtons[ButtonIndex];
-        UWidget* SelectedImage = (Button && !SelectedImageName.IsNone()) ? Button->GetWidgetFromName(SelectedImageName) : nullptr;
-        if (SelectedImage)
-        {
-            SelectedImage->SetVisibility(ButtonIndex == SelectedIndex ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
-        }
-    }
-
-    const UUserWidget* Selected = MenuButtons[SelectedIndex];
-    if (Text_Title)
-    {
-        Text_Title->SetText(GetButtonText(Selected, ButtonTitleProperty));
-    }
-    if (Text_Desc)
-    {
-        Text_Desc->SetText(GetButtonText(Selected, ButtonDescProperty));
-    }
+    SelectedIndex = MenuButtons.IsEmpty() ? INDEX_NONE : FMath::Clamp(Index, 0, MenuButtons.Num() - 1);
+    RefreshButtonSelection();
 }
 
 void UROPWidgetGameMenu::ActivateSelectedButton()
@@ -284,6 +297,18 @@ int32 UROPWidgetGameMenu::FindHoveredButton() const
         }
     }
     return INDEX_NONE;
+}
+
+FGameplayTag UROPWidgetGameMenu::FindHoveredBeltSlot() const
+{
+    for (const TPair<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>>& Pair : BeltWidgets)
+    {
+        if (Pair.Value && Pair.Value->IsHovered())
+        {
+            return Pair.Key;
+        }
+    }
+    return FGameplayTag();
 }
 
 FName UROPWidgetGameMenu::GetButtonName(const UUserWidget* Button) const
@@ -335,7 +360,7 @@ void UROPWidgetGameMenu::InitBelt()
 
         /* 슬롯 모드 : 장착 표시(Img_Equip)를 숨긴다 */
         SlotWidget->InitAsSlot();
-        SlotWidget->SetSlotSelected(false);
+        SlotWidget->OnSlotClicked.AddUObject(this, &ThisClass::HandleBeltSlotClicked, Pair.Value);
         BeltWidgets.Add(Pair.Value, SlotWidget);
     }
     
@@ -406,8 +431,199 @@ void UROPWidgetGameMenu::RefreshBelt()
     {
         const bool bHasSlot = EquipmentViewModel && EquipmentViewModel->HasSlot(Pair.Key);
 
-        /* 표시 전용이라 마우스를 받지 않는다 */
-        Pair.Value->SetVisibility(bHasSlot ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        /* 호버와 클릭을 받아야 하므로 Visible */
+        Pair.Value->SetVisibility(bHasSlot ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
         Pair.Value->SetSlotItem(bHasSlot ? EquipmentViewModel->GetSlotItem(Pair.Key) : nullptr);
     }
+
+    /* 없어진 슬롯이면 선택을 푼다 (인벤토리 연결 해제 등) */
+    if (!EquipmentViewModel || !EquipmentViewModel->HasSlot(SelectedBeltTag))
+    {
+        SelectedBeltTag = FGameplayTag();
+    }
+
+    /* 장착·해제 결과를 하단 안내에도 반영한다 */
+    RefreshBeltSelection();
+}
+
+void UROPWidgetGameMenu::RefreshButtonSelection()
+{
+    for (int32 ButtonIndex = 0; ButtonIndex < MenuButtons.Num(); ++ButtonIndex)
+    {
+        UUserWidget* Button = MenuButtons[ButtonIndex];
+        UWidget* SelectedImage = (Button && !SelectedImageName.IsNone()) ? Button->GetWidgetFromName(SelectedImageName) : nullptr;
+        if (SelectedImage)
+        {
+            SelectedImage->SetVisibility(ButtonIndex == SelectedIndex ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Hidden);
+        }
+    }
+
+    /* 선택이 없으면 GetButtonText가 빈 문구를 준다 */
+    const UUserWidget* SelectedButton = MenuButtons.IsValidIndex(SelectedIndex) ? MenuButtons[SelectedIndex].Get() : nullptr;
+    if (Text_Title)
+    {
+        Text_Title->SetText(GetButtonText(SelectedButton, ButtonTitleProperty));
+    }
+    if (Text_Desc)
+    {
+        Text_Desc->SetText(GetButtonText(SelectedButton, ButtonDescProperty));
+    }
+}
+
+void UROPWidgetGameMenu::MoveSelection(int32 DeltaX, int32 DeltaY)
+{
+    const TArray<TArray<FGameplayTag>> BeltRows = BuildBeltRows();
+
+    /* 지금 선택 위치. 0번 줄 = 메뉴 버튼, 1번 줄부터 벨트 */
+    int32 Row = 0;
+    int32 Column = SelectedIndex;
+    if (SelectedBeltTag.IsValid())
+    {
+        for (int32 RowIndex = 0; RowIndex < BeltRows.Num(); ++RowIndex)
+        {
+            const int32 Found = BeltRows[RowIndex].IndexOfByKey(SelectedBeltTag);
+            if (Found != INDEX_NONE)
+            {
+                Row = RowIndex + 1;
+                Column = Found;
+                break;
+            }
+        }
+    }
+
+    /* 선택이 없으면 첫 버튼부터 */
+    if (Column == INDEX_NONE)
+    {
+        SelectButton(0);
+        return;
+    }
+
+    /* 양 끝에서 멈춘다. 옮긴 줄이 짧으면 그 줄의 마지막 칸 */
+    Row = FMath::Clamp(Row + DeltaY, 0, BeltRows.Num());
+    Column += DeltaX;
+
+    if (Row == 0)
+    {
+        /* 버튼 번호 범위는 SelectButton이 맞춘다 */
+        SelectButton(Column);
+        return;
+    }
+
+    const TArray<FGameplayTag>& SlotTags = BeltRows[Row - 1];
+    SelectBeltSlot(SlotTags[FMath::Clamp(Column, 0, SlotTags.Num() - 1)]);
+
+}
+
+TArray<TArray<FGameplayTag>> UROPWidgetGameMenu::BuildBeltRows() const
+{
+    TArray<TArray<FGameplayTag>> Rows;
+    if (!EquipmentViewModel)
+    {
+        return Rows;
+    }
+
+    const FGameplayTag RowTags[] =
+    {
+        ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots,
+        ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots,
+    };
+
+    for (const FGameplayTag& RowTag : RowTags)
+    {
+        /* 칸 순서는 장비 ViewModel의 슬롯 순서를 따른다 */
+        TArray<FGameplayTag> Row;
+        for (const FROPEquipmentSlotInfo& Info : EquipmentViewModel->GetSlots())
+        {
+            if (Info.SlotTag.MatchesTag(RowTag) && BeltWidgets.Contains(Info.SlotTag))
+            {
+                Row.Add(Info.SlotTag);
+            }
+        }
+
+        if (!Row.IsEmpty())
+        {
+            Rows.Add(MoveTemp(Row));
+        }
+    }
+    return Rows;
+}
+
+void UROPWidgetGameMenu::SelectBeltSlot(const FGameplayTag& SlotTag)
+{
+    SelectedIndex = INDEX_NONE;
+    RefreshButtonSelection();
+
+    SelectedBeltTag = SlotTag;
+    RefreshBeltSelection();
+}
+
+void UROPWidgetGameMenu::HandleBeltSlotClicked(FGameplayTag SlotTag)
+{
+    SelectBeltSlot(SlotTag);
+    RequestBeltItemSelect();
+}
+
+void UROPWidgetGameMenu::RefreshBeltSelection()
+{
+    const bool bHasSelection = SelectedBeltTag.IsValid();
+    for (const TPair<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>>& Pair : BeltWidgets)
+    {
+        Pair.Value->SetSlotSelected(bHasSelection && Pair.Key == SelectedBeltTag);
+    }
+
+    if (Item_Info)
+    {
+        Item_Info->SetVisibility(bHasSelection ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+
+    const UROPViewModelInventoryItem* Item = (bHasSelection && EquipmentViewModel) ? EquipmentViewModel->GetSlotItem(SelectedBeltTag) : nullptr;
+    if (Text_ItemName)
+    {
+        Text_ItemName->SetText(Item ? Item->GetItemName() : NSLOCTEXT("ROPGameMenu", "EmptySlot", "빈 슬롯"));
+    }
+
+    /* 원작 BP 기본값이 Hidden이라 직접 켠다 */
+    if (Btn_Change)
+    {
+        Btn_Change->SetKeyButton(TEXT("SpaceBar"), Item
+            ? NSLOCTEXT("ROPGameMenu", "Change", "변경")
+            : NSLOCTEXT("ROPGameMenu", "Equip", "장착"));
+        Btn_Change->SetVisibility(ESlateVisibility::HitTestInvisible);
+    }
+    if (Btn_Unequip)
+    {
+        Btn_Unequip->SetKeyButton(TEXT("R"), NSLOCTEXT("ROPGameMenu", "Unequip", "해제"));
+        Btn_Unequip->SetVisibility(Item ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+}
+
+void UROPWidgetGameMenu::RequestBeltItemSelect()
+{
+    if (!ViewModel || !EquipmentViewModel || !SelectedBeltTag.IsValid())
+    {
+        return;
+    }
+
+    /* 장비 창은 열릴 때 이 상태를 보고 목록부터 보인다 */
+    EquipmentViewModel->SelectSlot(SelectedBeltTag);
+    EquipmentViewModel->BeginSelectItem();
+    ViewModel->RequestWindow(EquipmentWindowName);
+
+    /* 창이 뜨면 메뉴 입력이 멈춘다. 뜨지 않았으면 되돌린다 */
+    if (!ViewModel->GetInputSuspended())
+    {
+        EquipmentViewModel->EndSelectItem();
+    }
+}
+
+void UROPWidgetGameMenu::RequestBeltUnequip()
+{
+    /* 고른 칸이 없거나 빈 칸이면 해제할 것이 없다 */
+    if (!EquipmentViewModel || !SelectedBeltTag.IsValid() || !EquipmentViewModel->GetSlotItem(SelectedBeltTag))
+    {
+        return;
+    }
+
+    EquipmentViewModel->SelectSlot(SelectedBeltTag);
+    EquipmentViewModel->RequestUnequipSelectedSlot();
 }

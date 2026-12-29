@@ -107,7 +107,7 @@ void UROPWidgetItemInfo::NativeOnInitialized()
 
     /* 원작에 있지만 대응하는 규칙·데이터가 아직 없는 부분, 분리 무기 그림과 자루 제목줄 (일체형만 사용) */
     for (UWidget* Unused : { Text_UnusableNow.Get(), Group_Transition.Get(), Group_HandleDesc.Get(), Group_Stat.Get(),
-                             List_Abilities.Get(), ScrollBox_UpgradeSA.Get(),
+                             ScrollBox_UpgradeSA.Get(),
                              Group_Img_Weapon_1.Get(), Group_Img_Weapon_2.Get(), Group_Stat_ItemLabel_2.Get(),
                              IMG_Stat_LabelCutLine.Get() })
     {
@@ -241,8 +241,12 @@ void UROPWidgetItemInfo::UpdateInfoType()
 {
     /* 원작 SetItem의 갈래 : 무기 정보가 있으면 무기, 아니면 일반 */
     const FROPItemProperty_WeaponInfo* WeaponInfo = Item ? Item->GetWeaponInfo() : nullptr;
-    const EROPItemInfoType NewType = !Item ? EROPItemInfoType::None
-        : (WeaponInfo ? EROPItemInfoType::Weapon : EROPItemInfoType::Common);
+    EROPItemInfoType NewType = EROPItemInfoType::None;
+    if (Item)
+    {
+        NewType = WeaponInfo ? EROPItemInfoType::Weapon
+            : (Item->GetLegionArmInfo() ? EROPItemInfoType::LegionArm : EROPItemInfoType::Common);
+    }
 
     /* 페이지 구성이 바뀌면 첫 페이지부터 */
     if (NewType != InfoType)
@@ -361,6 +365,7 @@ void UROPWidgetItemInfo::RefreshAll()
 
     /* 종류별. RefreshCommonInfo는 일반 아이템이 아니면 효과 줄을 숨기므로 항상 부른다 */
     RefreshCommonInfo();
+    RefreshLegionArmInfo();
     if (InfoType == EROPItemInfoType::Weapon)
     {
         RefreshWeaponInfo();
@@ -529,6 +534,22 @@ void UROPWidgetItemInfo::RefreshSubTitles()
             }
         }
     }
+}
+
+void UROPWidgetItemInfo::RefreshLegionArmInfo()
+{
+    /* 그림 아래 이름은 제목과 같으므로 리전암에서는 숨긴다 (원작과 같다) */
+    ROPItemInfo::SetShown(Text_Part_ItemLabel_1 ? Text_Part_ItemLabel_1->GetParent() : nullptr, InfoType != EROPItemInfoType::LegionArm);
+
+    /* 공격력 줄 : 리전암이 아니면 줄이 없어 숨는다 */
+    TArray<FROPStatRowData> Rows;
+    if (const FROPItemProperty_LegionArm* LegionArm = Item ? Item->GetLegionArmInfo() : nullptr)
+    {
+        FROPStatRowData& AttackRow = Rows.AddDefaulted_GetRef();
+        AttackRow.Label = WeaponLabels.PhysicalAttack;
+        AttackRow.Values.Add(FText::AsNumber(FMath::RoundToInt(LegionArm->AttackPower)));
+    }
+    FillStatList(List_Abilities, nullptr, Rows);
 }
 
 void UROPWidgetItemInfo::FillStatList(UListView* List, UWidget* Group, const TArray<FROPStatRowData>& Rows)

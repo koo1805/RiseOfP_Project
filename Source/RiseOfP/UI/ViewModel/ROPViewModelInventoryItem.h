@@ -78,6 +78,9 @@ public:
     FGameplayTag GetEquippedSlotTag() const { return EquippedSlotTag; }
     bool IsWeapon() const { return bIsWeapon; }
     const FROPItemProperty_WeaponInfo* GetWeaponInfo() const { return bIsWeapon ? &WeaponInfo : nullptr; }
+
+    /* 리전암 정보 (LegionArm 속성 복사본). 리전암이 아니면 nullptr */
+    const FROPItemProperty_LegionArm* GetLegionArmInfo() const { return bIsLegionArm ? &LegionArmInfo : nullptr; }
     FText GetItemName() const { return ItemName; }
     FText GetItemDescription() const { return ItemDescription; }
     FText GetItemLoreText() const { return ItemLoreText; }
@@ -136,6 +139,12 @@ private:
     /* 무기 표시 정보 (WeaponInfo 속성 복사본). 무기가 아니면 기본값 */
     UPROPERTY(Transient)
     FROPItemProperty_WeaponInfo WeaponInfo;
+
+    /* 리전암 표시 정보 (LegionArm 속성 복사본). 리전암이 아니면 기본값 */
+    UPROPERTY(Transient)
+    FROPItemProperty_LegionArm LegionArmInfo;
+
+    bool bIsLegionArm = false;
     
     /* 장착 가능한 슬롯 (Equippable 속성 복사본). 장비가 아니면 비어 있다 */
     UPROPERTY(Transient)
