@@ -64,6 +64,9 @@ protected:
     /* 다음 동작으로 넘어감 → 이전 동작의 구간은 모두 사라졌으니 연결 검사 태스크를 끝낸다 */
     virtual void OnComboAdvanced(const FName& NewAction) override;
 
+    /* 투사체가 노릴 대상 = 스킬 대상 */
+    virtual AActor* GetProjectileTarget() const override { return GetSkillTarget(); }
+
 private:
     /* 스킬 대상을 따라가는 모션 워핑 대상 지정 / 제거 (서버) */
     void SetSkillWarpTarget();

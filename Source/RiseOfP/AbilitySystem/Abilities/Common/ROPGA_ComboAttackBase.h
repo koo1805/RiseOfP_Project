@@ -193,6 +193,9 @@ protected:
     /* ApplyHitDamage에서 대상에게 데미지를 적용한 직후 (서버). 자식이 타격 결과로 할 일을 넣는다 (플레이어 : 페이블 충전) */
     virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) {}
 
+    /* 투사체가 노릴 대상 (서버). 없으면 투사체가 가장 가까운 상대를 고른다 */
+    virtual AActor* GetProjectileTarget() const { return nullptr; }
+
 public:
     /* 확정 : 만든 데미지 스펙을 대상에 적용 (서버)
        보류 후 확정 때 공격자 어빌리티가 끝났을 수 있어 대상 ASC에 직접 적용 (가해자 정보는 스펙의 Context에 있음) */

@@ -713,6 +713,7 @@ void UROPGA_ComboAttackBase::OnFireProjectileEvent(FGameplayEventData Payload)
     FROPProjectileLaunchParams Params;
     Params.Data = Notify->ProjectileData;
     Params.Attacker = Avatar;
+    Params.Target = GetProjectileTarget();
     Params.DamageEffectClass = HitDamageEffectClass;
     Params.SpawnTransform = Notify->GetSpawnTransform(Mesh);
 
