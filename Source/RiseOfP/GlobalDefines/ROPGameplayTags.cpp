@@ -56,6 +56,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_LegionArmMachine, "Ability.Action.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_BossGate, "Ability.Action.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
@@ -171,6 +172,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArm, "InputWindow.Apply.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmHold, "InputWindow.Apply.LegionArmHold");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmRelease, "InputWindow.Apply.LegionArmRelease");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmRepulse, "InputWindow.Apply.LegionArmRepulse");
+    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmSmash, "InputWindow.Apply.LegionArmSmash");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FollowUpCheck, "InputWindow.Apply.FollowUpCheck");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
@@ -209,6 +213,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
     UE_DEFINE_GAMEPLAY_TAG(Data_HealRatio, "Data.HealRatio");
     UE_DEFINE_GAMEPLAY_TAG(Data_Fable_Gain, "Data.Fable.Gain");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Legion_Gain, "Data.Legion.Gain");
     UE_DEFINE_GAMEPLAY_TAG(Data_Currency, "Data.Currency");
     UE_DEFINE_GAMEPLAY_TAG(Data_Currency_Amount, "Data.Currency.Amount");
 #pragma endregion
@@ -254,6 +259,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Projectile_Fire, "Event.Ability.Projectile.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_LaunchWire, "Event.Ability.LegionArm.LaunchWire");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireFly, "Event.Ability.LegionArm.WireFly");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireHit, "Event.Ability.LegionArm.WireHit");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterOpening, "Event.Ability.MonsterOpening");
 
@@ -266,6 +272,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_LegionArmMachine, "Event.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGate, "Event.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGateNotReady, "Event.Interact.BossGateNotReady");
 
@@ -300,6 +307,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Throwable, "Item.Categories.Consumable.Throwable");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General, "Item.Categories.Consumable.General");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General_FableCatalyst, "Item.Categories.Consumable.General.FableCatalyst");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General_LegionMagazine, "Item.Categories.Consumable.General.LegionMagazine");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo, "Item.Categories.Consumable.Ergo");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_S, "Item.Categories.Consumable.Ergo.S");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_M, "Item.Categories.Consumable.Ergo.M");
@@ -352,6 +360,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu, "UI.Menu");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer, "UI.Menu.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer_Travel, "UI.Menu.Stargazer.Travel");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine, "UI.Menu.LegionArmMachine");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine_Exchange, "UI.Menu.LegionArmMachine.Exchange");
 #pragma endregion
 
     // 피격 부위 판정에 사용할 태그

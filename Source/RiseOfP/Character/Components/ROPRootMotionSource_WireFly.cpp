@@ -17,7 +17,16 @@ bool FROPRootMotionSource_WireFly::Matches(const FRootMotionSource* Other) const
 
 void FROPRootMotionSource_WireFly::PrepareRootMotion(float SimulationTime, float MovementTickTime, const ACharacter& Character, const UCharacterMovementComponent& MoveComponent)
 {
-    FRootMotionSource_JumpForce::PrepareRootMotion(SimulationTime, MovementTickTime, Character, MoveComponent);
+    /* 이동 하나가 남은 시간보다 길면 엔진은 도착점을 지나서도 같은 속도로 더 움직인다 (프레임이 0.1초만 길어져도 3 m).
+       남은 시간만큼만 움직여 도착점에서 멈춘다 */
+    const float FlyTime = FMath::Clamp(Duration - GetTime(), 0.f, SimulationTime);
+    if (FlyTime <= UE_SMALL_NUMBER)
+    {
+        RootMotionParams.Set(FTransform::Identity);
+        return;
+    }
+
+    FRootMotionSource_JumpForce::PrepareRootMotion(FlyTime, MovementTickTime, Character, MoveComponent);
 
     if (!RootMotionParams.bHasRootMotion || Duration <= UE_SMALL_NUMBER || MovementTickTime <= UE_SMALL_NUMBER)
     {
@@ -25,7 +34,7 @@ void FROPRootMotionSource_WireFly::PrepareRootMotion(float SimulationTime, float
     }
 
     FTransform Force = RootMotionParams.GetRootMotionTransform();
-    Force.AddToTranslation(FVector(0.0, 0.0, EndHeight * SimulationTime / (Duration * MovementTickTime)));
+    Force.AddToTranslation(FVector(0.0, 0.0, EndHeight * FlyTime / (Duration * MovementTickTime)));
     RootMotionParams.Set(Force);
 }
 

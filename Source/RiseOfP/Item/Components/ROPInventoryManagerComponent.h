@@ -127,6 +127,9 @@ public:
     
     /* 퀵슬롯 그룹을 전환 Upper와 Lower간 전환, 같은 그룹 내이면 다음 슬롯으로 전환(ex. Upper.1 -> Upper.2) */
     bool SwitchQuickSlotGroup(const FGameplayTag& GroupTag);
+    
+    /* 맵 이동 : 이전 PlayerState의 인벤토리(보유 / 장착 / 활성 슬롯)를 이어받는다 */
+    void CopyFrom(const UROPInventoryManagerComponent* Other);
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -262,6 +265,12 @@ private:
     
     /* 퀵슬롯에서 빠진 수량 0 항목 정리 (창고 수량이 있거나 기본 아이템이면 남는다) */
     void RemoveDepletedEntry(const FGuid EntryId);
+    
+    /* 보관해 둔 이전 맵의 인벤토리로 교체 (서버) */
+    void RestoreTravelInventory();
+    
+    /* 보관함 수량을 꺼내 가방을 최대 수량까지 채운다 (서버) */
+    void RefillFromStorage();
 
 private:
     UFUNCTION()
@@ -303,6 +312,13 @@ private:
        같은 프레임에 바뀐 ActiveSlots와 함께 도착한다 */
     UPROPERTY(ReplicatedUsing = OnRep_QuickSlotRequestId)
     uint8 QuickSlotRequestId = 0;
+    
+    /* 이전 맵에서 넘어온 값. 복원하면 비운다 */
+    UPROPERTY(Transient)
+    TArray<FROPInventoryEntry> TravelEntries;
+
+    UPROPERTY(Transient)
+    TArray<FROPActiveEquipmentSlot> TravelActiveSlots;
 
 private:
     /* 사용할 장비 슬롯 목록. 같은 묶음 안에서는 여기 적힌 순서가 슬롯 전환 순서가 된다 */
@@ -337,4 +353,6 @@ private:
     /* 소유 클라이언트 : 마지막으로 보낸 요청 번호 / 묶음 안 슬롯 전환 응답 대기 */
     uint8 LastQuickSlotRequestId = 0;
     bool bQuickSlotSwitchPending = false;
+    
+    bool bHasTravelInventory = false;
 };

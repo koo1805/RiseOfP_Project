@@ -27,16 +27,40 @@ struct FROPMarkComboLinkExtension : public FROPComboLinkExtension
     FGameplayTag RequiredMarkTag;
 };
 
+/* 퍼펫 스트링의 줄을 쏜 결과. 서버가 쏘는 순간에 정한다. 아래로 갈수록 할 수 있는 것이 많다 (크기를 비교하므로 순서를 바꾸지 않는다) */
+UENUM(BlueprintType)
+enum class EROPWireHitResult : uint8
+{
+    Miss,        /* 빗나감 */
+    Repulsed,    /* 맞았지만 튕겨 나온다 (슈퍼아머, 무적) */
+    CanFly,      /* 날아갈 수만 있다. 끌어오려 하면 튕겨 나온다 (엘리트, 보스) */
+    CanPullOrFly,/* 끌어올 수도 날아갈 수도 있다 (일반 몬스터) */
+};
+
 /**
  * 콤보 연결의 확장 데이터 : 이 연결은 퍼펫 스트링의 줄이 대상에 맞았을 때만 넘어간다 (FROPComboLink::Extension에 넣는다).
  *
  * 맞았는지는 서버가 정하므로, 이 확장이 붙은 몽타주 끝 연결은 서버가 정해 클라이언트에 알린다 (UROPGA_PuppetString).
- * 같은 동작에 이 확장이 없는 몽타주 끝 연결을 아래에 두면 빗나갔을 때 그쪽(실패 동작)으로 간다. 값은 없다.
+ * 같은 동작에 이 확장이 없는 몽타주 끝 연결을 아래에 두면 빗나갔을 때 그쪽(실패 동작)으로 간다.
  */
 USTRUCT(BlueprintType)
 struct FROPWireHitComboLinkExtension : public FROPComboLinkExtension
 {
     GENERATED_BODY()
+
+    /* 결과가 이것과 같거나 더 좋아야 넘어간다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
+    EROPWireHitResult MinResult = EROPWireHitResult::Repulsed;
+};
+
+/* 줄을 쏜 결과 (서버 -> 조작 중인 클라이언트, Event.Ability.LegionArm.WireHit) */
+USTRUCT()
+struct FROPWireHitPayload
+{
+    GENERATED_BODY()
+
+    UPROPERTY()
+    EROPWireHitResult Result = EROPWireHitResult::Miss;
 };
 
 /**

@@ -41,6 +41,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "ActionCamera|Wire")
     float UpOffset = -15.f;
 
+    /* 아래로 숙이는 각도의 한도 (도). 대상이 발 앞까지 오면 카메라가 바닥으로 꺾이므로 막는다 (원작에 없는 제한) */
+    UPROPERTY(EditDefaultsOnly, Category = "ActionCamera|Wire", meta = (ClampMin = "-89", ClampMax = "0"))
+    float MinPitch = -25.f;
+
     /* 대상이 이 거리(cm)보다 가까우면 가까운 만큼 옆으로 덜 빠진다 */
     UPROPERTY(EditDefaultsOnly, Category = "ActionCamera|Wire", meta = (ClampMin = "1"))
     float FullSideDistance = 500.f;

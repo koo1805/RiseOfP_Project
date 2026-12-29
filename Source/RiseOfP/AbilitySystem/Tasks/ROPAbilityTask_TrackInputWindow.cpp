@@ -101,6 +101,11 @@ void UROPAbilityTask_TrackInputWindow::OnInputWindowEvent(FGameplayTag EventTag,
         return;
     }
 
+    OpenInputWindow(WindowTag);
+}
+
+void UROPAbilityTask_TrackInputWindow::OpenInputWindow(const FGameplayTag& WindowTag)
+{
     OpenInputWindows.AddTag(WindowTag);
 
     if (ShouldBroadcastAbilityTaskDelegates())

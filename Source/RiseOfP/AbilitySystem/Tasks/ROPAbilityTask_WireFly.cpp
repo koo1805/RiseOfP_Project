@@ -51,7 +51,9 @@ void UROPAbilityTask_WireFly::Activate()
     /* 바로 다음에 계산하는 이동부터 온전히 적용한다.
        비워 두면 엔진이 서버에서는 지금 처리하려는 이동의 끝을 시작 시각으로 잡아, 이동 하나(약 40 cm) 늦게 출발한다 */
     FlyForce->StartTime = 0.f;
-    Movement->BeginWireFly(FlyForce);
+
+    const FVector EndOffset = FRotator(0.f, Move.Yaw, 0.f).Vector() * Move.Distance + FVector::UpVector * Move.EndHeight;
+    Movement->BeginWireFly(FlyForce, GetAvatarActor()->GetActorLocation() + EndOffset);
 
     UE_LOG(LogROPAbility, Verbose, TEXT("Wire Fly start : %s %.1f cm, end height %.1f cm, arc %.1f cm, %.3f s"), *GetNameSafe(GetAvatarActor()), Move.Distance, Move.EndHeight, Move.ArcHeight, Move.Duration);
 }
@@ -94,9 +96,12 @@ bool UROPAbilityTask_WireFly::HasReachedTarget(float DeltaTime) const
         return false;
     }
 
+    /* 프레임이 잠깐 길어졌을 때 한참 앞에서 멈추지 않게 한다. 도착점은 어차피 넘지 않는다 */
+    const float StepTime = FMath::Min(DeltaTime, 1.f / 30.f);
+
     const FVector ToTarget = Target->GetActorLocation() - Avatar->GetActorLocation();
     const float TouchHeight = Avatar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + Target->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-    return FMath::Abs(ToTarget.Z) < TouchHeight && ToTarget.Size2D() <= TargetStopDistance + 0.5f * Move.Distance / Move.Duration * DeltaTime;
+    return FMath::Abs(ToTarget.Z) < TouchHeight && ToTarget.Size2D() <= TargetStopDistance + (bStopBeforeTouch ? 1.f : 0.5f) * Move.Distance / Move.Duration * StepTime;
 }
 
 void UROPAbilityTask_WireFly::OnDestroy(bool bInOwnerFinished)

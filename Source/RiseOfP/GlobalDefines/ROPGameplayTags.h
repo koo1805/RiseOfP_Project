@@ -68,6 +68,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
     /* 별바라기 사용 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
+    /* 리전 암 공작 기계 사용 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_LegionArmMachine);
     /* 아이템 줍기 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
     /* 보스방 입구의 막에 상호작용 (UROPGA_EnterBossGate) */
@@ -242,6 +244,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArm);
     /* 리전암 키를 계속 누르고 있는지 보는 구간. 누름이 아니라 눌려 있는 상태로 넘어간다 (퍼펫 스트링 : 누르고 있으면 끌어오지 않고 날아간다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmHold);
+    /* 리전암 키를 떼었는지 보는 구간. 떼어져 있는 상태로 넘어간다 (퍼펫 스트링 : 떼었으면 끌어온다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmRelease);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmRepulse);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmSmash);
     /* 몽타주가 끝까지 재생된 순간 (몽타주에 노티파이로 놓지 않는다). 콤보 표에서 입력 없이 이 구간을 단 연결 = 끝나면 이어 재생할 동작 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_MontageEnd);
     /* 서버가 정하는 몽타주 끝 연결의 결정 시점 (몽타주에 이 태그의 입력 구간 노티파이를 놓는다. 입력과는 무관).
@@ -296,6 +302,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_HealRatio);
     /* 페이블 증감량 (GE_FableGain의 SetByCaller, 충전 양수 / 페이블아츠 소모 음수) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Fable_Gain);
+    /* 리전 게이지 증감량 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Legion_Gain);
     /* 재화 아이템 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency_Amount);
@@ -363,6 +371,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_LaunchWire);
     /* 줄에 끌려 날아갈 방향과 거리 (조작 중인 클라이언트 → 서버의 UROPGA_PuppetString. Payload = FROPWireFlyPayload) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_WireFly);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_WireHit);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterSkill);
     /* 몬스터 등장 Ability 발동 (MakeOpeningEventData : OptionalObject = 등장 몽타주, Target = 이미 있는 대상) */
@@ -382,6 +391,8 @@ namespace ROPGameplayTags
     /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
+    /* 리전 암 공작 기계(AROPLegionArmMachine)를 사용한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_LegionArmMachine);
     /* 보스방 입구의 막(AROPBossGate)에 상호작용했다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_BossGate);
     /* 막 앞에 있지만 아직 입장할 수 없다 (전원이 모이지 않음). 안내 문구만 바뀌고, 받는 Ability가 없어 눌러도 아무 일이 없다.
@@ -427,6 +438,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Throwable);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_FableCatalyst);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_LegionMagazine);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_S);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_M);
@@ -480,6 +492,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer);
     /* 다른 지역으로 이동한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer_Travel);
+    /* 리전 암 공작 기계 메뉴 항목 (AROPLegionArmMachine::MenuEntries의 ActionTag) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine);
+    /* 리전 암을 교체한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine_Exchange);
 #pragma endregion
 
 #pragma region [HitZone]

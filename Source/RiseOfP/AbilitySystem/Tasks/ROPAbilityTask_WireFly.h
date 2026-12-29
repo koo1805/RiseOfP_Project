@@ -40,6 +40,10 @@ public:
     UPROPERTY(BlueprintAssignable)
     FROPOnWireFlyFinished OnFinished;
 
+    /* 대상과 겹치지 않게 닿기 직전 이동에서 멈춘다. 도착하자마자 대상에 막혀야 하는 동작(점프 스매시)으로 이어질 때 켠다.
+       끄면 닿는 거리에 가장 가까운 이동에서 멈춘다 (이동 하나의 절반까지 더 들어갈 수 있다) */
+    bool bStopBeforeTouch = false;
+
 protected:
     virtual void Activate() override;
     virtual void TickTask(float DeltaTime) override;

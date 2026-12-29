@@ -958,6 +958,14 @@ bool UROPGA_ComboAttackBase::TryPlayFollowUp()
     return IsActive();
 }
 
+void UROPGA_ComboAttackBase::OpenInputWindow(const FGameplayTag& WindowTag)
+{
+    if (InputWindowTask)
+    {
+        InputWindowTask->OpenInputWindow(WindowTag);
+    }
+}
+
 bool UROPGA_ComboAttackBase::HasServerDecidedFollowUp() const
 {
     const TArray<FROPComboLink>* Links = AdvanceComboTask ? AdvanceComboTask->GetCurrentLinks() : nullptr;

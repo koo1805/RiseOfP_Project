@@ -7,6 +7,8 @@
 #include <AbilitySystemGlobals.h>
 #include <Abilities/Tasks/AbilityTask_WaitDelay.h>
 #include <Abilities/Tasks/AbilityTask_WaitGameplayEvent.h>
+#include <Animation/AnimInstance.h>
+#include <Animation/AnimMontage.h>
 #include <AbilitySystem/Defines/ROPPlayerComboStructs.h>
 #include <AbilitySystem/ROPHitTarget.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_WireFly.h>
@@ -36,7 +38,7 @@
 void UROPGA_PuppetString::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
 {
     /* 첫 동작을 시작하면서 연결 조건을 보므로 그 전에 비운다 */
-    bWireHit = false;
+    WireResult = EROPWireHitResult::Miss;
     PendingWireHit = FROPHitResult();
 
     Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
@@ -48,6 +50,7 @@ void UROPGA_PuppetString::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 
     /* 콤보 넘김과 같은 통로다. 넘김 태스크는 자기 이벤트만 처리한다 */
     OnClientEventReceived.AddUObject(this, &ThisClass::HandleClientEvent);
+    OnServerEventReceived.AddUObject(this, &ThisClass::HandleWireServerEvent);
 
     /* 한 번의 발동에서 다시 쏠 수 있으므로 한 번만 받고 끝내지 않는다 */
     if (UAbilityTask_WaitGameplayEvent* LaunchTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ROPGameplayTags::Event_Ability_LegionArm_LaunchWire, nullptr, false, true))
@@ -61,7 +64,12 @@ void UROPGA_PuppetString::EndAbility(const FGameplayAbilitySpecHandle Handle, co
 {
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
+        ClearHold();
         ClearFly();
+        if (UROPCharacterMovementComponent* Movement = GetROPMovement())
+        {
+            Movement->EndWireSmash();
+        }
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -74,38 +82,27 @@ bool UROPGA_PuppetString::IsServerDecidedLink(const FROPComboLink& Link) const
 
 bool UROPGA_PuppetString::CheckServerLinkCondition(const FROPComboLink& Link) const
 {
-    return !IsServerDecidedLink(Link) || bWireHit;
+    return PassesWireResult(Link);
+}
+
+bool UROPGA_PuppetString::PassesWireResult(const FROPComboLink& Link) const
+{
+    const FROPWireHitComboLinkExtension* WireHitExtension = Link.Extension.GetPtr<FROPWireHitComboLinkExtension>();
+    return !WireHitExtension || WireResult >= WireHitExtension->MinResult;
 }
 
 bool UROPGA_PuppetString::CanAdvanceToLink(const FROPComboLink& Link) const
 {
-    if (!Super::CanAdvanceToLink(Link))
-    {
-        return false;
-    }
-
-    if (Link.ApplyWindowTag != ROPGameplayTags::InputWindow_Apply_LegionArmHold)
-    {
-        return true;
-    }
-
-    /* 서버는 자기 판정으로, 조작 중인 클라이언트는 서버가 알려 온 결과로 본다 */
-    if (HasAuthority(&CurrentActivationInfo))
-    {
-        return CheckServerLinkCondition(Link);
-    }
-
-    const FROPComboLink* ReceivedLink = GetReceivedFollowUpLink();
-    return ReceivedLink && IsServerDecidedLink(*ReceivedLink) && PendingWireHit.Target.IsValid();
+    /* 서버는 자기가 정한 결과로, 조작 중인 클라이언트는 서버가 알려 온 결과로 본다 */
+    return Super::CanAdvanceToLink(Link) && PassesWireResult(Link);
 }
 
-void UROPGA_PuppetString::OnInputWindowOpened(const FGameplayTag& WindowTag)
+void UROPGA_PuppetString::HandleWireServerEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
 {
-    Super::OnInputWindowOpened(WindowTag);
-
-    if (WindowTag == ROPGameplayTags::InputWindow_Apply_LegionArmHold)
+    const FROPWireHitPayload* WireHitPayload = Payload.GetPtr<FROPWireHitPayload>();
+    if (EventTag == ROPGameplayTags::Event_Ability_LegionArm_WireHit && WireHitPayload)
     {
-        TryStartFly();
+        ReceivedWireResult = WireHitPayload->Result;
     }
 }
 
@@ -113,25 +110,131 @@ void UROPGA_PuppetString::OnFollowUpReceived()
 {
     Super::OnFollowUpReceived();
 
-    TryStartFly();
+    const FROPComboLink* ReceivedLink = GetReceivedFollowUpLink();
+    const bool bServerHit = ReceivedLink && IsServerDecidedLink(*ReceivedLink);
+    SetHoldSection(bServerHit);
+
+    if (bServerHit)
+    {
+        WireResult = ReceivedWireResult;
+        TryLeaveHold();
+        return;
+    }
+
+    /* 내 화면에서는 맞았지만 서버에서는 빗나갔다. 이미 버티는 섹션에 들어갔으면 서버는 실패 동작을 시작했으므로 바로 넘어간다 */
+    const UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+    const UAnimMontage* FireMontage = FindActionMontage(GetCurrentActionName());
+    if (AnimInstance && FireMontage && AnimInstance->Montage_GetCurrentSection(FireMontage) == HoldSectionName)
+    {
+        TryPlayFollowUp();
+    }
 }
 
-void UROPGA_PuppetString::TryStartFly()
+void UROPGA_PuppetString::OnLocalWireArrived()
 {
-    const TArray<FROPComboLink>* Links = IsLocallyControlled() ? GetCurrentLinks() : nullptr;
-    if (!Links || !IsInputWindowOpen(ROPGameplayTags::InputWindow_Apply_LegionArmHold))
+    HoldTask = nullptr;
+    bWireArrived = true;
+    bHeldOnArrive = IsInputHeld(ROPGameplayTags::Input_Ability_LegionArm);
+
+    /* 튕기는 대상이면 버티지 않고 바로 넘어간다. 아직 서버의 알림이 오지 않았으면 올 때까지 버티는 자세로 기다린다 */
+    const FName ActionOnArrive = GetCurrentActionName();
+    TryLeaveHold();
+    if (!IsActive() || GetCurrentActionName() != ActionOnArrive)
     {
         return;
     }
 
-    const FROPComboLink* FlyLink = Links->FindByPredicate([](const FROPComboLink& Link)
-    {
-        return Link.bEnabled && Link.ApplyWindowTag == ROPGameplayTags::InputWindow_Apply_LegionArmHold;
-    });
+    const AROPLegionArm_PuppetString* Arm = GetPuppetStringArm();
+    HoldTask = UAbilityTask_WaitDelay::WaitDelay(this, Arm ? Arm->GetHoldDuration() : 0.f);
+    HoldTask->OnFinish.AddDynamic(this, &ThisClass::OnHoldFinished);
+    HoldTask->ReadyForActivation();
+}
 
-    if (FlyLink && IsInputHeld(FlyLink->InputTag))
+void UROPGA_PuppetString::OnHoldFinished()
+{
+    HoldTask = nullptr;
+    bHoldFinished = true;
+    TryLeaveHold();
+}
+
+void UROPGA_PuppetString::TryLeaveHold()
+{
+    if (!bWireArrived || WireResult == EROPWireHitResult::Miss)
     {
-        TryAdvance(*FlyLink);
+        return;
+    }
+
+    /* 날아갈 방향은 내 화면에서 맞은 대상으로 정한다. 서버에서만 맞았으면 날아가지 않는다 */
+    const bool bFly = bHeldOnArrive && PendingWireHit.Target.IsValid() && WireResult >= EROPWireHitResult::CanFly;
+    if (!bFly && WireResult < EROPWireHitResult::CanPullOrFly)
+    {
+        TryAdvanceByWindow(ROPGameplayTags::InputWindow_Apply_LegionArmRepulse);
+        return;
+    }
+
+    if (!bHoldFinished)
+    {
+        return;
+    }
+
+    if (bFly && TryAdvanceByWindow(ROPGameplayTags::InputWindow_Apply_LegionArmHold))
+    {
+        return;
+    }
+
+    TryAdvanceByWindow(ROPGameplayTags::InputWindow_Apply_LegionArmRelease);
+}
+
+const FROPComboLink* UROPGA_PuppetString::FindWindowLink(const FGameplayTag& WindowTag) const
+{
+    const TArray<FROPComboLink>* Links = GetCurrentLinks();
+    return Links ? Links->FindByPredicate([&WindowTag](const FROPComboLink& Link)
+    {
+        return Link.bEnabled && Link.ApplyWindowTag == WindowTag;
+    }) : nullptr;
+}
+
+bool UROPGA_PuppetString::TryAdvanceByWindow(const FGameplayTag& WindowTag)
+{
+    const FROPComboLink* FoundLink = FindWindowLink(WindowTag);
+    return FoundLink && IsInputWindowOpen(WindowTag) && TryAdvance(*FoundLink);
+}
+
+void UROPGA_PuppetString::SetHoldSection(bool bHold)
+{
+    UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr;
+    UAnimMontage* FireMontage = FindActionMontage(GetCurrentActionName());
+    if (!AnimInstance || !FireMontage || !FireMontage->IsValidSectionName(HoldSectionName))
+    {
+        return;
+    }
+
+    const FName NextSectionName = bHold ? HoldSectionName : NAME_None;
+    if (HasAuthority(&CurrentActivationInfo))
+    {
+        /* 다른 플레이어 화면에도 이어지는 섹션이 전해진다 */
+        GetAbilitySystemComponentFromActorInfo()->CurrentMontageSetNextSectionName(FireSectionName, NextSectionName);
+    }
+    else
+    {
+        AnimInstance->Montage_SetNextSection(FireSectionName, NextSectionName, FireMontage);
+    }
+}
+
+void UROPGA_PuppetString::ClearHold()
+{
+    if (HoldTask)
+    {
+        HoldTask->EndTask();
+        HoldTask = nullptr;
+    }
+    bWireArrived = false;
+    bHeldOnArrive = false;
+    bHoldFinished = false;
+
+    if (AROPLegionArm_PuppetString* Arm = GetPuppetStringArm())
+    {
+        Arm->ReleaseHeldWire();
     }
 }
 
@@ -139,22 +242,73 @@ void UROPGA_PuppetString::OnComboAdvanced(const FName& NewAction)
 {
     Super::OnComboAdvanced(NewAction);
 
-    /* 이전 동작이 날아가기였으면 여기서 끝난다 */
+    /* 이전 동작이 날아가기였으면 여기서 끝난다. 맞은 결과도 이미 이 동작을 고르는 데 썼다 (남겨 두면 다시 쏘기도 전에 맞은 것으로 정해진다) */
     ClearFly();
+    WireResult = EROPWireHitResult::Miss;
 
     const FROPActionProperty_WireFly* WireFly = FindWireFly(NewAction);
-    if (!WireFly)
+    AROPLegionArm_PuppetString* Arm = GetPuppetStringArm();
+    if (Arm && WireFly)
     {
-        return;
+        /* 내가 출발할 때까지 박혀 있는다 */
+        Arm->SetWireUse(EROPWireUse::FlyToTarget);
+    }
+    else if (Arm && NewAction == RepulseActionName)
+    {
+        Arm->SetWireUse(EROPWireUse::Repulse);
+    }
+    else if (Arm && NewAction == PullActionName && CanPullTarget(PendingWireHit.Target.Get()))
+    {
+        /* 버티는 동안 죽었거나 넘어졌거나 다른 사람이 먼저 끌고 갔으면 끌어오지 않는다 */
+        Arm->SetWireUse(EROPWireUse::PullTarget);
+        if (HasAuthority(&CurrentActivationInfo))
+        {
+            SendPullEvent();
+        }
     }
 
-    /* 갈고리가 닿아도 대상을 당기지 않는다 */
-    if (AROPLegionArm_PuppetString* Arm = GetPuppetStringArm())
+    /* 할 일을 정했으므로 여기서 놓이는 것은 쓸 일이 없어진 갈고리뿐이다 */
+    ClearHold();
+
+    if (WireFly)
     {
-        Arm->CancelPull();
+        PrepareFly(*WireFly);
     }
 
-    PrepareFly(*WireFly);
+    const UROPActionSetData* ActionSet = FindActionSet(GetCurrentActorInfo());
+    const FROPActionDefinition* Action = ActionSet ? ActionSet->FindAction(NewAction) : nullptr;
+    const FROPActionProperty_WireSmash* WireSmash = Action ? Action->GetProperty<FROPActionProperty_WireSmash>() : nullptr;
+    if (UROPCharacterMovementComponent* Movement = GetROPMovement())
+    {
+        if (WireSmash)
+        {
+            /* 날아가는 몽타주의 통과 구간을 지금 끝낸다. 끝 노티파이는 한 프레임 늦게 와서, 그사이 대상 안으로 들어가 뒤로 지나쳐 버린다.
+               처음에는 대상에 막혀 그 앞에서 떠야 내려찍기가 맞는다 (다시 통과하는 때는 이 몽타주의 구간이 정한다) */
+            const UAnimMontage* SmashMontage = FindActionMontage(NewAction);
+            AROPCharacterBase* Avatar = Cast<AROPCharacterBase>(GetAvatarActorFromActorInfo());
+            const UAnimInstance* AnimInstance = GetCurrentActorInfo()->GetAnimInstance();
+            if (Avatar && AnimInstance)
+            {
+                for (const FAnimMontageInstance* MontageInstance : AnimInstance->MontageInstances)
+                {
+                    if (MontageInstance && MontageInstance->Montage != SmashMontage)
+                    {
+                        Avatar->PopMoveCollisionDisable(MontageInstance->GetInstanceID());
+                    }
+                }
+            }
+
+            Movement->BeginWireSmash(SmashMontage, WireSmash->FallTime);
+        }
+        else
+        {
+            Movement->EndWireSmash();
+        }
+    }
+    if (WireSmash && HasAuthority(&CurrentActivationInfo))
+    {
+        ConsumeLegionGauge();
+    }
 }
 
 const FROPActionProperty_WireFly* UROPGA_PuppetString::FindWireFly(const FName& ActionName) const
@@ -172,6 +326,7 @@ void UROPGA_PuppetString::PrepareFly(const FROPActionProperty_WireFly& WireFly)
         {
             ServerFlyInputHandle = Movement->OnServerWireFlyInputStarted.AddUObject(this, &ThisClass::OnServerFlyInputStarted);
             Movement->SetServerWireFlyPending(true);
+            ServerSmashInputHandle = Movement->OnServerWireSmashInputStarted.AddUObject(this, &ThisClass::OnServerSmashInputStarted);
         }
         return;
     }
@@ -198,14 +353,7 @@ void UROPGA_PuppetString::PrepareFly(const FROPActionProperty_WireFly& WireFly)
         Avatar->SetActorRotation(FRotator(0.f, FlyMove.Yaw, 0.f));
     }
 
-    const float Delay = static_cast<float>(WireArriveTime - GetWorld()->GetTimeSeconds());
-    if (Delay <= UE_KINDA_SMALL_NUMBER)
-    {
-        StartFly();
-        return;
-    }
-
-    FlyDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, Delay);
+    FlyDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, WireFly.StartDelay);
     FlyDelayTask->OnFinish.AddDynamic(this, &ThisClass::StartFly);
     FlyDelayTask->ReadyForActivation();
 }
@@ -387,8 +535,15 @@ void UROPGA_PuppetString::StartFly()
 
     const FROPActionProperty_WireFly* WireFly = FindWireFly(GetCurrentActionName());
     const ACharacter* Avatar = Cast<ACharacter>(GetAvatarActorFromActorInfo());
-    if (!WireFly || !Avatar || !bHasFlyMove || FlyMove.Distance <= 0.f)
+    if (!WireFly || !Avatar || !bHasFlyMove)
     {
+        return;
+    }
+
+    /* 이미 대상 앞이라 날아갈 거리가 없다 */
+    if (FlyMove.Distance <= 0.f)
+    {
+        OnFlyArrived();
         return;
     }
 
@@ -403,7 +558,27 @@ void UROPGA_PuppetString::StartFly()
     }
 
     FlyTask = UROPAbilityTask_WireFly::CreateWireFlyTask(this, FlyMove, Target, StopDistance);
+    FlyTask->OnFinished.AddDynamic(this, &ThisClass::OnFlyArrived);
+    FlyTask->bStopBeforeTouch = IsInputHeld(ROPGameplayTags::Input_Ability_LegionArm);
     FlyTask->ReadyForActivation();
+}
+
+void UROPGA_PuppetString::OnFlyArrived()
+{
+    if (!IsLocallyControlled() || !IsInputHeld(ROPGameplayTags::Input_Ability_LegionArm))
+    { 
+        return;
+    }
+
+    if (const FROPComboLink* SmashLink = FindWindowLink(ROPGameplayTags::InputWindow_Apply_LegionArmSmash))
+    {
+        TryAdvance(*SmashLink);
+    }
+}
+
+void UROPGA_PuppetString::OnServerSmashInputStarted()
+{
+    OpenInputWindow(ROPGameplayTags::InputWindow_Apply_LegionArmSmash);
 }
 
 void UROPGA_PuppetString::HandleClientEvent(const FGameplayTag& EventTag, const FInstancedStruct& Payload)
@@ -463,8 +638,10 @@ void UROPGA_PuppetString::ClearFly()
         {
             Movement->OnServerWireFlyInputStarted.Remove(ServerFlyInputHandle);
             Movement->SetServerWireFlyPending(false);
+            Movement->OnServerWireSmashInputStarted.Remove(ServerSmashInputHandle);
         }
         ServerFlyInputHandle.Reset();
+        ServerSmashInputHandle.Reset();
     }
 
     if (bAddedFlyImmobileTag)
@@ -493,11 +670,20 @@ void UROPGA_PuppetString::OnLaunchWireEvent(FGameplayEventData Payload)
     FVector EndLocation;
     FROPHitResult WireHit;
     const bool bHit = TraceWire(*Arm, ResolveWireDirection(*Arm), EndLocation, WireHit);
-    Arm->LaunchWire(EndLocation, WireHit.Target.Get(), CanPullTarget(WireHit.Target.Get()));
+    Arm->LaunchWire(EndLocation, WireHit.Target.Get(), EROPWireUse::Hold);
 
     PendingWireHit = WireHit;
-    WireArriveTime = GetWorld()->GetTimeSeconds() + Arm->GetFireDuration();
     bHasFlyMove = false;
+    SetHoldSection(bHit);
+
+    /* 내 화면에서 빗나갔어도 서버에서는 맞을 수 있으므로 시각은 늘 잰다 */
+    const float FireDuration = Arm->GetFireDuration(EndLocation);
+    if (IsLocallyControlled())
+    {
+        HoldTask = UAbilityTask_WaitDelay::WaitDelay(this, FireDuration);
+        HoldTask->OnFinish.AddDynamic(this, &ThisClass::OnLocalWireArrived);
+        HoldTask->ReadyForActivation();
+    }
 
     if (!HasAuthority(&CurrentActivationInfo))
     {
@@ -506,18 +692,24 @@ void UROPGA_PuppetString::OnLaunchWireEvent(FGameplayEventData Payload)
 
     ConsumeLegionGauge();
 
-    UE_LOG(LogROPAbility, Verbose, TEXT("Launch Wire : %s -> %s"), *GetNameSafe(GetAvatarActorFromActorInfo()), bHit ? *GetNameSafe(WireHit.Target.Get()) : TEXT("miss"));
+    /* 결과를 지금 정해 알린다. 갈고리가 닿을 때까지 기다리면 지연이 있는 클라이언트가 실패 동작으로 먼저 넘어간다.
+       (원작은 닿는 순간의 슈퍼아머를 본다. 줄이 날아가는 동안 켜진 슈퍼아머는 여기서는 놓친다) */
+    WireResult = bHit ? ResolveWireResult(WireHit.Target.Get()) : EROPWireHitResult::Miss;
 
-    bWireHit = bHit;
+    FROPWireHitPayload WireHitPayload;
+    WireHitPayload.Result = WireResult;
+    SendServerEventToClient(ROPGameplayTags::Event_Ability_LegionArm_WireHit, FInstancedStruct::Make(WireHitPayload));
+    UE_LOG(LogROPAbility, Verbose, TEXT("Launch Wire : %s -> %s (%s)"), *GetNameSafe(GetAvatarActorFromActorInfo()), bHit ? *GetNameSafe(WireHit.Target.Get()) : TEXT("miss"),
+        *UEnum::GetValueAsString(WireResult));
+
+    TryCommitFollowUp(true);
+
     if (!bHit)
     {
         return;
     }
 
-    /* 다음 동작을 지금 정해 알린다. 갈고리가 닿을 때까지 기다리면 지연이 있는 클라이언트가 실패 동작으로 먼저 넘어간다 */
-    TryCommitFollowUp(false);
-
-    if (UAbilityTask_WaitDelay* ArriveTask = UAbilityTask_WaitDelay::WaitDelay(this, Arm->GetFireDuration()))
+    if (UAbilityTask_WaitDelay* ArriveTask = UAbilityTask_WaitDelay::WaitDelay(this, FireDuration))
     {
         ArriveTask->OnFinish.AddDynamic(this, &ThisClass::OnWireArrived);
         ArriveTask->ReadyForActivation();
@@ -526,9 +718,6 @@ void UROPGA_PuppetString::OnLaunchWireEvent(FGameplayEventData Payload)
 
 void UROPGA_PuppetString::OnWireArrived()
 {
-    /* 이번에 맞은 결과는 쏠 때 이미 다음 동작에 반영했다. 남겨 두면 이어서 다시 쏠 때 쏘기도 전에 맞은 것으로 정해진다 */
-    bWireHit = false;
-
     AActor* Avatar = GetAvatarActorFromActorInfo();
     AActor* Target = PendingWireHit.Target.Get();
     const UGameInstance* GameInstance = GetWorld()->GetGameInstance();
@@ -556,17 +745,29 @@ void UROPGA_PuppetString::OnWireArrived()
     ROPHitTarget::SetHitDirection(PendingWireHit, SkillHitRow->HitDirectionBasis, PendingWireHit.DirectionToAttack, Avatar->GetActorLocation());
 
     ApplyHitDamage(PendingWireHit, SkillHitRow);
+}
 
-    /* 날아가는 중이거나 피해로 죽었으면 끌어오지 않는다. 그동안 다른 사람이 먼저 끌고 갔으면 피해만 준다 */
-    if (!FindWireFly(GetCurrentActionName()) && CanPullTarget(Target))
+void UROPGA_PuppetString::SendPullEvent()
+{
+    AActor* Target = PendingWireHit.Target.Get();
+
+    FGameplayEventData PullData;
+    PullData.EventTag = ROPGameplayTags::Event_Character_WirePulled;
+    PullData.Instigator = GetAvatarActorFromActorInfo();
+    PullData.Target = Target;
+    PullData.OptionalObject = GetPuppetStringArm();
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PullData.EventTag, PullData);
+}
+
+EROPWireHitResult UROPGA_PuppetString::ResolveWireResult(const AActor* Target)
+{
+    const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+    if (TargetASC && (TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_SuperArmor) || TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Invulnerable)))
     {
-        FGameplayEventData PullData;
-        PullData.EventTag = ROPGameplayTags::Event_Character_WirePulled;
-        PullData.Instigator = Avatar;
-        PullData.Target = Target;
-        PullData.OptionalObject = GetPuppetStringArm();
-        UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PullData.EventTag, PullData);
+        return EROPWireHitResult::Repulsed;
     }
+
+    return CanPullTarget(Target) ? EROPWireHitResult::CanPullOrFly : EROPWireHitResult::CanFly;
 }
 
 bool UROPGA_PuppetString::CanPullTarget(const AActor* Target)

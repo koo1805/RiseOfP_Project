@@ -18,7 +18,7 @@ struct FROPActionProperty_LegionGaugeCost;
  *  - 연속        : 실행 중 같은 입력 + 적용 구간 InputWindow.Apply.LegionArm → 다음 동작
  *
  * 게이지 (동작 속성 Legion Gauge Cost) : 시작하거나 넘어갈 때 RequireGauge만큼 있어야 하고, 타격 판정이 열릴 때 서버가 ConsumeGauge만큼 뺀다 (헛쳐도 줄어든다).
- * 타격   : 공격력, 강인도 공격력, 페이블 충전량은 들고 있는 무기가 아니라 리전암 아이템의 값을 쓴다.
+ * 타격   : 공격력, 강인도 공격력, 페이블 충전량은 들고 있는 무기가 아니라 리전암 아이템의 값을 쓴다 (동작 속성 Weapon Hit에 적은 타격만 무기 값).
  * 어빌리티는 리전암 아이템의 GrantAbility가 부여한다 (장착 중에만 있다).
  */
 UCLASS()
@@ -51,7 +51,10 @@ protected:
     virtual void ApplyHitDamage(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;
 
     /* 근접 타격 한 번으로 사라지는 공격력 버프는 리전암 피해에 들어가지 않으므로 지우지도 않는다 */
-    virtual void ConsumeMeleeHitBuffs() override {}
+    virtual void ConsumeMeleeHitBuffs() override;
+
+    /* 타격 판정이 열릴 때 게이지를 뺄지. 자기가 정한 순간에 빼는 팔은 false */
+    virtual bool ConsumesGaugeOnHitWindow() const { return true; }
 
     /* 서버 : 지금 동작의 ConsumeGauge만큼 게이지를 뺀다. 타격 판정이 없는 팔은 자기가 정한 순간에 부른다 (퍼펫 스트링 = 줄을 쏠 때) */
     void ConsumeLegionGauge();
@@ -62,4 +65,8 @@ private:
 
     /* 그 동작에 필요한 게이지가 있는지. 비용 속성이 없는 동작은 항상 true */
     bool HasLegionGaugeFor(const FGameplayAbilityActorInfo* ActorInfo, const FName& ActionName) const;
+
+private:
+    /* 서버 : 지금 열린 판정이 들고 있는 무기의 타격인지 (동작 속성 Weapon Hit) */
+    bool bWeaponHit = false;
 };

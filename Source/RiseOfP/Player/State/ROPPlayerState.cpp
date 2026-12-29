@@ -118,12 +118,17 @@ void AROPPlayerState::CopyProperties(APlayerState* PlayerState)
 
     //TODO : 맵전환 후 새로운 PlayerState에 기존 PlayerState의 값들을 복사해주어야 한다.
     
-    /* 새 PlayerState에 기존 플레이어 재화량 값 복사해오기 */
+    /* 새 PlayerState에 기존 플레이어 재화량 값 및 인벤토리 복사해오기 */
     if (AROPPlayerState* NewPlayerState = Cast<AROPPlayerState>(PlayerState))
     {
         if (NewPlayerState->CurrencyManagerComponent)
         {
             NewPlayerState->CurrencyManagerComponent->CopyFrom(CurrencyManagerComponent);
+        }
+        
+        if (NewPlayerState->InventoryManagerComponent)
+        {
+            NewPlayerState->InventoryManagerComponent->CopyFrom(InventoryManagerComponent);
         }
     }
 

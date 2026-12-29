@@ -55,7 +55,7 @@ struct FROPActionProperty_LegionGaugeCost : public FROPActionProperty
 
 /**
  * 줄에 끌려 대상에게 날아가는 동작 (퍼펫 스트링, 원작 BP_Action_SlaveArm_GrappleGun_Following)
- * 이 속성이 있는 동작으로 넘어가면 갈고리가 닿을 때 대상 앞까지 포물선으로 날아간다. 대상을 끌어오지는 않는다.
+ * 이 속성이 있는 동작으로 넘어가면 갈고리가 닿은 뒤 대상 앞까지 포물선으로 날아간다. 대상을 끌어오지는 않는다.
  */
 USTRUCT(BlueprintType, DisplayName = "Wire Fly")
 struct FROPActionProperty_WireFly : public FROPActionProperty
@@ -72,4 +72,36 @@ struct FROPActionProperty_WireFly : public FROPActionProperty
     /* 도착했을 때 대상과 몸(캡슐) 사이에 남기는 거리(cm) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
     float StopGap = 10.f;
+
+    /* 동작을 시작한 뒤 출발할 때까지의 시간(초, 원작 TimeDelay_Before_Target_Pulling). 갈고리가 아직 닿지 않았으면 닿을 때 출발한다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float StartDelay = 0.2f;
+};
+
+/**
+ * 날아가 도착한 뒤 뛰어올라 내려찍는 동작 (퍼펫 스트링, 원작 BP_Action_SlaveArm_GrappleGun_JumpSmash)
+ * 이 속성이 있는 동작은 비행 모드로 시작해 몽타주 루트 모션의 높이 이동을 그대로 따라 뜬다.
+ */
+USTRUCT(BlueprintType, DisplayName = "Wire Smash")
+struct FROPActionProperty_WireSmash : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    /* 몽타주의 이 위치(초)부터 떨어진다 (원작 LAnimNotify_SetMovementMode Falling) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm", meta = (ClampMin = "0.0"))
+    float FallTime = 1.4f;
+};
+
+/**
+ * 리전암 동작 중 리전암이 아니라 들고 있는 무기로 때리는 타격 (원작 SkillHitInfo._skill_hit_type이 E_WEAPON)
+ * 공격력, 강인도 공격력, 페이블 충전량을 무기에서 읽는다.
+ */
+USTRUCT(BlueprintType, DisplayName = "Weapon Hit")
+struct FROPActionProperty_WeaponHit : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    /* 타격 번호 (판정 노티파이의 Hit Index) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "LegionArm")
+    TArray<int32> HitIndices;
 };

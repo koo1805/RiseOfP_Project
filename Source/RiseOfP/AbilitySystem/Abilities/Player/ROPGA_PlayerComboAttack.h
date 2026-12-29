@@ -78,6 +78,7 @@ private:
      */
     void ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
+protected:
     /* 근접 타격 한 번으로 사라지는 버프 (State.Buff.ConsumeOnMeleeHit) 를 지운다. 타격 직후 서버에서 */
     virtual void ConsumeMeleeHitBuffs();
 

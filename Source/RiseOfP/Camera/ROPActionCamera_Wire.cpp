@@ -55,9 +55,6 @@ FRotator AROPActionCamera_Wire::CalculateRotation() const
         return GetActorRotation();
     }
 
-    /* 대상이 발 앞까지 오면 카메라가 바닥으로 꺾이므로 숙이는 각도를 막는다 (원작에 없는 제한, 들개는 48도까지 숙였다) */
-    constexpr float MinPitch = -25.f;
-
     FRotator LookRotation = (GetTarget()->GetActorLocation() - GetActorLocation()).Rotation();
     LookRotation.Pitch = FMath::Max(LookRotation.Pitch, MinPitch);
     return LookRotation;

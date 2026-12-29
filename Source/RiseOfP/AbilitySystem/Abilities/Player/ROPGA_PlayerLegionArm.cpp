@@ -72,7 +72,15 @@ void UROPGA_PlayerLegionArm::OnHitWindowOpened(int32 HitIndex, const FROPSkillHi
 {
     Super::OnHitWindowOpened(HitIndex, SkillHitRow);
 
-    ConsumeLegionGauge();
+    const UROPActionSetData* ActionSet = FindActionSet(GetCurrentActorInfo());
+    const FROPActionDefinition* Action = ActionSet ? ActionSet->FindAction(GetCurrentActionName()) : nullptr;
+    const FROPActionProperty_WeaponHit* WeaponHit = Action ? Action->GetProperty<FROPActionProperty_WeaponHit>() : nullptr;
+    bWeaponHit = WeaponHit && WeaponHit->HitIndices.Contains(HitIndex);
+
+    if (ConsumesGaugeOnHitWindow())
+    {
+        ConsumeLegionGauge();
+    }
 }
 
 void UROPGA_PlayerLegionArm::ConsumeLegionGauge()
@@ -94,6 +102,11 @@ void UROPGA_PlayerLegionArm::ConsumeLegionGauge()
 
 float UROPGA_PlayerLegionArm::GetHitAttackPower() const
 {
+    if (bWeaponHit)
+    {
+        return Super::GetHitAttackPower();
+    }
+
     const FROPItemProperty_LegionArm* LegionArm = UROPGameplayFunctionLibrary::GetEquippedLegionArmProperty(GetAvatarActorFromActorInfo());
     return LegionArm ? LegionArm->AttackPower : 0.f;
 }
@@ -102,13 +115,29 @@ void UROPGA_PlayerLegionArm::ApplyHitDamage(const FROPHitResult& HitResult, cons
 {
     /* 피격 리액션이 강인도 공격력을 들고 있는 무기가 아니라 리전암에서 읽게 한다 */
     FROPHitResult ArmHitResult = HitResult;
-    ArmHitResult.HitSource = EROPHitSource::LegionArm;
+    if (!bWeaponHit)
+    {
+        ArmHitResult.HitSource = EROPHitSource::LegionArm;
+    }
 
     Super::ApplyHitDamage(ArmHitResult, SkillHitRow);
 }
 
+void UROPGA_PlayerLegionArm::ConsumeMeleeHitBuffs()
+{
+    if (bWeaponHit)
+    {
+        Super::ConsumeMeleeHitBuffs();
+    }
+}
+
 float UROPGA_PlayerLegionArm::GetFableGainOnAttack() const
 {
+    if (bWeaponHit)
+    {
+        return Super::GetFableGainOnAttack();
+    }
+
     const FROPItemProperty_LegionArm* LegionArm = UROPGameplayFunctionLibrary::GetEquippedLegionArmProperty(GetAvatarActorFromActorInfo());
     return LegionArm ? LegionArm->FableGainOnAttack : 0.f;
 }
