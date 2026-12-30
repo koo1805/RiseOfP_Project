@@ -52,6 +52,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "ActionGroup")
     const UROPActionGroupData* GetCurrentActionGroup() const { return CurrentActionGroup; }
 
+    /* 무기를 넣고 있는 동안 쓰는 액션 그룹. 지정하지 않았으면 nullptr */
+    const UROPActionGroupData* GetSheathedActionGroup() const { return SheathedActionGroup; }
+
 private:
     /* 소유 캐릭터 메시에 애님 레이어 연결 */
     void LinkAnimLayer(TSubclassOf<UAnimInstance> AnimLayerClass);
@@ -78,4 +81,8 @@ private:
     /* 기본 액션 그룹 (무기가 없을 때) */
     UPROPERTY(EditDefaultsOnly, Category = "ActionGroup")
     TObjectPtr<UROPActionGroupData> DefaultActionGroup = nullptr;
+
+    /* 무기를 넣고 있는 동안(비무장 구역)의 액션 그룹 */
+    UPROPERTY(EditDefaultsOnly, Category = "ActionGroup")
+    TObjectPtr<UROPActionGroupData> SheathedActionGroup = nullptr;
 };

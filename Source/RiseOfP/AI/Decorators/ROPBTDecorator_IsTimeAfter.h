@@ -18,8 +18,18 @@ public:
 
 private:
     virtual bool CalculateRawConditionValue(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) const override;
-
+    virtual void TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds) override;
 private:
     UPROPERTY(EditAnywhere, Category = "Timer")
     FName TimerName;
+
+    // 이동 중 타이머 만료 여부 재평가
+    UPROPERTY(EditAnywhere, Category = "Observer")
+    bool bReevaluateWhileMoving = false;
+
+    // 재평가 주기
+    UPROPERTY(EditAnywhere, Category = "Observer",
+        meta = (EditCondition = "bReevaluateWhileMoving",
+            ClampMin = "0.05"))
+    float ReevaluateInterval = 0.2f;
 };

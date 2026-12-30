@@ -20,6 +20,18 @@ enum class EROPHUDCountdownType : uint8
 };
 
 /*
+ * 화면을 덮는 UI 뒤에 내 캐릭터를 보여 주는 방(AROPCharacterRoom)의 카메라와 자세.
+ * 화면마다 하나를 정하고(UROPViewModelUIScreen), HUD가 맨 위 화면의 값으로 방을 켜고 끈다.
+ */
+UENUM(BlueprintType)
+enum class EROPCharacterRoomView : uint8
+{
+    None      UMETA(DisplayName = "None"),       // 방을 보여 주지 않음
+    Equipment UMETA(DisplayName = "Equipment"),  // 장비 창 : 전신, 무기를 든 자세
+    LegionArm UMETA(DisplayName = "Legion Arm"), // 리전 암 화면 : 상반신, 팔을 든 자세
+};
+
+/*
  * 확인 팝업(UROPViewModelConfirmPopup)에 보일 버튼.
  *  - ConfirmCancel : 확인 / 취소 (묻는 팝업)
  *  - ConfirmOnly   : 확인만 (알림·오류. Esc도 확인으로 닫는다)
@@ -40,9 +52,12 @@ enum class EROPPopupButtons : uint8
 UENUM(BlueprintType)
 enum class EROPInventoryEntryType : uint8
 {
-    Small  UMETA(DisplayName = "Small"),   // 소모품
-    Large  UMETA(DisplayName = "Large"),   // 리전 암, 의상
-    Weapon UMETA(DisplayName = "Weapon"),  // 무기 (강화 수치 등 추가 표시)
+    // 소모품
+    Small  UMETA(DisplayName = "Small"),   
+    // 리전 암, 의상
+    Large  UMETA(DisplayName = "Large"),   
+    // 무기 (강화 수치 등 추가 표시)
+    Weapon UMETA(DisplayName = "Weapon"),  
 };
 
 

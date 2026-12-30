@@ -21,6 +21,18 @@ class RISEOFP_API UROPGameInstance : public UGameInstance
 public:
     virtual void Shutdown() override;
 
+    /* 클라이언트 : 서버가 내보낸 이유. 메인 메뉴로 돌아온 뒤 한 번 보여 준다 (맵이 바뀌어도 남아야 해서 여기에 둔다) */
+    void SetKickReason(const FText& Reason) { KickReason = Reason; }
+    FText TakeKickReason()
+    {
+        const FText Reason = KickReason;
+        KickReason = FText::GetEmpty();
+        return Reason;
+    }
+
+private:
+    FText KickReason;
+
 private:
     /*
      * 종료(Shutdown) 때 이 게임 인스턴스가 쓰던 EOS 온라인 서브시스템을 정리한다. 이 함수는 그 인스턴스 이름(EOS 모듈이 안 올라왔으면 None)을 구한다.

@@ -91,6 +91,12 @@ protected:
      */
     virtual void OnHandleEquipmentActorChanged(const FGameplayTag& SlotTag, const FPrimaryAssetId& ItemId, const UROPItemData* ItemData);
 
+    /* 무기를 넣거나 꺼냈을 때 (서버와 모든 클라이언트에서 불린다) */
+    void OnHandleWeaponSheathedChanged(bool bSheathed);
+
+    /* 지금 무기 상태에 맞는 ActionGroup을 적용한다 : 넣고 있으면 비무장 그룹, 아니면 든 무기의 그룹 (무기가 없으면 기본 그룹) */
+    void RefreshActionGroup();
+
     /**
      * 기절·사망한 동안 캐릭터 캡슐이 Pawn 채널을 무시하게 한다 (다른 플레이어·몬스터가 밟고 지나감, 시체가 길을 막지 않음).
      * 캡슐 콜리전 자체는 끄지 않는다 (바닥·벽 판정과 루트 모션 이동은 그대로).
@@ -135,6 +141,20 @@ public:
     void BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Montage, UMaterialInterface* OverrideMaterial = nullptr);
     void EndCopyMeshAnimation(int32 SourceId);
 
+    /**
+     * 지금 모습을 이루는 메시들. CreateAppearanceCopy가 복사하는 것과 같다 (바뀌었는지 볼 때도 이것으로 볼 것).
+     * OutBodyMeshes = 몸에 붙은 이 캐릭터의 메시 (몸 자신은 빠짐), OutEquipmentMeshes = 장비 목록에 있는 장비 액터의 메시
+     * ExcludedSlotTag를 주면 그 종류의 장비는 뺀다
+     */
+    void GetAppearanceMeshes(TArray<UMeshComponent*>& OutBodyMeshes, TArray<UMeshComponent*>& OutEquipmentMeshes, const FGameplayTag& ExcludedSlotTag) const;
+
+    /**
+     * 지금 모습(몸, 몸에 붙은 메시, 장비 액터의 메시)을 복사해 AttachParent에 붙인다. 충돌 없음, 자세는 부른 쪽이 재생한다.
+     * 복사본은 AttachParent의 액터가 갖는다. 몸 복사본을 돌려주고, 만든 메시를 모두 OutComponents에 더한다 (몸이 맨 앞).
+     * ExcludedSlotTag를 주면 그 종류의 장비는 복사하지 않는다 (빈 태그 = 전부 복사).
+     */
+    USkeletalMeshComponent* CreateAppearanceCopy(USceneComponent* AttachParent, const FTransform& BodyTransform, UMaterialInterface* OverrideMaterial, TArray<TObjectPtr<UMeshComponent>>& OutComponents, const FGameplayTag& ExcludedSlotTag) const;
+
     /* 지금 떠 있는 분신들의 메시 컴포넌트를 OutComponents에 더한다 */
     void GetCopyMeshComponents(TArray<UMeshComponent*>& OutComponents) const;
 
@@ -143,7 +163,7 @@ private:
     void RefreshMeshHidden();
 
     /* Source 메시와 같은 모양(메시·머티리얼·그림자)의 임시 메시 컴포넌트를 만든다. 등록·부착은 부르는 쪽이 한다 */
-    UMeshComponent* CreateCopyMeshComponent(const UMeshComponent* Source, UMaterialInterface* OverrideMaterial);
+    UMeshComponent* CreateCopyMeshComponent(UObject* CopyOuter, const UMeshComponent* Source, UMaterialInterface* OverrideMaterial) const;
 
 private:
     // bServerBoneRefresh가 true면 서버에서 Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO(Update Rate Optimization)를 끔

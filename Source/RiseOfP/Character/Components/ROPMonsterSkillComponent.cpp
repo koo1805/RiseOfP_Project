@@ -85,9 +85,9 @@ bool UROPMonsterSkillComponent::RemoveMonsterStateTag(FGameplayTag Tag)
 
     OwnedMonsterStateTags.RemoveTag(Tag);
     ASC->RemoveLooseGameplayTag(Tag);
-    if (bInCombat && Tag == StateTimerRestartTag)
+    if (bInCombat)
     {
-        RestartStateTimer();
+        RestartStateTimer(Tag);
     }
     return true;
 }
@@ -407,7 +407,11 @@ void UROPMonsterSkillComponent::BeginCombat()
 
     bInCombat = true;
     RegisterDamageEvent();
-    RestartStateTimer();
+    /* 초기 타이머 실행. */
+    for (const FROPTimerSetting& Timer : InitialTimers)
+    {
+        StartTimer(Timer.TimerName, Timer.MinTime, Timer.MaxTime);
+    }
 
     /* 테이블의 모든 스킬에 초기 쿨타임 */
     const double Now = GetNow();
@@ -574,20 +578,29 @@ FROPMonsterSkillRuntime& UROPMonsterSkillComponent::FindOrAddRuntime(const UROPM
 }
 
 
-void UROPMonsterSkillComponent::RestartStateTimer()
+void UROPMonsterSkillComponent::RestartStateTimer(FGameplayTag RemovedTag)
 {
-    if (StateTimerName.IsNone() || !StateTimerRestartTag.IsValid())
+    for (const FROPStateTimerRule& Rule : StateTimers)
     {
-        return;
+        /* 태그와 타이머 조합이 틀리면 건너뛰기 */
+        if (Rule.StateTimerRestartTag != RemovedTag)
+        {
+            continue;
+        }
+        for (const FROPTimerSetting& Timer : Rule.Timers)
+        {
+            StartTimer(Timer.TimerName, Timer.MinTime, Timer.MaxTime);
+        }
     }
-
-    StartTimer(StateTimerName, StateTimerMinTime, StateTimerMaxTime);
 }
 
 void UROPMonsterSkillComponent::StartTimer(
     FName TimerName, float MinTime, float MaxTime)
 {
-    if (TimerName.IsNone())
+    if (TimerName.IsNone() ||
+        MinTime < 0.f ||
+        MaxTime <= 0.f ||
+        MinTime > MaxTime)
     {
         return;
     }
@@ -601,6 +614,11 @@ void UROPMonsterSkillComponent::StartTimer(
 void UROPMonsterSkillComponent::ClearTimer(FName TimerName)
 {
     TimerEndTimes.Remove(TimerName);
+}
+
+bool UROPMonsterSkillComponent::HasTimer(FName TimerName) const
+{
+    return TimerEndTimes.Contains(TimerName);
 }
 
 bool UROPMonsterSkillComponent::IsTimerElapsed(FName TimerName) const

@@ -16,10 +16,13 @@
 #include <UI/ViewModel/ROPViewModelInventorySection.h>
 #include <UI/ViewModel/ROPViewModelInventoryItem.h>
 #include <UI/Widget/Common/ROPWidgetKeyButton.h>
+#include <UI/Widget/Common/ROPWidgetContextMenu.h>
 #include <UI/Widget/Inventory/ROPWidgetItemInfo.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
 #include "ROPWidgetInventoryCounter.h"
+#include "GlobalDefines/ROPGameplayTags.h"
+#include "UI/ViewModel/ROPViewModelEquipment.h"
 
 namespace ROPInventoryWidget
 {
@@ -30,6 +33,7 @@ namespace ROPInventoryWidget
             Widget->SetVisibility(bShown ? ShownVisibility : ESlateVisibility::Collapsed);
         }
     }
+    
 }
 
 UROPWidgetInventory::UROPWidgetInventory(const FObjectInitializer& ObjectInitializer)
@@ -39,6 +43,10 @@ UROPWidgetInventory::UROPWidgetInventory(const FObjectInitializer& ObjectInitial
     ListGroupNames.Add(EROPInventoryEntryType::Small, FROPInventoryListGroupNames(TEXT("ListSmall_Group"), TEXT("SmallList_SubTitle_"), TEXT("List_Small_")));
     ListGroupNames.Add(EROPInventoryEntryType::Large, FROPInventoryListGroupNames(TEXT("ListLarge_Group"), TEXT("LargeList_SubTitle_"), TEXT("List_Large_")));
     ListGroupNames.Add(EROPInventoryEntryType::Weapon, FROPInventoryListGroupNames(TEXT("ListWeapon_Group"), TEXT("WeaponList_SubTitle_"), TEXT("List_Weapon_")));
+    
+    /* 장비 창에 탭이 늘면 여기에 추가한다 */
+    EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_Weapons, ROPGameplayTags::Item_EquipmentSlots_Weapons_1);
+    EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_QuickSlots, ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots_1);
 }
 
 void UROPWidgetInventory::NativeOnInitialized()
@@ -54,6 +62,15 @@ void UROPWidgetInventory::NativeOnInitialized()
     if (Btn_Back)
     {
         Btn_Back->OnClicked.AddUObject(this, &ThisClass::HandleBackClicked);
+    }
+    if (Btn_Select)
+    {
+        Btn_Select->SetKeyButton(TEXT("SpaceBar"), NSLOCTEXT("ROPInventory", "Select", "선택"));
+        Btn_Select->OnClicked.AddUObject(this, &ThisClass::OpenItemMenu);
+    }
+    if (ItemMenu)
+    {
+        ItemMenu->OnConfirmed.AddUObject(this, &ThisClass::HandleItemMenuConfirmed);
     }
 }
 
@@ -75,6 +92,19 @@ void UROPWidgetInventory::NativeDestruct()
 FReply UROPWidgetInventory::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
 {
     const FKey Key = InKeyEvent.GetKey();
+    
+    /* 메뉴가 열려 있으면 모든 키를 메뉴가 받는다 (Esc도 창이 아니라 메뉴만 닫는다) */
+    if (ItemMenu && ItemMenu->IsMenuOpen())
+    {
+        ItemMenu->HandleMenuKey(InKeyEvent);
+        return FReply::Handled();
+    }
+
+    if ((Key == EKeys::SpaceBar || Key == EKeys::Enter) && !InKeyEvent.IsRepeat())
+    {
+        OpenItemMenu();
+        return FReply::Handled();
+    }
 
     /* 칸 이동은 누르고 있으면 반복한다 */
     if (Key == EKeys::Up || Key == EKeys::W)
@@ -332,6 +362,12 @@ void UROPWidgetInventory::RefreshSections()
 
 void UROPWidgetInventory::RefreshSelectedItem()
 {
+    /* 선택이나 목록이 바뀌면 열려 있던 메뉴는 맞지 않는다 */
+    if (ItemMenu)
+    {
+        ItemMenu->CloseMenu();
+    }
+    
     UROPViewModelInventoryItem* SelectedItem = InventoryViewModel ? InventoryViewModel->GetSelectedItem() : nullptr;
 
     FROPInventoryListGroup* Group = GetActiveGroup();
@@ -382,6 +418,7 @@ void UROPWidgetInventory::RefreshSelectedItem()
 
     RefreshCounterVisibility();
     RefreshItemInfoButton();
+    RefreshSelectButton();
 }
 
 void UROPWidgetInventory::RefreshEmpty()
@@ -564,6 +601,164 @@ void UROPWidgetInventory::HandleListItemClicked(UObject* Item)
     {
         RefreshSelectedItem();
     }
+}
+#pragma endregion
+
+#pragma region [ItemMenu]
+TArray<EROPInventoryMenuAction> UROPWidgetInventory::GetMenuActions(const UROPViewModelInventoryItem* Item) const
+{
+    TArray<EROPInventoryMenuAction> Actions;
+    if (Item)
+    {
+        if (Item->CanUseFromMenu())
+        {
+            Actions.Add(EROPInventoryMenuAction::Use);
+        }
+        if (GetEquipStartSlot(Item).IsValid())
+        {
+            Actions.Add(EROPInventoryMenuAction::MoveToEquipment);
+        }
+
+        /* 할 수 있는 일이 있을 때만 붙인다 (취소만 있는 메뉴는 열지 않는다) */
+        if (!Actions.IsEmpty())
+        {
+            Actions.Add(EROPInventoryMenuAction::Cancel);
+        }
+    }
+    return Actions;
+}
+
+FGameplayTag UROPWidgetInventory::GetEquipStartSlot(const UROPViewModelInventoryItem* Item) const
+{
+    if (Item)
+    {
+        for (const TPair<FGameplayTag, FGameplayTag>& Pair : EquipStartSlots)
+        {
+            if (Item->CanEquipToGroup(Pair.Key))
+            {
+                return Pair.Value;
+            }
+        }
+    }
+    return FGameplayTag();
+}
+
+void UROPWidgetInventory::OpenItemMenu()
+{
+    UROPViewModelInventoryItem* Item = InventoryViewModel ? InventoryViewModel->GetSelectedItem() : nullptr;
+    if (!ItemMenu || !Item)
+    {
+        return;
+    }
+
+    ItemMenuActions = GetMenuActions(Item);
+    if (ItemMenuActions.IsEmpty())
+    {
+        return;
+    }
+
+    TArray<FText> Labels;
+    for (const EROPInventoryMenuAction Action : ItemMenuActions)
+    {
+        /* 고른 번호로 ItemMenuActions를 찾으므로 항목마다 글자를 꼭 하나씩 넣는다 */
+        FText Label;
+        switch (Action)
+        {
+        case EROPInventoryMenuAction::Use:
+            Label = NSLOCTEXT("ROPInventory", "MenuUse", "사용");
+            break;
+        case EROPInventoryMenuAction::MoveToEquipment:
+            Label = NSLOCTEXT("ROPInventory", "MenuMoveToEquipment", "장비로 이동");
+            break;
+        case EROPInventoryMenuAction::Cancel:
+            Label = NSLOCTEXT("ROPInventory", "MenuCancel", "취소");
+            break;
+        }
+        Labels.Add(Label);
+    }
+
+    /* 선택한 칸의 오른쪽 아래 (칸 위젯을 못 찾으면 화면 가운데) */
+    const FGeometry& WindowGeometry = GetCachedGeometry();
+    const FVector2D AreaSize = WindowGeometry.GetLocalSize();
+    FVector2D Position = AreaSize * 0.5;
+
+    if (const FROPInventoryListGroup* Group = GetActiveGroup())
+    {
+        for (const FROPInventoryListSlot& ListSlot : Group->Slots)
+        {
+            if (!ListSlot.List || !ListSlot.Section || !ListSlot.Section->GetItems().Contains(Item))
+            {
+                continue;
+            }
+
+            if (const UUserWidget* EntryWidget = ListSlot.List->GetEntryWidgetFromItem(Item))
+            {
+                const FGeometry& EntryGeometry = EntryWidget->GetCachedGeometry();
+                const FVector2D Corner = EntryGeometry.LocalToAbsolute(EntryGeometry.GetLocalSize());
+                Position = WindowGeometry.AbsoluteToLocal(Corner);
+            }
+            break;
+        }
+    }
+
+    ItemMenu->OpenMenu(Labels, Position, AreaSize);
+}
+
+void UROPWidgetInventory::HandleItemMenuConfirmed(int32 Index)
+{
+    if (!ItemMenuActions.IsValidIndex(Index))
+    {
+        return;
+    }
+
+    switch (ItemMenuActions[Index])
+    {
+    case EROPInventoryMenuAction::Use:
+        /* 이 안에서 인벤토리 창이 닫힌다 */
+        if (InventoryViewModel)
+        {
+            InventoryViewModel->RequestUse();
+        }
+        break;
+    case EROPInventoryMenuAction::MoveToEquipment:
+        MoveToEquipment();
+        break;
+    case EROPInventoryMenuAction::Cancel:
+        /* 메뉴는 이미 닫혔다 */
+        break;
+    }
+}
+
+void UROPWidgetInventory::MoveToEquipment()
+{
+    const UROPViewModelInventoryItem* Item = InventoryViewModel ? InventoryViewModel->GetSelectedItem() : nullptr;
+    if (!Item)
+    {
+        return;
+    }
+
+    const UGameInstance* GameInstance = GetGameInstance();
+    UMVVMGameSubsystem* MVVMSubsystem = GameInstance ? GameInstance->GetSubsystem<UMVVMGameSubsystem>() : nullptr;
+    UMVVMViewModelCollectionObject* Collection = MVVMSubsystem ? MVVMSubsystem->GetViewModelCollection() : nullptr;
+    if (Collection)
+    {
+        FMVVMViewModelContext Context;
+        Context.ContextClass = UROPViewModelEquipment::StaticClass();
+        Context.ContextName = EquipmentViewModelName;
+        if (UROPViewModelEquipment* EquipmentViewModel = Cast<UROPViewModelEquipment>(Collection->FindViewModelInstance(Context)))
+        {
+            /* 아이템은 장비 창에서 다시 고르므로 항상 첫 슬롯에서 시작한다 */
+            EquipmentViewModel->SetStartSlot(GetEquipStartSlot(Item));
+        }
+    }
+
+    OpenWindowOnTop(EquipmentWindowName);
+}
+
+void UROPWidgetInventory::RefreshSelectButton()
+{
+    const bool bShow = InventoryViewModel && !GetMenuActions(InventoryViewModel->GetSelectedItem()).IsEmpty();
+    ROPInventoryWidget::SetShown(Btn_Select, bShow, ESlateVisibility::Visible);
 }
 #pragma endregion
 

@@ -9,6 +9,9 @@
 /* 창이 닫기를 요청했을 때. 창은 아직 떠 있다 → 받은 쪽(HUD)이 닫는다 */
 DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnWindowCloseRequested, class UROPViewModelWindow* /*Window*/);
 
+/* 창이 다른 창을 열어 달라고 요청했을 때 (WindowName = BP_HUD WindowClasses의 이름) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnWindowOpenRequested, FName /*WindowName*/);
+
 /**
  * 전체 화면 창(장비, 인벤토리 등) 하나의 ViewModel. 창을 열 때마다 HUD가 하나씩 만든다 (전역 컬렉션에 등록하지 않는다).
  *
@@ -36,12 +39,16 @@ public:
     /* 창 위젯이 닫기 키를 알린다 (닫혀 있거나 입력이 멈춘 동안은 무시) */
     UFUNCTION(BlueprintCallable, Category = "Window")
     void RequestClose();
+    
+    /* 이 창 위에 다른 창을 열어 달라고 요청한다 (닫혀 있거나 입력이 멈춘 동안은 무시) */
+    void RequestOpenWindow(FName InWindowName);
 
     bool GetIsOpen() const { return bIsOpen; }
     FName GetWindowName() const { return WindowName; }
 
 public:
     FROPOnWindowCloseRequested OnCloseRequested;
+    FROPOnWindowOpenRequested OnOpenWindowRequested;
 
 private:
     void SetIsOpen(bool bNewValue);

@@ -36,11 +36,18 @@ public class RiseOfP : ModuleRules
 
         PrivateDependencyModuleNames.AddRange(new string[]
         {
+            "CableComponent",
+            "CinematicCamera",
+            "EOSSDK",
+            "EOSShared",
             "GameplayTasks",
+            "HTTP",
+            "Json",
             "NetCore",
             "Niagara",
             "NiagaraCore",
             "OnlineSubsystem",
+            "OnlineSubsystemEOS",
             "OnlineSubsystemUtils"
         });
 

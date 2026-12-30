@@ -53,6 +53,9 @@ public:
 
     /* 맵 이동 시 이전 PlayerState의 재화를 그대로 가져온다 */
     void CopyFrom(const UROPCurrencyManagerComponent* Other);
+
+    /* 저장해 둔 보유량으로 바꾼다 (저장소에서 불러온 플레이어 데이터). 획득 / 사용에는 쓰지 않는다 */
+    void RestoreCurrency(const FGameplayTag& CurrencyTag, int32 Amount);
 #pragma endregion
 
 #pragma region[Query Functions]

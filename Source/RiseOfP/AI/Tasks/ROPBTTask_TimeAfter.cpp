@@ -32,17 +32,38 @@ EBTNodeResult::Type UROPBTTask_TimeAfter::ExecuteTask(UBehaviorTreeComponent& Ow
         return EBTNodeResult::Failed;
     }
 
-    if (TimerName.IsNone())
+    for (const FROPTimerSetting& Timer : Timers)
     {
-        return EBTNodeResult::Failed;
-    }
-    if (MinTime <= 0 || MaxTime <= 0)
-    {
-        return EBTNodeResult::Failed;
-    }
+        if (Timer.TimerName.IsNone())
+        {
+            continue;
+        }
 
-    // 타이머 시작. 
-    MonsterSkillComponent->StartTimer(TimerName, MinTime, MaxTime);
+        // 타이머 초기화
+        if (TimerFunctionType == EROPTimerFunctionType::Clear)
+        {
+            MonsterSkillComponent->ClearTimer(Timer.TimerName);
+            continue;
+        }
+
+        // 이미 설정된 타이머가 있다면 유지
+        if (TimerFunctionType == EROPTimerFunctionType::StartIfAbsent &&
+            MonsterSkillComponent->HasTimer(Timer.TimerName))
+        {
+            continue;
+        }
+
+        // 타이머 시간 유효성 검사 
+        if (Timer.MinTime < 0.f ||
+            Timer.MaxTime <= 0.f ||
+            Timer.MinTime > Timer.MaxTime)
+        {
+            continue;
+        }
+
+        // 타이머 시작. 
+        MonsterSkillComponent->StartTimer(Timer.TimerName, Timer.MinTime, Timer.MaxTime);
+    }
 
     return EBTNodeResult::Succeeded;
 }

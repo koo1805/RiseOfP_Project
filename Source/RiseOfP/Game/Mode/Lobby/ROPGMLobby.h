@@ -38,7 +38,7 @@ private:
 
 public:
     /* 새 접속을 받는 중인지(GameSession이 확인). */
-    bool IsAcceptingNewPlayers() const;
+    virtual bool IsAcceptingNewPlayers() const override;
 
     /* 서버 전용: 기본 인게임 맵(ExpeditionMap)으로 바로 출발 (시험용 콘솔 명령이 쓴다). 이미 출발 중이면 false. */
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Lobby")

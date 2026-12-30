@@ -13,6 +13,7 @@
 #include <UI/Widget/MainMenu/ROPWidgetServerBrowser.h>
 #include <UI/Widget/Popup/ROPWidgetConfirmPopup.h>
 #include <UI/Defines/ROPUITextKeys.h>
+#include <Game/Instance/ROPGameInstance.h>
 #include <Sound/ROPSoundSubsystem.h>
 #include <LevelSequence.h>
 #include <LevelSequencePlayer.h>
@@ -31,6 +32,14 @@ void AROPHUDMainMenu::BeginPlay()
     CreateViewModels();
     CreateWidgets();
     BindOnlineSession();
+
+    /* 서버가 내보내서 돌아왔으면 이유를 보여 준다 */
+    UROPGameInstance* GameInstance = GetGameInstance<UROPGameInstance>();
+    const FText KickReason = GameInstance ? GameInstance->TakeKickReason() : FText::GetEmpty();
+    if (!KickReason.IsEmpty())
+    {
+        OpenNoticePopup(KickReason);
+    }
 }
 
 void AROPHUDMainMenu::EndPlay(const EEndPlayReason::Type EndPlayReason)

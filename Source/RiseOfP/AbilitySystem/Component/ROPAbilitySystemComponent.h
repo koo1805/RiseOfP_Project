@@ -46,6 +46,10 @@ public:
         FGameplayTag InputTag,
         ETriggerEvent InputTrigger
     );
+    
+    /* 입력 없이(UI 등) 이 입력 태그의 어빌리티를 발동한다. 발동 요청에 실을 값은 부르는 쪽이 정한다.
+     * SetActivateWithInputEvent를 켠 어빌리티만 된다. 발동했으면 true */
+    bool TryActivateAbilityWithTargetData(const FGameplayTag& InputTag, const FGameplayAbilityTargetDataHandle& TargetData);
 
 #pragma region[Ability Client Event]
 public:
@@ -202,6 +206,10 @@ private:
      *  - 예약 구간이 더 이상 열려 있지 않거나 ReservedInputLifetime이 지나면 버린다.
      *  - 같은 어빌리티 안에서 이어 가는 입력(콤보의 다음 타, 회피 중 다시 회피)은 그 어빌리티가 직접 기억한다.
      */
+public:
+    /* 그 입력 키가 지금 눌려 있는지 (조종하는 머신). 선입력으로 늦게 발동한 어빌리티가 키를 이미 뗐는지 알 때 쓴다 */
+    bool IsInputHeld(const FGameplayTag& InputTag) const { return HeldInputTags.HasTagExact(InputTag); }
+
 private:
     /* 입력으로 어빌리티 발동을 시도한다 (입력 처리와 예약 재시도가 같이 쓴다). 발동됐으면 true */
     bool TryActivateAbilityByInput(FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag);
@@ -224,6 +232,9 @@ private:
 
     /* 입력을 기억한 시각 (월드 시간, 초) */
     double ReservedInputTime = 0.0;
+
+    /* 지금 눌려 있는 입력들. 누르고 뗀 것을 어빌리티 실행 여부와 상관없이 기록한다 */
+    FGameplayTagContainer HeldInputTags;
 
     /* 기억해 둔 입력을 유지하는 최대 시간(초) */
     UPROPERTY(EditDefaultsOnly, Category = "Reserved Input", meta = (ClampMin = "0.0"))

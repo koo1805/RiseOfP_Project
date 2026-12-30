@@ -5,16 +5,18 @@
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/ROPGameplayAbility.h"
 #include "Item/Data/Property/ROPItemProperty.h"
-#include "ROPGA_QuickSlotUse.generated.h"
+#include "ROPGA_ItemUse.generated.h"
 
 struct FROPItemProperty_SlotItem;
 class UAnimMontage;
 class UROPInventoryManagerComponent;
 /**
-* QuickSlot Use Input Ability
+ * 아이템 사용 어빌리티 (퀵슬롯 단축키와 인벤토리 메뉴가 같이 쓴다)
  *
- *  1. 선택된 퀵슬롯 묶음과 그 묶음의 활성 항목을 InventoryManager에 묻는다.
- *     (GetActiveEntry(GetSelectedQuickSlotGroup()). 묶음 안 슬롯 전환 응답을 기다리는 중이면 발동하지 않는다)
+ *  1. 사용할 항목(EntryId)은 발동 요청에 실려 온다.
+ *     - 단축키 : FillActivationEventData가 활성 퀵슬롯의 항목을 담는다
+ *     - 인벤토리 메뉴 : 고른 항목을 HUD가 담는다 (퀵슬롯에 없어도 된다)
+ *     묶음 안 슬롯 전환 응답을 기다리는 중이면 발동하지 않는다
  *  2. 발동 시점에 항목을 확정한다 (UsingEntryId). 사용 중에 묶음 / 슬롯을 바꿔도 이번 사용은 그 항목으로 끝난다.
  *  3. 항목의 SlotItem 속성에서 UseMode와 사용 몽타주를 찾는다.
  *     - Instant : 몽타주의 Event.Ability.Item.UseItem 노티파이 시점에 서버가 UseItem (OnUse 순간 효과 + 1개 소모)
@@ -25,12 +27,12 @@ class UROPInventoryManagerComponent;
  *  4. 효과 적용 / 소모는 서버에서만 한다. 결과(수량, 슬롯)는 인벤토리 복제로 클라이언트에 전달된다.
  */
 UCLASS()
-class RISEOFP_API UROPGA_QuickSlotUse : public UROPGameplayAbility
+class RISEOFP_API UROPGA_ItemUse : public UROPGameplayAbility
 {
     GENERATED_BODY()
     
 public:
-    UROPGA_QuickSlotUse();
+    UROPGA_ItemUse();
     
 public:
     virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
@@ -38,6 +40,12 @@ public:
     virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
     
     virtual void OnNotifyAbilityInput(const FInputActionValue& InputActionValue, const FGameplayTag& InputTag, ETriggerEvent InputTrigger) override;
+    
+    /* 단축키로 발동할 때 : 활성 퀵슬롯의 항목을 발동 요청에 싣는다 */
+    virtual void FillActivationEventData(const FGameplayAbilityActorInfo* ActorInfo, FGameplayEventData& EventData) const override;
+
+    /* 요청받은 항목을 지금 쓸 수 있는지 (클라이언트와 서버가 각자 확인한다) */
+    virtual bool ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const override;
 private:
     /* 즉시 사용 : 몽타주 재생 후 노티파이 대기 / Hold 사용 : 효과 시작 */
     void StartInstantUse(const FROPItemProperty_SlotItem& SlotItemProperty);
@@ -55,6 +63,12 @@ private:
     
     // Hold 사용 효과 종료(서버)
     void EndHoldEffect(bool bConsume);
+    
+    /* 발동 요청에 실린 항목 ID. 없으면 빈 ID */
+    static FGuid ReadRequestedEntryId(const FGameplayEventData* EventData);
+
+    /* 쓸 수 있는 항목이면 SlotItem 속성, 아니면 nullptr */
+    static const FROPItemProperty_SlotItem* FindUsableSlotItem(const FGameplayAbilityActorInfo* ActorInfo, const FGuid& EntryId);
     
 private:
     UFUNCTION()

@@ -41,6 +41,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "ROP|MontageImport")
 	static FString SyncMontageSegmentsFromFModel(UAnimMontage* Montage, bool bApply);
 
+	/** Appends a section that keeps playing AnimStart..AnimEnd of the first slot's last animation LoopCount times (e.g. holding a
+	 *  pose for a wait whose length is only known at runtime). The new section is not linked: nothing plays it until code sets it
+	 *  as the next section. Existing segments, sections and notifies are untouched. Does nothing if the section exists.
+	 *  Does not save. Returns one report line. */
+	UFUNCTION(BlueprintCallable, Category = "ROP|MontageImport")
+	static FString AppendHoldSection(UAnimMontage* Montage, FName SectionName, float AnimStart, float AnimEnd, int32 LoopCount);
+
 private:
 	/** Properties object of the AnimMontage export in the FModel JSON of this /Game path (null + OutError if missing). */
 	static TSharedPtr<class FJsonObject> LoadFModelMontageProperties(const FString& GamePath, FString& OutError);

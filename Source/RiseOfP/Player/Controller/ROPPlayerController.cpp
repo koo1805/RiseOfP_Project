@@ -2,7 +2,9 @@
 
 
 #include "ROPPlayerController.h"
+#include <Game/Instance/ROPGameInstance.h>
 #include <AbilitySystemInterface.h>
+#include <Camera/ROPPlayerCameraManager.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/DamageType.h>
 #include <Kismet/KismetMathLibrary.h>
@@ -21,6 +23,10 @@
 #include <EngineUtils.h>
 
 #include <Item/Components/ROPInventoryManagerComponent.h>
+#include <Character/Components/ROPEquipmentActorComponent.h>
+#include <Item/Data/ROPItemData.h>
+#include <Item/Data/Property/ROPItemProperty.h>
+#include <Item/Subsystem/ROPItemSubsystem.h>
 #include <Player/HUD/ROPHUD.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 #include <Character/Components/ROPHeadTagComponent.h>
@@ -29,7 +35,19 @@
 #include <NiagaraFunctionLibrary.h>
 #include <NiagaraSystem.h>
 
+/* 디버깅 명령어용으로 추가한 include 구문 - Growth 작업 */
+#include "AbilitySystem/Attributes/ROPAttributeSetCommon.h"
+#include "Player/Currency/ROPCurrencyManagerComponent.h"
+#include "Player/Growth/ROPGrowthManagerComponent.h"
+
 #pragma region [Member Functions]
+struct FROPGrowthStatEntry;
+
+AROPPlayerController::AROPPlayerController()
+{
+    PlayerCameraManagerClass = AROPPlayerCameraManager::StaticClass();
+}
+
 void AROPPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
@@ -203,6 +221,18 @@ void AROPPlayerController::HandleDamageApplied(const FROPDamageEvent& DamageEven
     }
 
     ClientNotifyDamageDealt(DamageEvent.Target, DamageEvent.Damage);
+}
+
+void AROPPlayerController::ClientWasKicked_Implementation(const FText& KickReason)
+{
+    Super::ClientWasKicked_Implementation(KickReason);
+
+    ROP_LOG(LogROPPlayer, Log, TEXT("Kicked by server : %s"), *KickReason.ToString());
+
+    if (UROPGameInstance* GameInstance = GetGameInstance<UROPGameInstance>())
+    {
+        GameInstance->SetKickReason(KickReason);
+    }
 }
 
 void AROPPlayerController::ClientNotifyDamageDealt_Implementation(AActor* Target, float Damage)
@@ -497,6 +527,21 @@ void AROPPlayerController::ROPDamageSelf(float Amount)
 #endif
 }
 
+void AROPPlayerController::ROPToggleWeaponSheath()
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(TEXT("ROPToggleWeaponSheath")))
+    {
+        return;
+    }
+
+    if (UROPEquipmentActorComponent* EquipmentActorComponent = UROPGameplayFunctionLibrary::GetEquipmentActorComponent(GetPawn()))
+    {
+        EquipmentActorComponent->SetWeaponSheathed(!EquipmentActorComponent->IsWeaponSheathed());
+    }
+#endif
+}
+
 void AROPPlayerController::ROPDamageTarget(float Amount)
 {
 #if !UE_BUILD_SHIPPING
@@ -577,6 +622,173 @@ void AROPPlayerController::ROPAddFable(float Amount)
 #endif
 }
 
+void AROPPlayerController::ROPEquipItem(const FString& ItemAssetName)
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPEquipItem %s"), *ItemAssetName)))
+    {
+        return;
+    }
+
+    const FPrimaryAssetId ItemId = UROPItemData::MakeItemId(FName(*ItemAssetName));
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState);
+    UROPItemSubsystem* ItemSubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UROPItemSubsystem>() : nullptr;
+    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->LoadItemDataSync(ItemId) : nullptr;
+    const FROPItemProperty_Equippable* Equippable = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Equippable>() : nullptr;
+    if (nullptr == Inventory || nullptr == Equippable || Equippable->AllowedEquipmentSlots.IsEmpty())
+    {
+        ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s is not an equippable item"), *ItemAssetName));
+        return;
+    }
+
+    if (nullptr == Inventory->FindEntryByItemId(ItemId))
+    {
+        Inventory->AddItem(ItemId);
+    }
+
+    /* AddItem이 목록을 바꾸므로 항목은 그 뒤에 찾는다 */
+    const FROPInventoryEntry* Entry = Inventory->FindEntryByItemId(ItemId);
+    const FGameplayTag SlotTag = Equippable->AllowedEquipmentSlots.First();
+    const bool bEquipped = Entry && Inventory->EquipItem(Entry->EntryId, SlotTag);
+    ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s -> %s (%s)"), *ItemAssetName, *SlotTag.ToString(), bEquipped ? TEXT("equipped") : TEXT("failed")));
+#endif
+}
+
+void AROPPlayerController::ROPAddErgo(int32 Amount)
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddErgo %d"), Amount)))
+    {
+        return;
+    }
+
+    const AROPPlayerState* ROPPlayerState = GetPlayerState<AROPPlayerState>();
+    UROPCurrencyManagerComponent* Currency = ROPPlayerState ? ROPPlayerState->GetCurrencyManagerComponent() : nullptr;
+    if (nullptr == Currency)
+    {
+        ClientMessage(TEXT("ROPAddErgo : no currency component"));
+        return;
+    }
+
+    if (Amount >= 0)
+    {
+        Currency->AddCurrency(ROPGameplayTags::Currency_Ergo, Amount);
+    }
+    else
+    {
+        /* 가진 것보다 많이 빼면 0까지만 */
+        const int64 SpendAmount = FMath::Min<int64>(-static_cast<int64>(Amount), Currency->GetCurrency(ROPGameplayTags::Currency_Ergo));
+        Currency->TrySpendCurrency(ROPGameplayTags::Currency_Ergo, static_cast<int32>(SpendAmount));
+    }
+
+    ClientMessage(FString::Printf(TEXT("ROPAddErgo : %+d -> %d"), Amount, Currency->GetCurrency(ROPGameplayTags::Currency_Ergo)));
+#endif
+}
+
+void AROPPlayerController::ROPGrowthUpgrade(const FString& StatName, int32 Count, int32 Repeat)
+{
+#if !UE_BUILD_SHIPPING
+    /* 서버로 넘기지 않고 이 클라이언트에서 RPC를 부른다 (실제 강화 화면과 같은 경로) */
+    const AROPPlayerState* ROPPlayerState = GetPlayerState<AROPPlayerState>();
+    UROPGrowthManagerComponent* Growth = ROPPlayerState ? ROPPlayerState->GetGrowthManagerComponent() : nullptr;
+    if (nullptr == Growth)
+    {
+        ClientMessage(TEXT("ROPGrowthUpgrade : no growth component"));
+        return;
+    }
+
+    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 -> 1 */
+    Count = Count == 0 ? 1 : Count;
+    Repeat = FMath::Clamp(Repeat, 1, 10);
+
+    TArray<FROPGrowthStatEntry> Increases;
+    if (StatName.Equals(TEXT("All"), ESearchCase::IgnoreCase))
+    {
+        for (const FROPGrowthStatEntry& Stat : Growth->GetStats())
+        {
+            FROPGrowthStatEntry& Increase = Increases.AddDefaulted_GetRef();
+            Increase.StatTag = Stat.StatTag;
+            Increase.Value = Count;
+        }
+    }
+    else
+    {
+        /* 없는 이름이면 빈 태그가 가고 서버가 거절한다 (태그 검증 시험용) */
+        FROPGrowthStatEntry& Increase = Increases.AddDefaulted_GetRef();
+        Increase.StatTag = FGameplayTag::RequestGameplayTag(FName(*FString::Printf(TEXT("Growth.Stat.%s"), *StatName)), false);
+        Increase.Value = Count;
+    }
+
+    const int32 ExpectedLevel = Growth->GetLevel();
+    for (int32 Index = 0; Index < Repeat; ++Index)
+    {
+        Growth->ServerRequestUpgrade(Increases, ExpectedLevel);
+    }
+
+    ClientMessage(FString::Printf(TEXT("ROPGrowthUpgrade : sent %s %+d x%d (level %d)"), *StatName, Count, Repeat, ExpectedLevel));
+#endif
+}
+
+void AROPPlayerController::ROPGrowthInfo()
+{
+#if !UE_BUILD_SHIPPING
+    const AROPPlayerState* ROPPlayerState = GetPlayerState<AROPPlayerState>();
+    const UROPGrowthManagerComponent* Growth = ROPPlayerState ? ROPPlayerState->GetGrowthManagerComponent() : nullptr;
+    const UROPCurrencyManagerComponent* Currency = ROPPlayerState ? ROPPlayerState->GetCurrencyManagerComponent() : nullptr;
+    const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerState);
+    if (nullptr == Growth || nullptr == Currency || nullptr == ASC)
+    {
+        ClientMessage(TEXT("ROPGrowthInfo : no growth, currency or ability system component"));
+        return;
+    }
+
+    FString StatText;
+    for (const FROPGrowthStatEntry& Stat : Growth->GetStats())
+    {
+        StatText += FString::Printf(TEXT(" %s=%d"), *Stat.StatTag.GetTagLeafName().ToString(), Stat.Value);
+    }
+
+    ClientMessage(FString::Printf(TEXT("Growth : level %d, next cost %lld, ergo %d |%s"),
+        Growth->GetLevel(), Growth->GetUpgradeCost(Growth->GetLevel(), 1), Currency->GetCurrency(ROPGameplayTags::Currency_Ergo), *StatText));
+    ClientMessage(FString::Printf(TEXT("Growth : HP %.1f / %.1f, Stamina %.1f / %.1f, Legion %.1f / %.1f, Defense %.1f"),
+        ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetCommon::GetMaxHealthAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxStaminaAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetLegionGaugeAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxLegionGaugeAttribute()),
+        ASC->GetNumericAttribute(UROPAttributeSetCommon::GetDefenseAttribute())));
+#endif
+}
+
+void AROPPlayerController::ROPAddLegionGauge(float Amount)
+{
+#if !UE_BUILD_SHIPPING
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddLegionGauge %f"), Amount)))
+    {
+        return;
+    }
+
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerState);
+    const UROPAttributeSetPlayer* PlayerSet = ASC ? ASC->GetSet<UROPAttributeSetPlayer>() : nullptr;
+    if (nullptr == PlayerSet)
+    {
+        ClientMessage(TEXT("ROPAddLegionGauge : no player attribute set"));
+        return;
+    }
+
+    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 -> 가득 채우기 */
+    Amount = FMath::IsNearlyZero(Amount) ? PlayerSet->GetMaxLegionGauge() : Amount;
+
+    /* 시험용이라 GE 없이 기본값을 바로 바꾼다. PreAttributeChange는 현재값만 자르므로 기본값이 최대를 넘지 않게 여기서 자른다 */
+    const float NewGauge = FMath::Clamp(PlayerSet->GetLegionGauge() + Amount, 0.f, PlayerSet->GetMaxLegionGauge());
+    ASC->SetNumericAttributeBase(UROPAttributeSetPlayer::GetLegionGaugeAttribute(), NewGauge);
+
+    ClientMessage(FString::Printf(TEXT("ROPAddLegionGauge : %+.0f -> %.0f / %.0f"),
+        Amount, PlayerSet->GetLegionGauge(), PlayerSet->GetMaxLegionGauge()));
+#endif
+}
+
 void AROPPlayerController::ROPTestFx(const FString& SystemName, float Interval)
 {
 #if !UE_BUILD_SHIPPING
@@ -623,6 +835,16 @@ void AROPPlayerController::ROPTestFx(const FString& SystemName, float Interval)
     const float SafeInterval = Interval > 0.f ? FMath::Max(Interval, 0.2f) : 1.5f;
     GetWorldTimerManager().SetTimer(TestFxTimerHandle, this, &AROPPlayerController::SpawnTestFx, SafeInterval, true, 0.f);
     ClientMessage(FString::Printf(TEXT("ROPTestFx : %s every %.2f s (no name = stop)"), *TestFxSystem->GetName(), SafeInterval));
+#endif
+}
+
+void AROPPlayerController::ROPOpenWindow(const FString& WindowName)
+{
+#if !UE_BUILD_SHIPPING
+    if (AROPHUD* ROPHUD = GetHUD<AROPHUD>())
+    {
+        ROPHUD->OpenWindow(FName(*WindowName));
+    }
 #endif
 }
 

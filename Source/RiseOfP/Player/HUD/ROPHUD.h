@@ -9,9 +9,12 @@
 #include <FieldNotificationId.h>
 #include <Player/State/ROPPlayerState.h>
 #include <Game/Defines/ROPGameEnums.h>
+#include <UI/Defines/ROPUIEnums.h>
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPHUD.generated.h"
 
+class UROPGrowthUILayoutData;
+class UROPViewModelGrowth;
 class UROPViewModelItemAcquired;
 class UROPViewModelBossStatus;
 class UROPViewModelScreenFade;
@@ -27,11 +30,15 @@ class UROPViewModelInventory;
 class UROPWidgetGameHUD;
 class UROPViewModelListMenu;
 class UROPViewModelTravel;
+class UROPViewModelLegionArmExchange;
 class UROPViewModelConfirmPopup;
 class UROPViewModelGameMenu;
+class UROPViewModelSetting;
 class UROPViewModelWindow;
 class UROPWidgetWindow;
 class UROPViewModelUIScreen;
+class ULevelStreamingDynamic;
+class AROPCharacterRoom;
 struct FROPTravelChapter;
 class UROPViewModelPlayerStatus;
 class UROPViewModelInteraction;
@@ -76,6 +83,7 @@ public:
     UROPViewModelReviveGauge* GetReviveGaugeViewModel() const { return ReviveGaugeViewModel; }
     UROPViewModelHUDCountdown* GetCountdownViewModel() const { return CountdownViewModel; }
     UROPViewModelTravel* GetTravelViewModel() const { return TravelViewModel; }
+    UROPViewModelLegionArmExchange* GetLegionArmExchangeViewModel() const { return LegionArmExchangeViewModel; }
     UROPViewModelInventory* GetInventoryViewModel() const { return InventoryViewModel; }
     UROPViewModelQuickSlot* GetQuickSlotViewModel() const { return QuickSlotViewModel; }
     UROPViewModelEquipment* GetEquipmentViewModel() const { return EquipmentViewModel; }
@@ -156,6 +164,22 @@ public:
 
 #pragma endregion
 
+#pragma region [Legion Arm Exchange]
+public:
+    /**
+     * 리전 암 교체 화면(원작 UIW_SlaveArm_Equipment)을 띄운다. 내용은 인벤토리 ViewModel에서 읽는다.
+     * 이동 화면과 같이 다른 화면(예 : 목록 메뉴) 위에 뜨고, 스스로 닫지 않는다
+     *  → 띄운 쪽이 GetLegionArmExchangeViewModel()의 델리게이트를 받아 CloseLegionArmExchange()를 부른다 (이 함수가 true를 돌려준 뒤에 연결한다)
+     * 인벤토리가 없거나 화면을 보여 줄 위젯이 없으면 false.
+     */
+    bool OpenLegionArmExchange();
+
+    /* 교체 화면을 닫는다. 떠 있지 않으면 아무것도 하지 않는다 */
+    void CloseLegionArmExchange();
+
+    bool IsLegionArmExchangeOpen() const;
+#pragma endregion
+
 #pragma region [Confirm Popup]
 public:
     /**
@@ -166,12 +190,18 @@ public:
      *  (GetConfirmPopupViewModel()->OnConfirmed / OnCanceled. 이 함수가 true를 돌려준 뒤에 연결한다)
      * 팝업을 보여 줄 위젯이 없으면 false.
      */
-    bool OpenConfirmPopup(const FText& Title, const FText& Message);
+    bool OpenConfirmPopup(const FText& Title, const FText& Message, EROPPopupButtons Buttons = EROPPopupButtons::ConfirmCancel);
 
     /* 확인 팝업을 닫는다. 아래 화면이 다시 입력을 받는다. 떠 있지 않으면 아무것도 하지 않는다 */
     void CloseConfirmPopup();
 
     bool IsConfirmPopupOpen() const;
+
+private:
+    /* 이번 플레이가 저장되지 않는 플레이어면 안내를 띄운다 (접속 직후 한 번, 확인만 있는 팝업) */
+    void ShowSaveDisabledPopup(const AROPPlayerState* PlayerState);
+
+public:
 
     UROPViewModelConfirmPopup* GetConfirmPopupViewModel() const { return ConfirmPopupViewModel; }
 #pragma endregion
@@ -198,6 +228,9 @@ public:
 private:
     /* ESC 메뉴 버튼을 골랐을 때 (WindowName = 원작 버튼의 WidgetName) → 그 창을 연다 */
     void OnGameMenuWindowRequested(FName WindowName);
+    
+    /* 인벤토리 메뉴에서 "사용"을 골랐을 때 → 메뉴를 모두 닫고 아이템을 쓴다 */
+    void OnInventoryUseItemRequested(const FGuid& EntryId);
 #pragma endregion
 
 #pragma region [Window]
@@ -215,6 +248,37 @@ public:
     void CloseWindow(UROPViewModelWindow* Window);
 #pragma endregion
 
+#pragma region [Character Room]
+public:
+    /* 화면 뒤 캐릭터 방의 캐릭터를 끌어서 돌린다 (끈 가로 거리, 화면 배율을 뺀 픽셀). 방이 꺼져 있으면 아무 일도 없다 */
+    void DragCharacterRoom(float DragDistance);
+
+private:
+    /* 장비 창에서 고른 칸이나 그 칸의 아이템이 바뀌면 방의 캐릭터가 그 무기를 들게 한다 */
+    void HandleEquipmentSelectionChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
+    void RefreshCharacterRoomWeapon();
+
+    /* 떠 있는 화면 중 맨 위에서부터 처음으로 방을 쓰는 화면의 값. 없으면 None */
+    EROPCharacterRoomView GetWantedCharacterRoomView() const;
+
+    /* 불러온 방 레벨에 놓인 방 액터. 아직 안 불러왔으면 nullptr */
+    AROPCharacterRoom* FindCharacterRoom() const;
+#pragma endregion
+
+#pragma region [Setting]
+private:
+    /* 설정 창에서 "타이틀 화면"을 골랐을 때 → 확인 팝업 → ReturnToTitle */
+    void OnSettingReturnToTitleRequested();
+
+    /* 설정 창에서 "게임 종료"를 골랐을 때 → 확인 팝업 → 종료 */
+    void OnSettingQuitGameRequested();
+
+    /* 접속을 정리하고 이 클라이언트만 타이틀 맵으로 나간다 (남은 플레이어는 계속 플레이한다) */
+    void ReturnToTitle();
+
+    void QuitGame();
+#pragma endregion
+
 #pragma region [UI Screen Stack]
 private:
     /**
@@ -229,6 +293,13 @@ private:
      */
     void PushUIScreen(UROPViewModelUIScreen* Screen);
     void PopUIScreen(UROPViewModelUIScreen* Screen);
+
+    /* 떠 있는 화면 중 캐릭터 방을 쓰는 맨 위 화면에 맞춰 방 레벨을 보이고 숨긴다. 레벨이 보이는 데 몇 프레임 걸리면 보인 뒤 다시 불린다 */
+    UFUNCTION()
+    void RefreshCharacterRoom();
+
+    /* 캐릭터 방 레벨을 숨긴 채로 미리 불러온다. 이 클라이언트만 갖는 레벨이라 서버에 알리지 않는다 */
+    void LoadCharacterRoomLevel();
 
     /* 화면을 덮는 UI가 하나라도 떠 있는지 */
     bool IsAnyUIScreenOpen() const;
@@ -259,6 +330,8 @@ private:
     void OnMaxStaminaChanged(const FOnAttributeChangeData& Data);
     void OnFableChanged(const FOnAttributeChangeData& Data);
     void OnMaxFableChanged(const FOnAttributeChangeData& Data);
+    void OnLegionGaugeChanged(const FOnAttributeChangeData& Data);
+    void OnMaxLegionGaugeChanged(const FOnAttributeChangeData& Data);
 
     /* 기절 몽타주가 끝나 자리 잡음(State.Downed.Settled) 태그 변경 → 셀프 소생 안내 갱신 */
     void OnDownedSettledTagChanged(const FGameplayTag Tag, int32 NewCount);
@@ -431,10 +504,16 @@ private:
     TObjectPtr<UROPViewModelTravel> TravelViewModel;
 
     UPROPERTY()
+    TObjectPtr<UROPViewModelLegionArmExchange> LegionArmExchangeViewModel;
+
+    UPROPERTY()
     TObjectPtr<UROPViewModelConfirmPopup> ConfirmPopupViewModel;
 
     UPROPERTY()
     TObjectPtr<UROPViewModelGameMenu> GameMenuViewModel;
+
+    UPROPERTY()
+    TObjectPtr<UROPViewModelSetting> SettingViewModel;
     
     /* 인벤토리 내용 (HUD와 같은 수명. 창이 닫혀 있어도 항목 이벤트를 받아 캐시를 최신으로 유지한다) */
     UPROPERTY()
@@ -450,9 +529,17 @@ private:
     UPROPERTY()
     TObjectPtr<UROPViewModelCurrency> CurrencyViewModel;
     
+    /* 강화 창 내용 (HUD와 같은 수명. 창을 닫아도 응답 대기가 이어진다) */
+    UPROPERTY()
+    TObjectPtr<UROPViewModelGrowth> GrowthViewModel;
+    
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
     TArray<TObjectPtr<UROPViewModelUIScreen>> OpenUIScreens;
+
+    /* 이 클라이언트에만 불러온 캐릭터 방 레벨 */
+    UPROPERTY(Transient)
+    TObjectPtr<ULevelStreamingDynamic> CharacterRoomStreaming;
     
     /* 아이템 획득 알림 */
     UPROPERTY()
@@ -596,6 +683,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName TravelViewModelName = TEXT("Travel");
 
+    /* 위젯이 전역 컬렉션에서 리전 암 교체 화면 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetLegionArmExchange::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName LegionArmExchangeViewModelName = TEXT("LegionArmExchange");
+
     /* 위젯이 전역 컬렉션에서 확인 팝업 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetConfirmPopup::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName ConfirmPopupViewModelName = TEXT("ConfirmPopup");
@@ -603,6 +694,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 ESC 메뉴 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGameMenu::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName GameMenuViewModelName = TEXT("GameMenu");
+
+    /* 위젯이 전역 컬렉션에서 설정 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetSetting::SettingViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName SettingViewModelName = TEXT("Setting");
     
     /* 위젯이 전역 컬렉션에서 인벤토리 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetInventory::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
@@ -623,6 +718,14 @@ protected:
     /* 위젯이 전역 컬렉션에서 재화 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetProfileErgo::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
     FName CurrencyViewModelName = TEXT("Currency");
+    
+    /* 위젯이 전역 컬렉션에서 강화 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetGrowth::GrowthViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Growth")
+    FName GrowthViewModelName = TEXT("Growth");
+
+    /* 강화 창에 보일 스탯 이름·아이콘, 미리보기 줄 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Growth")
+    TObjectPtr<UROPGrowthUILayoutData> GrowthLayoutData;
     
     /* 위젯이 전역 컬렉션에서 획득 알림 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetItemAcquiredPopup::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
@@ -661,9 +764,42 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
     TMap<FName, TSoftClassPtr<UROPWidgetWindow>> WindowClasses;
 
+    /* 장비 창·리전 암 화면 뒤에 내 캐릭터를 보여 주는 방 레벨 (AROPCharacterRoom 하나와 벽, 조명이 들어 있다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
+    TSoftObjectPtr<UWorld> CharacterRoomLevel;
+
+    /* 방을 둘 자리. 맵과 겹치지 않는 높은 곳 (낮은 곳은 높이 안개가 짙다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
+    FVector CharacterRoomLocation = FVector(0.f, 0.f, 500000.f);
+
     /* 창을 올릴 뷰포트 Z 순서 (메인 HUD 위젯 = 0보다 위) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Window")
     int32 WindowZOrder = 10;
+
+    /* 설정 창 "타이틀 화면"으로 나갈 맵 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    TSoftObjectPtr<UWorld> TitleMap;
+
+    /* 이번 플레이가 저장되지 않을 때 접속 직후 띄우는 안내 제목 / 문구 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Save")
+    FText SaveDisabledPopupTitle;
+
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Save", meta = (MultiLine = "true"))
+    FText SaveDisabledPopupMessage;
+
+    /* "타이틀 화면" 확인 팝업 제목 / 문구 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    FText ReturnToTitlePopupTitle;
+
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting", meta = (MultiLine = "true"))
+    FText ReturnToTitlePopupMessage;
+
+    /* "게임 종료" 확인 팝업 제목 / 문구 */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting")
+    FText QuitGamePopupTitle;
+
+    UPROPERTY(EditDefaultsOnly, Category = "UI|Setting", meta = (MultiLine = "true"))
+    FText QuitGamePopupMessage;
 
     /* 목록 메뉴 설명 문구에 씌우는 리치 텍스트 형식 ({0} = 설명, 스타일 이름은 UIDT_TextStyle 행). 설명이 비어 있으면 씌우지 않는다 */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ListMenu")

@@ -67,6 +67,26 @@ void FROPSavedMove_Character::PrepMoveFor(ACharacter* InCharacter)
         CMC->MovementInputFlags = MovementInputFlags;
     }
 
+    /* 재실행 : 줄에 끌려 날아가기(UROPAbilityTask_WireFly)가 끝난 다음 이동이면 남은 힘과 속도를 지운다.
+       엔진의 PrepMoveFor는 이 이동에 Root Motion Source가 없으면 CurrentRootMotion을 건드리지 않는다.
+       그래서 바로 앞 이동의 날아가는 힘이 그대로 남아, 재실행하는 동안 몇 m를 더 날아간다 (2026-12-28 지연 로그 : 7 m).
+       CurrentRootMotion은 재실행이 끝나면 엔진이 원래 값으로 되돌린다 */
+    if (CMC && InCharacter->bClientUpdating && !SavedRootMotion.HasActiveRootMotionSources())
+    {
+        const FNetworkPredictionData_Client_Character* ClientData = CMC->GetPredictionData_Client_Character();
+        const int32 MoveIndex = ClientData->SavedMoves.IndexOfByPredicate([this](const FSavedMovePtr& Move) { return Move.Get() == this; });
+        const FSavedMovePtr& PreviousMove = ClientData->SavedMoves.IsValidIndex(MoveIndex - 1) ? ClientData->SavedMoves[MoveIndex - 1] : ClientData->LastAckedMove;
+        const FROPSavedMove_Character* PreviousROPMove = static_cast<const FROPSavedMove_Character*>(PreviousMove.Get());
+
+        /* 표시(WireFly)는 날아가기가 끝난 뒤 이동 한둘까지 남으므로 이 이동의 것도 본다 */
+        const EROPMovementInputFlags PreviousFlags = PreviousROPMove ? PreviousROPMove->MovementInputFlags : EROPMovementInputFlags::None;
+        if (EnumHasAnyFlags(MovementInputFlags | PreviousFlags, EROPMovementInputFlags::WireFly))
+        {
+            CMC->CurrentRootMotion.Clear();
+            CMC->Velocity = FVector::ZeroVector;
+        }
+    }
+
     /* 재실행 : 이 이동을 처음 했을 때의 시작 방향에서 다시 계산한다. (아래 PostUpdate 설명 참고) */
     if (InCharacter && InCharacter->bClientUpdating && CVarROPNetReplayKeepRotation.GetValueOnGameThread() != 0)
     {

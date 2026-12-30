@@ -88,6 +88,8 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         if (InputTrigger != ETriggerEvent::None &&
             InputTrigger == Ability->GetInputPressedTrigger())
         {
+            HeldInputTags.AddTag(InputTag);
+
             if (!Spec.InputPressed)
             {
                 AbilitySpecInputPressed(Spec);
@@ -96,6 +98,8 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
         else if (InputTrigger != ETriggerEvent::None &&
             InputTrigger == Ability->GetInputReleasedTrigger())
         {
+            HeldInputTags.RemoveTag(InputTag);
+
             if (Spec.InputPressed)
             {
                 AbilitySpecInputReleased(Spec);
@@ -163,6 +167,52 @@ void UROPAbilitySystemComponent::OnAbilityInput(const FInputActionValue& InputAc
     }
 }
 
+bool UROPAbilitySystemComponent::TryActivateAbilityWithTargetData(const FGameplayTag& InputTag,
+    const FGameplayAbilityTargetDataHandle& TargetData)
+{
+    /* 현재 부여된 Ability List 목록 순회전 LOCK 필수 */
+    ABILITYLIST_SCOPE_LOCK();
+
+    for (FGameplayAbilitySpec& Spec : GetActivatableAbilities())
+    {
+        if (!Spec.GetDynamicSpecSourceTags().HasTagExact(InputTag))
+        {
+            continue;
+        }
+
+        /* 이벤트 데이터로 발동하는 어빌리티만. 실행 중이거나 제거 대기 중이면 발동하지 않는다
+           (TriggerAbilityFromGameplayEvent는 제거 대기를 검사하지 않는다) */
+        const UROPGameplayAbility* Ability = Cast<UROPGameplayAbility>(Spec.Ability);
+        if (!Ability || !Ability->ShouldActivateWithInputEvent()
+            || Spec.IsActive() || Spec.PendingRemove || Spec.RemoveAfterActivation)
+        {
+            continue;
+        }
+
+        /* 입력으로 발동할 때와 같이 발동 입력 태그를 남긴다 */
+        if (UROPGameplayAbility* PrimaryInstance = Cast<UROPGameplayAbility>(Spec.GetPrimaryInstance()))
+        {
+            PrimaryInstance->SetLastActivationInputTag(InputTag);
+        }
+
+        AActor* Avatar = GetAvatarActor();
+
+        FGameplayEventData EventData;
+        EventData.EventTag = InputTag;
+        EventData.Instigator = Avatar;
+        EventData.Target = Avatar;
+        EventData.TargetData = TargetData;
+
+        if (TriggerAbilityFromGameplayEvent(Spec.Handle, AbilityActorInfo.Get(), InputTag, &EventData, *this))
+        {
+            ClearReservedInput();
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void UROPAbilitySystemComponent::LogAbilityInputFailure(const FGameplayAbilitySpec& Spec, const UROPGameplayAbility& Ability, const FGameplayTag& InputTag) const
 {
     if (!ROPComboNetDebug::IsEnabled())
@@ -182,6 +232,7 @@ void UROPAbilitySystemComponent::LogAbilityInputFailure(const FGameplayAbilitySp
     {
         FGameplayEventData EventData;
         EventData.EventTag = InputTag;
+        Ability.FillActivationEventData(ActorInfo, EventData); // event data를 사용하는 어빌리티 호출 함수의 로그 출력
         bRespondsToEvent = Ability.ShouldAbilityRespondToEvent(ActorInfo, &EventData);
     }
 

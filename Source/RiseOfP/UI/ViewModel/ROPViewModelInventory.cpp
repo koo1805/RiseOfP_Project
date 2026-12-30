@@ -201,6 +201,18 @@ void UROPViewModelInventory::RequestUnequip()
 
     Inventory->RequestUnequipItem(SelectedItem->GetEquippedSlotTag());
 }
+
+void UROPViewModelInventory::RequestUse()
+{
+    if (!SelectedItem || !SelectedItem->CanUseFromMenu())
+    {
+        return;
+    }
+
+    /* 처리 도중 창이 닫히고 선택이 바뀔 수 있으므로 값을 복사해 넘긴다 */
+    const FGuid EntryId = SelectedItem->GetEntryId();
+    OnUseItemRequested.Broadcast(EntryId);
+}
 #pragma endregion
 
 bool UROPViewModelInventory::ShouldShowQuantityCounter() const

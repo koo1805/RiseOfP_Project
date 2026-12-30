@@ -97,6 +97,9 @@ public:
     /* 아이템 여러 개를 추가하고, 실제로 추가된 것만 소유 클라이언트에 알린다 (드랍 직접 지급, 픽업)
      * 획득 알림이 필요 없는 추가(초기 아이템 등)는 AddItem을 쓴다 */
     bool GrantItems(const TArray<FROPDropItem>& Items);
+    
+    /* 서버 : 하나라도 받을 수 있는 아이템이 있는지. 인벤토리는 바꾸지 않는다 (판단 기준은 AddItem과 같아야 한다) */
+    bool CanGrantAnyItem(const TArray<FROPDropItem>& Items) const;
 
     /* 항목 수량 감소. 실제로 줄어든 수량 반환
      * 0이 되면 창고 수량이 남아 있거나 기본 아이템이면 수량 0으로 유지(장착도 유지),
@@ -115,7 +118,7 @@ public:
     /* 묶음 안에서 아이템이 장착된 다음 슬롯으로 변경 (무기 전환 Ability 등). 순서는 EquipmentSlots에 적힌 순서 */
     bool SwitchToNextSlot(const FGameplayTag& GroupTag);
     
-    /* 사용 아이템 처리 함수 -> 현재 선택된 슬롯에 아이템 장착 여부를 검증하고 OnUse 시 효과 적용 및 아이템 수량 감소 */
+    /* 사용 아이템 처리 : 보유 수량을 확인하고 OnUse 효과 적용 + 수량 감소 (퀵슬롯에 없는 아이템도 된다) */
     bool UseItem(const FGuid& EntryId, int32 Quantity = 1);
     
     /* 그라인더와 같은 Hold 방식의 아이템 사용 시작과 종료) */
@@ -124,6 +127,16 @@ public:
     
     /* 퀵슬롯 그룹을 전환 Upper와 Lower간 전환, 같은 그룹 내이면 다음 슬롯으로 전환(ex. Upper.1 -> Upper.2) */
     bool SwitchQuickSlotGroup(const FGameplayTag& GroupTag);
+    
+    /* 맵 이동 : 이전 PlayerState의 인벤토리(보유 / 장착 / 활성 슬롯)를 이어받는다 */
+    void CopyFrom(const UROPInventoryManagerComponent* Other);
+
+    /* 초기 보유 / 장착 아이템으로 시작한다 (게임모드가 접속할 때 부른다). 이미 구성됐으면 아무것도 하지 않는다. BeginPlay 전이면 BeginPlay에서 구성한다 */
+    void SetupStartingItems();
+
+    /* 저장해 둔 인벤토리로 교체한다 (저장소에서 불러온 플레이어 데이터). bRefill : 맵 이동처럼 기본 아이템과 가방을 보충할지
+     * 장착할 수 없는 슬롯은 해제하고, 활성 슬롯이 없거나 잘못된 묶음은 첫 슬롯을 활성화한다. BeginPlay 전이면 false */
+    bool RestoreSavedInventory(const TArray<FROPInventoryEntry>& SavedEntries, const TArray<FROPActiveEquipmentSlot>& SavedActiveSlots, bool bRefill);
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -190,6 +203,9 @@ public:
     /* 해당 아이템의 보유 수량 합계 */
     int32 GetTotalQuantity(const FPrimaryAssetId& ItemId) const;
 
+    /* 인벤토리가 구성되었거나, 이전 맵에서 넘어온 값이 복원을 기다리는 중인지 */
+    bool HasInventoryData() const { return !ActiveSlots.IsEmpty() || bHasTravelInventory; }
+
     /* 현재 인벤토리 내용을 로그로 출력 (디버그용. 콘솔 명령 ROP.DumpInventory) */
     void DumpInventory() const;
     
@@ -208,6 +224,9 @@ public:
 #pragma region[Member Functions]
 private:
     bool HasAuthority() const;
+
+    /* 창(가방 / 장비)에서 온 장착, 해제 요청을 받는 슬롯인지. 리전 암은 호텔의 공작 기계에서만 바꾸므로 받지 않는다 (UROPGA_UseLegionArmMachine) */
+    bool AcceptsSlotRequest(const FGameplayTag& SlotTag) const;
 
     /* 초기 보유 / 장착 아이템 구성 (서버) */
     void InitializeStartingItems();
@@ -259,6 +278,12 @@ private:
     
     /* 퀵슬롯에서 빠진 수량 0 항목 정리 (창고 수량이 있거나 기본 아이템이면 남는다) */
     void RemoveDepletedEntry(const FGuid EntryId);
+    
+    /* 보관해 둔 이전 맵의 인벤토리로 교체 (서버). bRefill : 기본 아이템과 가방을 보충할지 */
+    void RestoreTravelInventory(bool bRefill = true);
+    
+    /* 보관함 수량을 꺼내 가방을 최대 수량까지 채운다 (서버) */
+    void RefillFromStorage();
 
 private:
     UFUNCTION()
@@ -300,6 +325,13 @@ private:
        같은 프레임에 바뀐 ActiveSlots와 함께 도착한다 */
     UPROPERTY(ReplicatedUsing = OnRep_QuickSlotRequestId)
     uint8 QuickSlotRequestId = 0;
+    
+    /* 이전 맵에서 넘어온 값. 복원하면 비운다 */
+    UPROPERTY(Transient)
+    TArray<FROPInventoryEntry> TravelEntries;
+
+    UPROPERTY(Transient)
+    TArray<FROPActiveEquipmentSlot> TravelActiveSlots;
 
 private:
     /* 사용할 장비 슬롯 목록. 같은 묶음 안에서는 여기 적힌 순서가 슬롯 전환 순서가 된다 */
@@ -334,4 +366,9 @@ private:
     /* 소유 클라이언트 : 마지막으로 보낸 요청 번호 / 묶음 안 슬롯 전환 응답 대기 */
     uint8 LastQuickSlotRequestId = 0;
     bool bQuickSlotSwitchPending = false;
+    
+    bool bHasTravelInventory = false;
+
+    /* BeginPlay 전에 SetupStartingItems가 불렸다 */
+    bool bStartingItemsRequested = false;
 };

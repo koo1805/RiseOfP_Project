@@ -2,6 +2,7 @@
 
 #include "ROPGMLobby.h"
 #include <Game/State/Lobby/ROPGSLobby.h>
+#include <Game/Components/ROPPlayerSaveComponent.h>
 #include <Game/Session/ROPGameSession.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/Pawn.h>
@@ -14,6 +15,9 @@ AROPGMLobby::AROPGMLobby()
 {
     GameStateClass = AROPGSLobby::StaticClass();
     GameSessionClass = AROPGameSession::StaticClass();
+
+    /* 호텔에서는 장비를 바꾸거나 재화를 쓸 때마다 저장한다 */
+    GetPlayerSaveComponent()->SetSaveOnChange(true);
 }
 
 void AROPGMLobby::InitGameState()

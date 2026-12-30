@@ -2,6 +2,7 @@
 
 
 #include "ROPPCMainMenu.h"
+#include <Game/Session/ROPEOSIdToken.h>
 
 void AROPPCMainMenu::BeginPlay()
 {
@@ -53,11 +54,13 @@ bool AROPPCMainMenu::ConnectToServer(const FString& HostAddress, int32 Port, con
         return false;
     }
 
+    /* EOS에 로그인했으면 서버가 계정을 확인할 수 있게 신분증(ID 토큰)도 보낸다 */
     const FString TravelURL = FString::Printf(
-        TEXT("%s:%d?PlayerCustomName=%s"),
+        TEXT("%s:%d?PlayerCustomName=%s%s"),
         *Host,
         Port,
-        *Name);
+        *Name,
+        *FROPEOSIdToken::MakeLoginOptions(GetWorld()));
 
     ClientTravel(TravelURL, TRAVEL_Absolute);
     return true;

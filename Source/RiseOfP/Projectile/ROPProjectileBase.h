@@ -13,6 +13,8 @@
 // 전방 선언
 class UGameplayEffect;
 class UROPProjectileData;
+class UROPProjectileMovementComponent;
+class UNiagaraComponent;
 
 struct FROPHitResult;
 struct FROPProjectileHitInfo;
@@ -25,6 +27,9 @@ struct FROPProjectileLaunchParams
     AActor* Attacker = nullptr;
     TSubclassOf<UGameplayEffect> DamageEffectClass;
     FTransform SpawnTransform = FTransform::Identity;
+
+    // 노리는 대상 (추적, 출발 방향) -> 없으면 가장 가까운 상대
+    AActor* Target = nullptr;
 };
 
 /*  투사체 (서버에서 생성하고 판정)
@@ -32,7 +37,7 @@ struct FROPProjectileLaunchParams
     - 대상 검사는 ROPHitTarget, 데미지 계산은 ROPHitDamage (근접과 공용)
     - 맞은 뒤 : 플레이어는 방어 유예, 몬스터는 바로 적용 + 피격 리액션
 
-    ##아직 없는 것 : 이동, 복제 (움직이지 않는 투사체는 연출이 몽타주에 있어 서버에만 있으면 됨)
+    - 이펙트가 있는 투사체만 클라이언트에 복제 -> 클라이언트는 이동과 이펙트만, 판정은 서버만
 */
 UCLASS(NotBlueprintable)
 class RISEOFP_API AROPProjectileBase : public AActor
@@ -50,15 +55,42 @@ protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
 
+public:
+    // 서버 : 겹침 판정, 이동, 공격자 사망 검사가 있는 투사체만 틱
+    virtual void Tick(float DeltaTime) override;
+
+    virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+    // 클라이언트 : 서버 위치 / 속도를 받음
+    virtual void PostNetReceiveLocationAndRotation() override;
+    virtual void PostNetReceiveVelocity(const FVector& NewVelocity) override;
+
 private:
     // 발사 순간의 값 보관
     void InitProjectile(const FROPProjectileLaunchParams& Params);
 
-    // 터짐 : 폭발 판정 -> 사라짐
-    void Explode();
+    // 서버 : 수명, 틱, 이동 시작
+    void BeginServer();
 
-    // 판정 하나를 지금 위치에서 처리
-    void ApplyHitInfo(const FROPProjectileHitInfo& HitInfo);
+    // 이펙트 (데디케이티드 서버에는 없음)
+    void CreateEffect();
+    void RemoveEffect();
+    void DestroyEffect();
+
+    UFUNCTION()
+    void OnRep_Exploded();
+
+    // 터짐 : 폭발 판정 -> 사라짐
+    void Explode(const TCHAR* Reason);
+
+    // 겹침 판정 : 지난 틱 위치 -> 지금 위치
+    void CheckOverlap();
+
+    // 판정 하나를 처리 -> 맞은 대상이 있으면 true (FromTransform : 겹침 판정의 시작 위치)
+    bool ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform);
+
+    // 겹침 판정으로 지금 (다시) 맞을 수 있는 대상인지
+    bool CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const;
 
     // 데미지 스펙 -> 데미지 0이면 빈 핸들 (맞음 처리는 계속)
     FGameplayEffectSpecHandle MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const;
@@ -66,9 +98,38 @@ private:
     // 맞은 대상에게 전달
     void DeliverHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const;
 
+    // 수명 끝
+    void OnLifeTimeEnd();
+
+    // 투사체 제거 함수
+    void RemoveProjectile(const TCHAR* Reason);
+
+    // 판정과 이동을 멈추고 곧 사라지게 함 -> 이미 끝났으면 false
+    bool FinishProjectile(const TCHAR* Reason);
+
+    // 다른 객체 스폰 함수
+    void SpawnChild();
+
+    // 이동 끝 검사 : 벽 / 최대 거리
+    void CheckMoveEnd();
+
+    // 노릴 대상 -> 발사 때 대상이 쓰러졌으면 가장 가까운 상대
+    AActor* FindMoveTarget() const;
+
 private:
-    UPROPERTY(Transient)
+    UPROPERTY(Transient, Replicated)
     TObjectPtr<const UROPProjectileData> ProjectileData;
+
+    // 자식 투사체에 넘길 값
+    UPROPERTY(Transient)
+    TSubclassOf<UGameplayEffect> DamageEffectClass;
+    TWeakObjectPtr<AActor> TargetActor;
+
+    UPROPERTY(VisibleAnywhere, Category = "Projectile")
+    TObjectPtr<UROPProjectileMovementComponent> MovementComponent;
+
+    // 지금까지 날아간 거리
+    float MovedDistance = 0.0f;
 
     TWeakObjectPtr<AActor> Attacker;
     FGenericTeamId AttackerTeam;
@@ -78,4 +139,26 @@ private:
     FGameplayEffectSpecHandle DamageSpecTemplate;
 
     FTimerHandle LifeTimerHandle;
+
+    // 겹침 판정 기록 (대상별)
+    struct FOverlapHitRecord
+    {
+        double LastHitTime = 0.0;
+        int32 HitCount = 0;
+    };
+    TMap<TWeakObjectPtr<AActor>, FOverlapHitRecord> OverlapHitRecords;
+
+    // 지난 틱 위치
+    FTransform PrevTransform = FTransform::Identity;
+
+    uint8 bMonsterAttacker : 1 = false;
+
+    // 끝났는지 -> 클라이언트는 이걸 받고 이펙트를 지움
+    UPROPERTY(Transient, ReplicatedUsing = OnRep_Exploded)
+    uint8 bExploded : 1 = false;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UNiagaraComponent> EffectComponent;
+
+    FTimerHandle EffectTimerHandle;
 };

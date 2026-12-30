@@ -24,6 +24,9 @@ UROPGA_GuardInput::UROPGA_GuardInput()
     /* 행동(무기 교체 등) 중에는 가드 불가 */
     //ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
 
+    /* 비무장 구역에서는 가드 불가 (누른 채 들어온 가드는 UROPGA_Peace가 끊는다) */
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Peace);
+
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
 }
 

@@ -11,6 +11,7 @@
 #include <OnlineSessionSettings.h>
 #include <Online/OnlineSessionNames.h>
 #include <Interfaces/OnlineIdentityInterface.h>
+#include <Game/Session/ROPEOSIdToken.h>
 #include <Game/Session/ROPSessionDefines.h>
 #include <Player/Controller/ROPPCMainMenu.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -327,7 +328,7 @@ bool UROPOnlineSessionSubsystem::TravelToConnectString(const FString& ConnectStr
         return MainMenuPC->ConnectToServer(Host, FCString::Atoi(*PortString), PlayerName);
     }
 
-    PC->ClientTravel(ConnectString, TRAVEL_Absolute);
+    PC->ClientTravel(ConnectString + FROPEOSIdToken::MakeLoginOptions(PC->GetWorld()), TRAVEL_Absolute);
     return true;
 }
 

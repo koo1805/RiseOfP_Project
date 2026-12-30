@@ -15,6 +15,7 @@ class UGameplayEffect;
 struct FROPComboData;
 struct FROPComboFallAttack;
 class UROPActionGroupComponent;
+class UROPActionSetData;
 struct FROPComboLink;
 struct FROPHitResult;
 struct FROPSkillHitRow;
@@ -115,7 +116,14 @@ protected:
     /* 발동 직전에 실행 중이던 다른 콤보 어빌리티의 동작 이름 (PreActivate에서 기억). 없으면 NAME_None */
     FORCEINLINE const FName& GetActivationPreviousAction() const { return ActivationPreviousAction; }
 
-    /* 아바타의 현재 액션 그룹에서 ComboTableTag의 콤보 표. 없으면 nullptr */
+    /* 이 어빌리티가 읽을 동작 데이터 (콤보 표와 몽타주). 기본 = 아바타의 현재 액션 그룹, 리전암 = 장착한 리전암 아이템의 동작 데이터.
+       발동 전(CDO)에도 불리므로 넘겨받은 ActorInfo만 쓴다. 자식이 바꾸면 FindActionMontage도 같이 바꿀 것 */
+    virtual const UROPActionSetData* FindActionSet(const FGameplayAbilityActorInfo* ActorInfo) const;
+
+    /* 그 동작 데이터에서 ComboTableTag의 콤보 표. 없으면 nullptr (발동 전에도 쓸 수 있다) */
+    const FROPComboData* FindComboData(const FGameplayAbilityActorInfo* ActorInfo) const;
+
+    /* 발동한 인스턴스의 콤보 표. 없으면 nullptr (콤보 넘김 태스크에도 연결해 준다) */
     const FROPComboData* GetComboData() const;
 
     /* 공격이 대상에 맞았을 때 데미지 적용 (서버, 히트 태스크의 OnHit에서 호출)
@@ -162,15 +170,37 @@ protected:
     /* 서버 : 서버 조건 연결의 조건이 지금 충족됐는지. 기본 true */
     virtual bool CheckServerLinkCondition(const FROPComboLink& Link) const { return true; }
 
+    /* 조작 중인 클라이언트 : 현재 동작에 대해 서버가 알려 온 몽타주 끝 연결. 아직 오지 않았으면 nullptr */
+    const FROPComboLink* GetReceivedFollowUpLink() const;
+
+    /* 조작 중인 클라이언트 : 현재 동작에 대한 서버의 결정을 받은 직후 호출된다 */
+    virtual void OnFollowUpReceived() {}
+
     /* 서버 : 몽타주 끝 연결을 확정해 본다 (이미 확정했으면 아무것도 하지 않는다).
        bFinal = false : 조건이 이미 충족된 경우만 확정 (아직 모르면 그대로 둔다) / true : 몽타주 끝. 통과하는 첫 연결로 반드시 정한다 */
     void TryCommitFollowUp(bool bFinal);
 
+    /* 현재 동작의 입력 구간을 노티파이 없이 연다. 서버에서 열리기를 기다리던 넘김 요청이 있으면 바로 넘어간다 */
+    void OpenInputWindow(const FGameplayTag& WindowTag);
+
+    /* 현재 동작에 몽타주 끝 연결(콤보 표, ApplyWindowTag = InputWindow.Apply.MontageEnd)이 있으면 그 동작으로 넘어간다. 넘어갔으면 true */
+    bool TryPlayFollowUp();
+
     /* 이 타격의 스태미나 소모량 (양수) = (SkillHitRow의 고정값 + 무기 기준 소모량 x SkillHitRow의 배율) x (1 - 공격 스태미나 감소율) */
     virtual float ResolveStaminaCost(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) const;
 
+    /* 이 공격의 물리 공격력. 기본 = 캐릭터의 AttackPower Attribute, 리전암 = 리전암 아이템의 공격력 */
+    virtual float GetHitAttackPower() const;
+
+    /* 타격 판정 구간이 열렸을 때 (서버, 맞았는지와 상관없음). 한 동작에서 같은 타격 번호는 한 번만 불린다.
+       자식이 타격마다 할 일을 넣는다 (리전암 : 게이지 소모) */
+    virtual void OnHitWindowOpened(int32 HitIndex, const FROPSkillHitRow* SkillHitRow) {}
+
     /* ApplyHitDamage에서 대상에게 데미지를 적용한 직후 (서버). 자식이 타격 결과로 할 일을 넣는다 (플레이어 : 페이블 충전) */
     virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) {}
+
+    /* 투사체가 노릴 대상 (서버). 없으면 투사체가 가장 가까운 상대를 고른다 */
+    virtual AActor* GetProjectileTarget() const { return nullptr; }
 
 public:
     /* 확정 : 만든 데미지 스펙을 대상에 적용 (서버)
@@ -214,8 +244,11 @@ private:
     /* 히트 태스크 콜백 (서버) */
     void HandleHitTrace(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
 
-    /* 히트 태스크 콜백 (서버) : 판정 구간이 열림 -> 스태미나 소모 */
+    /* 히트 태스크 콜백 (서버) : 판정 구간이 열림 -> 스태미나 소모, OnHitWindowOpened */
     void HandleHitWindowOpened(int32 HitIndex, const FROPSkillHitRow* SkillHitRow);
+
+    /* 이 타격의 스태미나 소모 (StaminaCostEffectClass를 지정한 콤보만) */
+    void ConsumeHitStamina(int32 HitIndex, const FROPSkillHitRow* SkillHitRow);
 
     /* 넘김 태스크의 조건 확인 콜백 */
     bool HandleCanAdvance(const FROPComboLink& Link);
@@ -235,9 +268,6 @@ private:
     /* 몽타주 블렌드 아웃 시작 (끝까지 재생됐을 때만) : 몽타주 끝 연결이 있으면 여기서 넘어간다 */
     UFUNCTION()
     void OnComboMontageBlendOut();
-
-    /* 현재 동작에 몽타주 끝 연결(콤보 표, ApplyWindowTag = InputWindow.Apply.MontageEnd)이 있으면 그 동작으로 넘어간다. 넘어갔으면 true */
-    bool TryPlayFollowUp();
 
     /* 결정 시점 구간(InputWindow.Apply.FollowUpCheck)이 열렸다 : 조건이 충족돼 있지 않으면 몽타주 끝을 기다리지 않고 바로 넘어간다.
        이 구간을 놓지 않은 몽타주는 몽타주 끝에서 갈린다 */
@@ -288,8 +318,8 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UROPAbilityTask_HitTrace> HitTraceTask;
 
-    /* 현재 동작에서 이미 스태미나를 소모한 타격 번호들 (서버). 동작이 바뀌면 비운다 */
-    TSet<int32> StaminaConsumedHitIndices;
+    /* 현재 동작에서 판정 구간이 이미 열린 타격 번호들 (서버). 동작이 바뀌면 비운다 */
+    TSet<int32> OpenedHitIndices;
 
     /* 이번 발동이 낙하 공격으로 시작했는지 (ActivateAbility에서 정한다) */
     bool bFallAttack = false;

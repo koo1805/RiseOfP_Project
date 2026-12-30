@@ -449,3 +449,41 @@ struct TStructOpsTypeTraits<FROPGameplayAbilityTargetData_ComboStart> : public T
         WithNetSerializer = true
     };
 };
+
+/**
+ * 아이템 사용 발동 요청에 실어 보내는 내용 (UROPGA_UseItem).
+ * 단축키는 활성 퀵슬롯의 항목, 인벤토리 메뉴는 고른 항목을 담는다.
+ * (네트워크 전달 조건은 FROPGameplayAbilityTargetData_Dodge 설명과 같다)
+ */
+USTRUCT()
+struct FROPGameplayAbilityTargetData_ItemUse : public FGameplayAbilityTargetData
+{
+    GENERATED_BODY()
+
+    /* 사용할 인벤토리 항목 */
+    UPROPERTY()
+        FGuid EntryId;
+
+public:
+    virtual UScriptStruct* GetScriptStruct() const override
+    {
+        return FROPGameplayAbilityTargetData_ItemUse::StaticStruct();
+    }
+
+    bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess)
+    {
+        Ar << EntryId;
+
+        bOutSuccess = true;
+        return true;
+    }
+};
+
+template<>
+struct TStructOpsTypeTraits<FROPGameplayAbilityTargetData_ItemUse> : public TStructOpsTypeTraitsBase2<FROPGameplayAbilityTargetData_ItemUse>
+{
+    enum
+    {
+        WithNetSerializer = true
+    };
+};

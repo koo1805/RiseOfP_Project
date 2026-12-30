@@ -44,8 +44,14 @@ void UROPViewModelInventoryItem::SetItemData(const UROPItemData* ItemData)
     const FROPItemProperty_WeaponInfo* Weapon = ItemData->GetItemProperty<FROPItemProperty_WeaponInfo>();
     WeaponInfo = Weapon ? *Weapon : FROPItemProperty_WeaponInfo();
     SetIsWeapon(Weapon != nullptr);
+    const FROPItemProperty_LegionArm* LegionArm = ItemData->GetItemProperty<FROPItemProperty_LegionArm>();
+    LegionArmInfo = LegionArm ? *LegionArm : FROPItemProperty_LegionArm();
+    bIsLegionArm = LegionArm != nullptr;
     const FROPItemProperty_Equippable* Equippable = ItemData->GetItemProperty<FROPItemProperty_Equippable>();
     AllowedEquipmentSlots = Equippable ? Equippable->AllowedEquipmentSlots : FGameplayTagContainer();
+    
+    const FROPItemProperty_SlotItem* SlotItem = ItemData->GetItemProperty<FROPItemProperty_SlotItem>();
+    bIsInstantUse = SlotItem && SlotItem->UseMode == EROPItemUseMode::Instant;
     
     const FROPItemBasicInfo& Info = ItemData->GetBasicInfo();
     

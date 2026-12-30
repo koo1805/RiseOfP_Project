@@ -5,6 +5,7 @@
 #include <CoreMinimal.h>
 #include <UI/Widget/ROPUserWidget.h>
 #include <FieldNotificationId.h>
+#include <UI/Defines/ROPUIEnums.h>
 #include <UI/Defines/ROPUIStructs.h>
 #include "ROPWidgetWindow.generated.h"
 
@@ -64,6 +65,8 @@ public:
     int32 GetSelectedTab() const { return SelectedTabIndex; }
     int32 GetTabCount() const { return ActiveTabs.Num(); }
 
+    EROPCharacterRoomView GetCharacterRoomView() const { return CharacterRoomView; }
+
 protected:
     /* 창 입력이 멈추거나 풀렸을 때 (BP에서 연출을 더할 때) */
     UFUNCTION(BlueprintImplementableEvent, Category = "Window")
@@ -77,6 +80,9 @@ protected:
 
     /* 탭 선택을 화면에 반영한다 : PanelName이 있는 탭만 패널 전환, 탭 목록 강조. 범위 밖이면 선택 해제 */
     void ApplyTabSelection(int32 TabIndex);
+    
+    /* 이 창 위에 다른 창을 연다. 열리면 그 창이 닫힐 때까지 이 창은 숨는다 */
+    void OpenWindowOnTop(FName InWindowName);
 
 private:
     void UnbindViewModel();
@@ -112,11 +118,19 @@ private:
     int32 SelectedTabIndex = INDEX_NONE;
 
     FDelegateHandle TabClickedHandle;
+    
+    /* OpenWindowOnTop으로 숨은 동안 true. 돌아올 때 되돌릴 표시 상태도 함께 둔다 */
+    bool bHiddenByTopWindow = false;
+    ESlateVisibility VisibilityBeforeHidden = ESlateVisibility::SelfHitTestInvisible;
 
 protected:
     /* BP에서 정하는 탭 (비어 있으면 탭 없음). 실행 중 탭을 쓰는 창은 비워 둔다 */
     UPROPERTY(EditDefaultsOnly, Category = "Window")
     TArray<FROPWindowTab> Tabs;
+
+    /* 창 뒤에 내 캐릭터를 보여 줄지 (장비 창 = Equipment) */
+    UPROPERTY(EditDefaultsOnly, Category = "Window")
+    EROPCharacterRoomView CharacterRoomView = EROPCharacterRoomView::None;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UListView> List_Tab;

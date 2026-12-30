@@ -6,6 +6,7 @@
 #include <AbilitySystem/Abilities/Common/ROPGA_ComboAttackBase.h>
 #include <AbilitySystem/Abilities/Common/ROPGA_HitReact.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <Character/ROPCharacterBase.h>
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
@@ -15,6 +16,8 @@
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Data/SkillHit/ROPSkillHitSubsystem.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
+#include <Projectile/Components/ROPProjectileMovementComponent.h>
 
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
@@ -24,6 +27,10 @@
 #include <GameplayEffect.h>
 #include <HAL/IConsoleManager.h>
 #include <TimerManager.h>
+#include <Net/UnrealNetwork.h>
+#include <NiagaraComponent.h>
+#include <NiagaraFunctionLibrary.h>
+#include <NiagaraSystem.h>
 
 namespace
 {
@@ -39,10 +46,18 @@ namespace
 AROPProjectileBase::AROPProjectileBase()
 {
  	// Set this actor to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = false;
+    // 겹침 판정은 캐릭터 본이 갱신된 뒤에
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.bStartWithTickEnabled = false;
+    PrimaryActorTick.TickGroup = TG_PostPhysics;
+
+    // 이펙트가 있는 투사체만 BeginServer에서 복제를 켬
     bReplicates = false;
+    SetReplicatingMovement(true);
 
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("RootComponent")));
+
+    MovementComponent = CreateDefaultSubobject<UROPProjectileMovementComponent>(TEXT("MovementComponent"));
 }
 
 AROPProjectileBase* AROPProjectileBase::SpawnProjectile(const FROPProjectileLaunchParams& Params)
@@ -76,20 +91,76 @@ void AROPProjectileBase::BeginPlay()
 {
 	Super::BeginPlay();
 	
-    if (nullptr == ProjectileData)
+    if (HasAuthority())
     {
-        Destroy();
+        if (nullptr == ProjectileData)
+        {
+            Destroy();
+            return;
+        }
+        BeginServer();
+    }
+
+    if (nullptr == ProjectileData || bExploded)
+    {
         return;
     }
 
-    const float LifeTime = FMath::Max(ProjectileData->LifeTime, 0.01f);
-    GetWorldTimerManager().SetTimer(LifeTimerHandle, this, &ThisClass::Explode, LifeTime, false);
+    CreateEffect();
 
-    if (IsProjectileDebugEnabled())
+    if (false == HasAuthority() && ProjectileData->MoveInfo.IsMoving())
     {
-        UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f)"),
-            *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw);
+        MovementComponent->StartClientMove(EffectComponent);
     }
+}
+
+void AROPProjectileBase::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    if (bExploded || nullptr == ProjectileData)
+    {
+        return;
+    }
+
+    // 보스가 죽으면 제거 (페이즈 전환 때 남지 않게)
+    if (ProjectileData->bRemoveOnAttackerDeath && (false == Attacker.IsValid() || UROPGameplayFunctionLibrary::IsDownedOrDead(Attacker.Get())))
+    {
+        RemoveProjectile(TEXT("AttackerDead"));
+        return;
+    }
+
+    CheckOverlap();
+    CheckMoveEnd();
+    PrevTransform = GetActorTransform();
+}
+
+void AROPProjectileBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+    Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+    DOREPLIFETIME_CONDITION(ThisClass, ProjectileData, COND_InitialOnly);
+    DOREPLIFETIME(ThisClass, bExploded);
+}
+
+void AROPProjectileBase::PostNetReceiveLocationAndRotation()
+{
+    // 이동 중 : 이펙트가 새 위치로 부드럽게 따라감
+    if (HasActorBegunPlay() && MovementComponent->IsActive())
+    {
+        const FRepMovement& ServerMovement = GetReplicatedMovement();
+        MovementComponent->MoveInterpolationTarget(ServerMovement.Location, ServerMovement.Rotation);
+        return;
+    }
+
+    Super::PostNetReceiveLocationAndRotation();
+}
+
+void AROPProjectileBase::PostNetReceiveVelocity(const FVector& NewVelocity)
+{
+    Super::PostNetReceiveVelocity(NewVelocity);
+
+    MovementComponent->Velocity = NewVelocity;
 }
 
 void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params)
@@ -97,12 +168,16 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
     ProjectileData = Params.Data;
     Attacker = Params.Attacker;
     AttackerTeam = FGenericTeamId::GetTeamIdentifier(Params.Attacker);
+    TargetActor = Params.Target;
+    DamageEffectClass = Params.DamageEffectClass;
 
     UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Params.Attacker);
     if (nullptr == AttackerASC)
     {
         return;
     }
+
+    bMonsterAttacker = (nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>());
 
     // 속성은 히트 데이터에 속성 타입이 있을 때만 계산에 들어감
     AttackPower.Physical = AttackerASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
@@ -120,21 +195,143 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
     DamageSpecTemplate = AttackerASC->MakeOutgoingSpec(Params.DamageEffectClass, 1.0f, Context);
 }
 
-void AROPProjectileBase::Explode()
+void AROPProjectileBase::BeginServer()
 {
+    if (ProjectileData->Effect)
+    {
+        SetReplicates(true);
+    }
+
+    const float LifeTime = FMath::Max(ProjectileData->LifeTime, 0.01f);
+    GetWorldTimerManager().SetTimer(LifeTimerHandle, this, &ThisClass::OnLifeTimeEnd, LifeTime, false);
+
+    PrevTransform = GetActorTransform();
+
+    const bool bHasOverlapHit = ProjectileData->HitInfos.ContainsByPredicate([](const FROPProjectileHitInfo& HitInfo)
+        {
+            return EROPProjectileHitTiming::Overlap == HitInfo.Timing;
+        });
+
+    const bool bMoving = ProjectileData->MoveInfo.IsMoving();
+    SetActorTickEnabled(bHasOverlapHit || bMoving || ProjectileData->bRemoveOnAttackerDeath);
+
+    if (bMoving)
+    {
+        MovementComponent->StartMove(ProjectileData->MoveInfo, FindMoveTarget());
+    }
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f)"),
+            *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw);
+    }
+}
+
+void AROPProjectileBase::CreateEffect()
+{
+    if (nullptr == ProjectileData->Effect || NM_DedicatedServer == GetNetMode())
+    {
+        return;
+    }
+
+    // User 값을 넣은 뒤에 켬
+    EffectComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(ProjectileData->Effect, GetRootComponent(), NAME_None,
+        ProjectileData->EffectOffset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false, false);
+    if (nullptr == EffectComponent)
+    {
+        return;
+    }
+
+    for (const TPair<FName, float>& Parameter : ProjectileData->EffectFloatParameters)
+    {
+        EffectComponent->SetVariableFloat(Parameter.Key, Parameter.Value);
+    }
+    EffectComponent->Activate(true);
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Effect : %s (Data : %s, Location : %s)"),
+            HasAuthority() ? TEXT("Server") : TEXT("Client"), *GetNameSafe(ProjectileData), *GetActorLocation().ToCompactString());
+    }
+}
+
+void AROPProjectileBase::RemoveEffect()
+{
+    if (nullptr == EffectComponent)
+    {
+        return;
+    }
+
+    // 자식으로 이어질 때는 자식 이펙트가 나타나는 동안 잠깐 남겨 둠 (깜빡임 방지)
+    constexpr float ChildEffectBlendTime = 0.15f;
+    if (ProjectileData && ProjectileData->ChildData)
+    {
+        GetWorldTimerManager().SetTimer(EffectTimerHandle, this, &ThisClass::DestroyEffect, ChildEffectBlendTime, false);
+        return;
+    }
+
+    DestroyEffect();
+}
+
+void AROPProjectileBase::DestroyEffect()
+{
+    if (EffectComponent)
+    {
+        EffectComponent->DestroyComponent();
+        EffectComponent = nullptr;
+    }
+}
+
+void AROPProjectileBase::OnRep_Exploded()
+{
+    if (bExploded)
+    {
+        MovementComponent->StopMove();
+        RemoveEffect();
+    }
+}
+
+void AROPProjectileBase::Explode(const TCHAR* Reason)
+{
+    if (false == FinishProjectile(Reason))
+    {
+        return;
+    }
+
     for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
     {
         if (EROPProjectileHitTiming::Explode == HitInfo.Timing)
         {
-            ApplyHitInfo(HitInfo);
+            ApplyHitInfo(HitInfo, GetActorTransform());
         }
     }
 
-    // 방어 유예로 늦게 확정되는 데미지가 이 액터를 가해 액터로 쓰므로 잠시 남겨 둠
-    SetLifeSpan(1.0f);
+    SpawnChild();
 }
 
-void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
+void AROPProjectileBase::CheckOverlap()
+{
+    if (bExploded || nullptr == ProjectileData)
+    {
+        return;
+    }
+
+    bool bAnyHit = false;
+    for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
+    {
+        if (EROPProjectileHitTiming::Overlap == HitInfo.Timing && ApplyHitInfo(HitInfo, PrevTransform))
+        {
+            bAnyHit = true;
+        }
+    }
+
+    if (bAnyHit && ProjectileData->bExplodeOnCharacterHit)
+    {
+        Explode(TEXT("CharacterHit"));
+    }
+}
+
+bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform)
 {
     UWorld* World = GetWorld();
     const UROPSkillHitSubsystem* SkillHitSubsystem = UROPSkillHitSubsystem::Get(this);
@@ -143,26 +340,32 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
     {
         UE_LOG(LogROPAbility, Warning, TEXT("Projectile : skill hit row not found (%s, Data : %s)"),
             *HitInfo.SkillHitRowName.ToString(), *GetNameSafe(ProjectileData));
-        return;
+        return false;
     }
 
     if (false == ROPHitTarget::CanHitOpponent(SkillHitRow))
     {
-        return;
+        return false;
     }
 
     const bool bDebug = IsProjectileDebugEnabled();
-    const FVector Center = GetActorLocation();
+    const bool bOverlap = (EROPProjectileHitTiming::Overlap == HitInfo.Timing);
+    const double Now = World->GetTimeSeconds();
 
-    // 1. 판정 도형
+    // 공격이 날아온 위치 (폭발은 지금 위치와 같음)
+    const FVector AttackOrigin = FromTransform.GetLocation();
+
+    // 1. 판정 도형 (겹침 판정은 지난 틱 도형에서 Sweep -> 빠르게 날아도 건너뛰지 않음, Box는 Sweep 없음)
     TArray<FROPHitCheckWorldShape> WorldShapes;
+    TArray<FROPHitCheckWorldShape> FromShapes;
     for (const FROPProjectileShape& Shape : HitInfo.Shapes)
     {
         WorldShapes.Add(Shape.BuildWorldShape(GetActorTransform()));
+        FromShapes.Add(Shape.BuildWorldShape(FromTransform));
 
         if (bDebug)
         {
-            ROPHitCheck::DrawShape(World, WorldShapes.Last(), FColor::Red, 1.0f);
+            ROPHitCheck::DrawShape(World, WorldShapes.Last(), FColor::Red, bOverlap ? 0.0f : 1.0f);
         }
     }
 
@@ -172,6 +375,11 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
     for (TActorIterator<AROPCharacterBase> It(World); It; ++It)
     {
         AActor* Target = *It;
+        if (bOverlap && false == CanOverlapHit(HitInfo, Target, Now))
+        {
+            continue;
+        }
+
         UROPHurtboxComponent* Hurtbox = ROPHitTarget::GetHittableHurtbox(Attacker.Get(), AttackerTeam, Target, true);
         if (nullptr == Hurtbox)
         {
@@ -183,10 +391,11 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
 
         // 도형이 여러 개여도 대상당 1회 -> 앞 도형 우선
         FROPHurtboxQueryHit QueryHit;
-        const bool bHit = WorldShapes.ContainsByPredicate([&HurtboxShapes, &QueryHit](const FROPHitCheckWorldShape& Shape)
-            {
-                return ROPHitCheck::QueryHurtbox(Shape, nullptr, HurtboxShapes, QueryHit);
-            });
+        bool bHit = false;
+        for (int32 Index = 0; Index < WorldShapes.Num() && false == bHit; ++Index)
+        {
+            bHit = ROPHitCheck::QueryHurtbox(WorldShapes[Index], bOverlap ? &FromShapes[Index] : nullptr, HurtboxShapes, QueryHit);
+        }
         if (false == bHit)
         {
             continue;
@@ -204,7 +413,7 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         }
 
         FHitResult BlockHit;
-        const FVector OcclusionStart = Center + FVector::UpVector * ProjectileData->OcclusionStartHeight;
+        const FVector OcclusionStart = AttackOrigin + FVector::UpVector * ProjectileData->OcclusionStartHeight;
         if (ProjectileData->bCheckOcclusion && ROPHitTarget::IsBlockedByWall(World, OcclusionStart, QueryHit.ImpactPoint, Attacker.Get(), Target, BlockHit))
         {
             if (bDebug)
@@ -219,8 +428,10 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         HitResult.SetFromQueryHit(QueryHit);
         HitResult.Target = Target;
         HitResult.Attacker = Attacker;
+        HitResult.bMonsterProjectile = bMonsterAttacker;
+        HitResult.ProjectileOrigin = AttackOrigin;
         HitResult.TargetTransform = Target->GetActorTransform();
-        HitResult.HitServerTime = World->GetTimeSeconds();
+        HitResult.HitServerTime = Now;
         HitResult.SkillHitRowName = HitInfo.SkillHitRowName;
 
         ROPHitTarget::SetHitZone(HitResult, Hurtbox);
@@ -229,7 +440,14 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
         const FVector DirectionToAttack = (EROPHitDirectionBasis::HitPosition == SkillHitRow->HitDirectionBasis)
             ? HitResult.ImpactPoint - HitResult.TargetTransform.GetLocation()
             : FVector::ZeroVector;
-        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, Center);
+        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, AttackOrigin);
+
+        if (bOverlap)
+        {
+            FOverlapHitRecord& Record = OverlapHitRecords.FindOrAdd(Target);
+            Record.LastHitTime = Now;
+            ++Record.HitCount;
+        }
     }
 
     // 3. 전달
@@ -244,6 +462,31 @@ void AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo)
 
         DeliverHit(HitResult, SkillHitRow);
     }
+
+    return false == HitResults.IsEmpty();
+}
+
+bool AROPProjectileBase::CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const
+{
+    const FOverlapHitRecord* Record = OverlapHitRecords.Find(Target);
+    if (nullptr == Record)
+    {
+        return true;
+    }
+
+    // 다단 히트가 아니면 한 번만
+    if (HitInfo.HitInterval <= 0.0f)
+    {
+        return false;
+    }
+
+    // 최대 횟수 (0 = 제한 없음)
+    if (HitInfo.MaxHitCount > 0 && Record->HitCount >= HitInfo.MaxHitCount)
+    {
+        return false;
+    }
+
+    return Now - Record->LastHitTime >= HitInfo.HitInterval;
 }
 
 FGameplayEffectSpecHandle AROPProjectileBase::MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const
@@ -279,4 +522,125 @@ void AROPProjectileBase::DeliverHit(const FROPHitResult& HitResult, const FROPSk
     // 몬스터 : 바로 적용 (무기 튕김, 근접 버프 소모, 표식은 투사체에 없음)
     UROPGA_ComboAttackBase::ApplyHitDamageSpec(SpecHandle, Target);
     UROPGA_HitReact::SendHitReactEvent(HitResult, SkillHitRow);
+}
+
+void AROPProjectileBase::OnLifeTimeEnd()
+{
+    Explode(TEXT("LifeTime"));
+}
+
+void AROPProjectileBase::RemoveProjectile(const TCHAR* Reason)
+{
+    FinishProjectile(Reason);
+}
+
+bool AROPProjectileBase::FinishProjectile(const TCHAR* Reason)
+{
+    if (bExploded)
+    {
+        return false;
+    }
+
+    bExploded = true;
+    GetWorldTimerManager().ClearTimer(LifeTimerHandle);
+    SetActorTickEnabled(false);
+    MovementComponent->StopMove();
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile End : %s (Data : %s, Reason : %s, HitTargets : %d, Moved : %.0f, Location : %s)"),
+            *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), Reason, OverlapHitRecords.Num(), MovedDistance, *GetActorLocation().ToCompactString());
+    }
+
+    // 클라이언트에 바로 알림
+    ForceNetUpdate();
+    RemoveEffect();
+
+    // 방어 유예로 늦게 확정되는 데미지가 이 액터를 가해 액터로 쓰므로 잠시 남겨 둠
+    SetLifeSpan(1.0f);
+    return true;
+}
+
+void AROPProjectileBase::SpawnChild()
+{
+    // 공격자가 사라졌으면 만들지 않음
+    if (nullptr == ProjectileData->ChildData || false == Attacker.IsValid())
+    {
+        return;
+    }
+
+    FROPProjectileLaunchParams Params;
+    Params.Data = ProjectileData->ChildData;
+    Params.Attacker = Attacker.Get();
+    Params.Target = TargetActor.Get();
+    Params.DamageEffectClass = DamageEffectClass;
+    Params.SpawnTransform = GetActorTransform();
+
+    // 맞은 기록을 이어받음 -> 바뀌는 순간 바로 다시 맞지 않게
+    if (AROPProjectileBase* Child = SpawnProjectile(Params))
+    {
+        Child->OverlapHitRecords = OverlapHitRecords;
+    }
+}
+
+void AROPProjectileBase::CheckMoveEnd()
+{
+    if (bExploded || false == ProjectileData->MoveInfo.IsMoving())
+    {
+        return;
+    }
+
+    const FVector PrevLocation = PrevTransform.GetLocation();
+    const FVector Move = GetActorLocation() - PrevLocation;
+    if (Move.IsNearlyZero())
+    {
+        return;
+    }
+
+    MovedDistance += Move.Size();
+
+    // 벽
+    FHitResult BlockHit;
+    const FVector CheckEnd = GetActorLocation() + Move.GetSafeNormal() * ProjectileData->MoveInfo.WallCheckDistance;
+    if (ROPHitTarget::IsBlockedByWall(GetWorld(), PrevLocation, CheckEnd, Attacker.Get(), this, BlockHit))
+    {
+        Explode(TEXT("Wall"));
+        return;
+    }
+
+    // 최대 거리
+    const float MaxDistance = ProjectileData->MoveInfo.MaxDistance;
+    if (MaxDistance > 0.0f && MovedDistance >= MaxDistance)
+    {
+        Explode(TEXT("MaxDistance"));
+    }
+}
+
+AActor* AROPProjectileBase::FindMoveTarget() const
+{
+    AActor* Target = TargetActor.Get();
+    if (nullptr != Target && false == UROPGameplayFunctionLibrary::IsDownedOrDead(Target))
+    {
+        return Target;
+    }
+
+    AActor* BestTarget = nullptr;
+    double BestDistSq = TNumericLimits<double>::Max();
+
+    for (TActorIterator<AROPCharacterBase> It(GetWorld()); It; ++It)
+    {
+        if (nullptr == ROPHitTarget::GetHittableHurtbox(Attacker.Get(), AttackerTeam, *It, true))
+        {
+            continue;
+        }
+
+        const double DistSq = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
+        if (DistSq < BestDistSq)
+        {
+            BestDistSq = DistSq;
+            BestTarget = *It;
+        }
+    }
+
+    return BestTarget;
 }

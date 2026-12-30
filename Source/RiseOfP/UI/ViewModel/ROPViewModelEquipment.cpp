@@ -58,6 +58,13 @@ void UROPViewModelEquipment::SelectSlot(FGameplayTag SlotTag)
     }
 }
 
+FGameplayTag UROPViewModelEquipment::ConsumeStartSlot()
+{
+    const FGameplayTag Result = StartSlotTag;
+    StartSlotTag = FGameplayTag();
+    return Result;
+}
+
 void UROPViewModelEquipment::BeginSelectItem()
 {
     if (!SelectedSlotTag.IsValid() || bIsSelectingItem)
@@ -88,13 +95,13 @@ void UROPViewModelEquipment::SelectCandidate(UROPViewModelInventoryItem* Item)
     SetSelectedCandidate(Item);
 }
 
-void UROPViewModelEquipment::RequestEquipCandidate()
+bool UROPViewModelEquipment::RequestEquipCandidate()
 {
     const UROPViewModelInventory* InventoryVM = InventoryViewModel.Get();
     UROPInventoryManagerComponent* Inventory = InventoryVM ? InventoryVM->GetBoundInventory() : nullptr;
     if (!Inventory || !SelectedSlotTag.IsValid() || !SelectedCandidate)
     {
-        return;
+        return false;
     }
 
     /* 호스트에서는 요청 안에서 바로 Refresh가 불려 선택이 바뀔 수 있으므로 값을 먼저 복사한다 */
@@ -105,10 +112,11 @@ void UROPViewModelEquipment::RequestEquipCandidate()
     /* 장착할 수 없는데 해제만 되는 일이 없게 먼저 검사한다 */
     if (!SelectedCandidate->CanEquipTo(TargetSlotTag) || CurrentSlotTag == TargetSlotTag)
     {
-        return;
+        return false;
     }
     
     Inventory->RequestEquipItem(EntryId, TargetSlotTag);
+    return true;
 }
 
 
@@ -216,7 +224,8 @@ void UROPViewModelEquipment::RefreshCandidates()
         const FGameplayTag SlotTag = SelectedSlotTag;
         NewItems.RemoveAll([&SlotTag](const TObjectPtr<UROPViewModelInventoryItem>& Item)
         {
-            return !Item || !Item->CanEquipTo(SlotTag);
+            /* 다 쓴 일반 소모품은 인벤토리 창과 같이 목록에서 숨긴다 (장착 칸에는 흐리게 0으로 남는다) */
+            return !Item || !Item->CanEquipTo(SlotTag) || !Item->ShouldShowInInventory();
         });
         UROPViewModelInventorySection::SortItems(NewItems);
 

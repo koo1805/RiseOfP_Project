@@ -398,7 +398,7 @@ void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& Pe
 bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingHit) const
 {
     const AActor* Owner = GetOwner();
-    const AActor* Attacker = PendingHit.HitResult.Attacker.Get();
+    //const AActor* Attacker = PendingHit.HitResult.Attacker.Get();
     if (nullptr == Owner)
     {
         return false;
@@ -410,8 +410,10 @@ bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingH
         return true;
     }
 
-    // 확정 시점의 방향 = 피격자 화면에서 공격이 닿은 때의 방향
-    const FVector ToAttack = Attacker ? (Attacker->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D() : PendingHit.HitResult.DirectionToAttack.GetSafeNormal2D();
+    // 확정 시점의 방향 = 피격자 화면에서 공격이 닿은 때의 방향 (투사체는 투사체 위치 기준)
+    FVector AttackOrigin = FVector::ZeroVector;
+    const FVector ToAttack = PendingHit.HitResult.GetAttackOrigin(AttackOrigin)
+        ? (AttackOrigin - Owner->GetActorLocation()).GetSafeNormal2D() : PendingHit.HitResult.DirectionToAttack.GetSafeNormal2D();
 
     // 위치가 겹쳐 방향을 알 수 없으면 정면으로 봄
     if (ToAttack.IsNearlyZero())
@@ -456,11 +458,8 @@ void UROPPendingHitComponent::ExecutePerfectGuardCue(const FPendingHit& PendingH
 
     // 피격 FX Cue에 퍼펙트 가드 표시를 실어 보냄 -> FX·소리는 표의 PerfectGuard / FuryAttack 행, 카메라 흔들림은 막은 본인만
     FGameplayCueParameters CueParameters;
-    CueParameters.Location = PendingHit.HitResult.ImpactPoint;
-    CueParameters.Normal = PendingHit.HitResult.DirectionToAttack;
+    PendingHit.HitResult.SetCueParameters(CueParameters);
     CueParameters.GameplayEffectLevel = static_cast<int32>(PendingHit.SkillHitRow ? PendingHit.SkillHitRow->HitFxLevel : EROPHitFxLevel::Medium);
-    CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
-    CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
 
     const bool bFuryAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bFuryAttack;
     CueParameters.AggregatedSourceTags.AddTag(bFuryAttack ? ROPGameplayTags::HitFx_Event_PerfectGuard_Fury : ROPGameplayTags::HitFx_Event_PerfectGuard);
@@ -482,11 +481,8 @@ void UROPPendingHitComponent::ExecuteGuardCue(const FPendingHit& PendingHit, boo
     }
 
     FGameplayCueParameters CueParameters;
-    CueParameters.Location = PendingHit.HitResult.ImpactPoint;
-    CueParameters.Normal = PendingHit.HitResult.DirectionToAttack;
+    PendingHit.HitResult.SetCueParameters(CueParameters);
     CueParameters.GameplayEffectLevel = static_cast<int32>(PendingHit.SkillHitRow->HitFxLevel);
-    CueParameters.Instigator = PendingHit.HitResult.Attacker.Get();
-    CueParameters.EffectCauser = PendingHit.HitResult.Attacker.Get();
     CueParameters.AggregatedSourceTags.AddTag(ROPGameplayTags::HitFx_Event_Guard);
 
     // 가드가 깨졌으면 표시를 덧붙임 -> 소리는 소리 표의 GuardBreak 행

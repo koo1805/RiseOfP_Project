@@ -42,7 +42,6 @@ void UROPBTService_CheckPulseCell::TickNode(UBehaviorTreeComponent& OwnerComp, u
     }
     const FGameplayTag PulseTag = ROPGameplayTags::State_Monster_Pulse;
 
-    const FName TimerName = TEXT("PulseTimer");
     const UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
     if (!Blackboard)
     {
@@ -51,16 +50,10 @@ void UROPBTService_CheckPulseCell::TickNode(UBehaviorTreeComponent& OwnerComp, u
 
     AActor* TargetActor = Cast<AActor>(Blackboard->GetValueAsObject(BBKey::TargetActorKey));
 
-    // 대응 가능 시간 만료
-    if (SkillComp->IsTimerElapsed(TimerName))
-    {
-        SkillComp->RemoveMonsterStateTag(PulseTag);
-        SkillComp->ClearTimer(TimerName);
-    }
-
     // 타깃 변경 시 이전 감지 상태 초기화
     if (PreviousTarget.Get() != TargetActor)
     {
+        SkillComp->RemoveMonsterStateTag(PulseTag);
         PreviousTarget = TargetActor;
         bWasUsingPulseCell = false;
     }
@@ -73,7 +66,10 @@ void UROPBTService_CheckPulseCell::TickNode(UBehaviorTreeComponent& OwnerComp, u
     if (bUsingPulseCell && !bWasUsingPulseCell)
     {
         SkillComp->AddMonsterStateTag(PulseTag);
-        SkillComp->StartTimer(TimerName, PulseDuration, PulseDuration);
+    }
+    else if (!bUsingPulseCell && bWasUsingPulseCell)
+    {
+        SkillComp->RemoveMonsterStateTag(PulseTag);
     }
 
     bWasUsingPulseCell = bUsingPulseCell;
@@ -97,6 +93,5 @@ void UROPBTService_CheckPulseCell::OnCeaseRelevant(UBehaviorTreeComponent& Owner
     {
         const FGameplayTag PulseTag = ROPGameplayTags::State_Monster_Pulse;
         SkillComp->RemoveMonsterStateTag(PulseTag);
-        SkillComp->ClearTimer(TEXT("PulseTimer"));
     }
 }

@@ -64,6 +64,16 @@ void UROPCurrencyManagerComponent::CopyFrom(const UROPCurrencyManagerComponent* 
     }
 }
 
+void UROPCurrencyManagerComponent::RestoreCurrency(const FGameplayTag& CurrencyTag, int32 Amount)
+{
+    if (!HasServerAuthority() || !CurrencyTag.MatchesTag(ROPGameplayTags::Currency))
+    {
+        return;
+    }
+
+    SetCurrency(CurrencyTag, FMath::Max(0, Amount));
+}
+
 int32 UROPCurrencyManagerComponent::GetCurrency(FGameplayTag CurrencyTag) const
 {
     return FindAmount(Currencies, CurrencyTag);

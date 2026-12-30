@@ -12,6 +12,8 @@ void UROPViewModelWindow::OpenWindow(FName InWindowName)
 void UROPViewModelWindow::CloseWindow()
 {
     OnCloseRequested.Clear();
+    
+    OnOpenWindowRequested.Clear();
 
     SetIsOpen(false);
     SetInputSuspended(false);
@@ -32,6 +34,16 @@ void UROPViewModelWindow::RequestClose()
     /* 받는 쪽이 창을 닫으며 연결을 비우므로 복사본으로 알린다 */
     const FROPOnWindowCloseRequested Delegate = OnCloseRequested;
     Delegate.Broadcast(this);
+}
+
+void UROPViewModelWindow::RequestOpenWindow(FName InWindowName)
+{
+    if (!bIsOpen || GetInputSuspended())
+    {
+        return;
+    }
+
+    OnOpenWindowRequested.Broadcast(InWindowName);
 }
 
 void UROPViewModelWindow::SetIsOpen(bool bNewValue)

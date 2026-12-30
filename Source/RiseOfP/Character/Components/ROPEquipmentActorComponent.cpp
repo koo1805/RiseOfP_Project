@@ -9,6 +9,7 @@
 #include <Item/Data/ROPItemData.h>
 #include <Item/Subsystem/ROPItemSubsystem.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <GlobalDefines/ROPGameplayTags.h>
 
 UROPEquipmentActorComponent::UROPEquipmentActorComponent()
 {
@@ -22,6 +23,7 @@ void UROPEquipmentActorComponent::GetLifetimeReplicatedProps(TArray<FLifetimePro
 
     /* 다른 플레이어도 어떤 장비를 들었는지 알아야 하므로 모두에게 복제한다 */
     DOREPLIFETIME(ThisClass, EquipmentActors);
+    DOREPLIFETIME(ThisClass, bWeaponSheathed);
 }
 
 void UROPEquipmentActorComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -185,6 +187,20 @@ void UROPEquipmentActorComponent::SetPendingReveal(const FGameplayTag& SlotTag, 
 
     Entry->bPendingReveal = bPendingReveal;
     ApplyEquipmentActorHidden(*Entry);
+}
+
+void UROPEquipmentActorComponent::SetWeaponSheathed(bool bSheathed)
+{
+    if (!HasAuthority() || bWeaponSheathed == bSheathed)
+    {
+        return;
+    }
+
+    bWeaponSheathed = bSheathed;
+    HandleWeaponSheathedChanged();
+
+    /* 넣고 꺼내는 동작과 시점이 맞도록 바로 보낸다 */
+    GetOwner()->ForceNetUpdate();
 }
 #pragma endregion
 
@@ -361,6 +377,21 @@ void UROPEquipmentActorComponent::OnEquipmentItemDataLoaded(const FPrimaryAssetI
     OnEquipmentActorChanged.Broadcast(SlotTag, ItemId, ItemData);
 }
 
+void UROPEquipmentActorComponent::OnRep_WeaponSheathed()
+{
+    HandleWeaponSheathedChanged();
+}
+
+void UROPEquipmentActorComponent::HandleWeaponSheathedChanged()
+{
+    for (const FROPEquipmentActorEntry& Entry : EquipmentActors)
+    {
+        ApplyEquipmentActorHidden(Entry);
+    }
+
+    OnWeaponSheathedChanged.Broadcast(bWeaponSheathed);
+}
+
 void UROPEquipmentActorComponent::ApplyEquipmentActorHidden(const FROPEquipmentActorEntry& Entry) const
 {
     if (!IsValid(Entry.Actor))
@@ -378,7 +409,11 @@ void UROPEquipmentActorComponent::ApplyEquipmentActorHidden(const FROPEquipmentA
     const FPrimaryAssetId* PredictedItemId = PredictedItemIds.Find(Entry.SlotTag);
     const bool bStaleByPrediction = PredictedItemId && *PredictedItemId != Entry.ItemId;
 
-    Entry.Actor->SetActorHiddenInGame(IsEquipmentActorHidden(Entry.SlotTag) || bHiddenByServer || bStaleByPrediction);
+    /* 무기를 넣고 있으면 양손 무기를 숨긴다 (리전암 등 다른 장비는 그대로) */
+    const bool bWeaponSlot = Entry.SlotTag == ROPGameplayTags::Item_EquipmentSlots_Weapons || Entry.SlotTag == ROPGameplayTags::Item_EquipmentSlots_WeaponSub;
+    const bool bHiddenBySheath = bWeaponSheathed && bWeaponSlot;
+
+    Entry.Actor->SetActorHiddenInGame(bHiddenBySheath || IsEquipmentActorHidden(Entry.SlotTag) || bHiddenByServer || bStaleByPrediction);
 }
 
 bool UROPEquipmentActorComponent::IsOwnerLocallyControlled() const

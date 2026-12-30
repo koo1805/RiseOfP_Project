@@ -106,6 +106,21 @@ private:
 
         // 이전 틱의 공격 도형 (Sweep용)
         TArray<FROPHitCheckWorldShape> PrevShapes;
+
+        // 이전 틱의 몽타주 위치(초, 아직 판정 전이면 음수)와 메시 위치
+        float PrevPosition = -1.0f;
+        FTransform PrevComponentTransform = FTransform::Identity;
+
+        // 노티파이의 시작/끝 몽타주 위치(초, 몽타주가 아니면 음수)
+        float StartPosition = -1.0f;
+        float EndPosition = -1.0f;
+
+        // 닫힘 신호를 받음 -> 마지막 이동분을 판정하고 지움
+        bool bClosing = false;
+
+        // 닫히면서 히트 기록이 지워짐 -> 마지막 판정은 ClosedTargets로 중복을 막음
+        bool bRecordsClosed = false;
+        TArray<TWeakObjectPtr<AActor>> ClosedTargets;
     };
 
     // 이미 때린 기록
@@ -149,7 +164,9 @@ private:
     void OnHitCheckEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
 
     void OpenWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
-    void CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh);
+    // bImmediate = false : 닫힘 표시만 하고, 다음 TickTask에서 마지막 이동분까지 판정한 뒤 지움
+    // bImmediate = true  : 바로 지움 (몽타주가 끊겼거나 같은 구간이 다시 열린 경우)
+    void CloseWindow(const UROPAnimNotifyState_HitCheckBase* Notify, const USkeletalMeshComponent* Mesh, bool bImmediate = false);
 
     // 몽타주가 끝났거나 다른 몽타주에 밀려났는데 닫히지 않은 구간을 닫음 (이런 재생은 노티파이가 Close를 보내지 않음)
     void CloseStaleWindows();

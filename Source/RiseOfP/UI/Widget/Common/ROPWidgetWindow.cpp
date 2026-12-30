@@ -23,6 +23,10 @@ void UROPWidgetWindow::NativeConstruct()
 {
     Super::NativeConstruct();
 
+    /* 빈 곳에서도 마우스를 받아야 한다
+      (기본값 SelfHitTestInvisible이면 빈 곳을 누를 때 클릭이 게임 뷰포트로 지나가 키보드 포커스를 빼앗긴다) */
+    SetVisibility(ESlateVisibility::Visible);
+
     /* 기본 탭 = BP Tabs. 실행 중 탭을 쓰는 하위 창은 Super 뒤에 SetRuntimeTabs로 바꾼다 */
     BindTabInputs();
     ActiveTabs = Tabs;
@@ -88,7 +92,7 @@ FReply UROPWidgetWindow::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
     Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 
     /* 빈 곳을 눌러도 여기서 처리한 것으로 한다 (게임 뷰포트가 포커스를 가져가지 않게) */
-    return FReply::Handled();
+    return CharacterRoomView != EROPCharacterRoomView::None ? BeginCharacterDrag(InMouseEvent) : FReply::Handled();
 }
 
 void UROPWidgetWindow::SetWindowViewModel(UROPViewModelWindow* InViewModel)
@@ -143,8 +147,19 @@ void UROPWidgetWindow::HandleViewModelFieldChanged(UObject* Object, UE::FieldNot
     const bool bSuspended = ViewModel && ViewModel->GetInputSuspended();
     if (!bSuspended)
     {
+        if (bHiddenByTopWindow)
+        {
+            /* 다시 보인 프레임에는 포커스를 못 받는 경우가 있어 다음 틱에 한 번 더 요청한다 */
+            bHiddenByTopWindow = false;
+            SetVisibility(VisibilityBeforeHidden);
+            if (const UWorld* World = GetWorld())
+            {
+                World->GetTimerManager().SetTimerForNextTick(this, &ThisClass::FocusWindow);
+            }
+        }
         FocusWindow();
     }
+    
     OnWindowInputSuspended(bSuspended);
 }
 
@@ -278,6 +293,24 @@ void UROPWidgetWindow::ApplyTabSelection(int32 TabIndex)
         {
             List_Tab->ClearSelection();
         }
+    }
+}
+
+void UROPWidgetWindow::OpenWindowOnTop(FName InWindowName)
+{
+    if (!ViewModel)
+    {
+        return;
+    }
+
+    ViewModel->RequestOpenWindow(InWindowName);
+
+    /* 새 창이 열렸으면 이 창의 입력이 멈춰 있다. 열지 못했으면 그대로 둔다 */
+    if (ViewModel && ViewModel->GetInputSuspended() && !bHiddenByTopWindow)
+    {
+        bHiddenByTopWindow = true;
+        VisibilityBeforeHidden = GetVisibility();
+        SetVisibility(ESlateVisibility::Collapsed);
     }
 }
 

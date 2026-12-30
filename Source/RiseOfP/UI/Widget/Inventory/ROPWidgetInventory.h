@@ -17,6 +17,15 @@ class UROPViewModelInventorySection;
 class UROPViewModelInventoryItem;
 class UROPWidgetItemInfo;
 class UROPWidgetKeyButton;
+class UROPWidgetContextMenu;
+
+/* 인벤토리 아이템 메뉴의 항목 */
+enum class EROPInventoryMenuAction : uint8
+{
+    Use,            
+    MoveToEquipment,
+    Cancel,
+};
 
 /* 칸 종류별 고정 목록 그룹의 위젯 이름 규칙 (예 : ListSmall_Group / SmallList_SubTitle_1 / List_Small_1) */
 USTRUCT()
@@ -158,6 +167,25 @@ private:
     void HandleListItemClicked(UObject* Item);
 #pragma endregion
 
+#pragma region [ItemMenu]
+    /* 이 아이템에 보일 메뉴 항목 (없으면 빈 배열) */
+    TArray<EROPInventoryMenuAction> GetMenuActions(const UROPViewModelInventoryItem* Item) const;
+
+    /* "장비로 이동"으로 열 때 시작할 슬롯. 옮길 수 없는 아이템이면 빈 태그 */
+    FGameplayTag GetEquipStartSlot(const UROPViewModelInventoryItem* Item) const;
+
+    /* 선택한 아이템의 메뉴를 칸 오른쪽 아래에 연다 */
+    void OpenItemMenu();
+
+    void HandleItemMenuConfirmed(int32 Index);
+    
+    /* 선택한 아이템에 맞는 탭으로 장비 창을 연다 */
+    void MoveToEquipment();
+
+    /* 메뉴를 열 수 있는 아이템일 때만 "선택" 안내를 보인다 */
+    void RefreshSelectButton();
+#pragma endregion
+    
 #pragma region [Input]
     /* 선택 칸을 옮긴다. DeltaX = 좌우(보이는 순서대로 이전/다음), DeltaY = 위아래(줄 단위, 같은 열) */
     void MoveSelection(int32 DeltaX, int32 DeltaY);
@@ -182,10 +210,31 @@ protected:
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UROPWidgetKeyButton> Btn_Back;
+    
+    /* 선택 (아이템 메뉴 열기) */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UROPWidgetKeyButton> Btn_Select;
+
+    /* 아이템 메뉴 (UIW_ContextMenu) */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UROPWidgetContextMenu> ItemMenu;
 
     /* 전역 컬렉션에서 Inventory ViewModel을 찾을 때 쓰는 이름 (AROPHUD::InventoryViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "Inventory")
     FName InventoryViewModelName = TEXT("Inventory");
+    
+    /* AROPHUD::EquipmentViewModelName과 같아야 한다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory")
+    FName EquipmentViewModelName = TEXT("Equipment");
+
+    /* "장비로 이동"으로 열 창 이름 (BP_HUD WindowClasses의 키) */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory")
+    FName EquipmentWindowName = TEXT("Equipment");
+    
+    /* 슬롯 묶음 → "장비로 이동"으로 열 때 시작할 슬롯. 그 슬롯이 있는 탭이 열린다.
+     * 여기에 없는 묶음의 아이템에는 "장비로 이동"이 나오지 않는다 (리전 암은 교체 기계에서만 바꾼다) */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory", meta = (Categories = "Item.EquipmentSlots"))
+    TMap<FGameplayTag, FGameplayTag> EquipStartSlots;
 
     /* 칸 종류별 고정 목록 이름 규칙 */
     UPROPERTY(EditDefaultsOnly, Category = "Inventory")
@@ -212,4 +261,7 @@ private:
 
     EROPInventoryEntryType ActiveEntryType = EROPInventoryEntryType::Small;
     bool bHasActiveGroup = false;
+    
+    /* 지금 열린 메뉴의 항목 (메뉴 항목 순서와 같다) */
+    TArray<EROPInventoryMenuAction> ItemMenuActions;
 };

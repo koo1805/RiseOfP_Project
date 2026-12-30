@@ -41,6 +41,9 @@ struct FROPInventoryTabSections
     TArray<TObjectPtr<UROPViewModelInventorySection>> Sections;
 };
 
+/* 아이템 사용 요청 (HUD가 메뉴를 닫고 어빌리티를 발동한다) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnUseItemRequested, const FGuid& /* EntryId */);
+
 /**
  * 인벤토리 UI 전체 ViewModel (HUD와 같은 수명, 전역 컬렉션 "Inventory")
  *
@@ -62,6 +65,8 @@ public:
     /* 장착 상태를 다시 볼 때 (추가·삭제·변경을 캐시에 반영한 뒤, 활성 슬롯·선택 묶음 변경, 연결·해제).
      * 퀵슬롯 ViewModel이 받는다 (캐시가 최신인 상태에서 읽게 하기 위함) */
     FSimpleMulticastDelegate OnEquipmentStateChanged;
+    
+    FROPOnUseItemRequested OnUseItemRequested;
 
 #pragma region [Owner]
 public:
@@ -100,6 +105,10 @@ public:
     /* 선택 아이템이 장착된 슬롯을 해제 요청 */
     UFUNCTION(BlueprintCallable, Category = "Inventory")
     void RequestUnequip();
+    
+    /* 선택 아이템 사용 요청 (메뉴에서 바로 쓸 수 있는 아이템만) */
+    UFUNCTION(BlueprintCallable, Category = "Inventory")
+    void RequestUse();
 #pragma endregion
 
 #pragma region [Derived]

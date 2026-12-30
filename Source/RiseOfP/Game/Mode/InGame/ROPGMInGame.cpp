@@ -194,7 +194,7 @@ void AROPGMInGame::HandleStartingNewPlayer_Implementation(APlayerController* New
             *GetNameSafe(NewPlayer), *UEnum::GetValueAsString(Phase));
 
         const bool bKicked = NewPlayer && GameSession
-            && GameSession->KickPlayer(NewPlayer, NSLOCTEXT("ROPGMInGame", "LateArrival", "The expedition has already started."));
+            && GameSession->KickPlayer(NewPlayer, NSLOCTEXT("ROPGMInGame", "LateArrival", "탐험이 이미 시작되어\n참가할 수 없습니다."));
 
         if (!bKicked)
         {
@@ -462,7 +462,7 @@ void AROPGMInGame::StartExpedition()
     {
         if (GameSession)
         {
-            GameSession->KickPlayer(PC, LOCTEXT("ArrivalTimeout", "Failed to load the expedition in time."));
+            GameSession->KickPlayer(PC, LOCTEXT("ArrivalTimeout", "제한 시간 안에 이동을 마치지 못해\n접속이 종료되었습니다."));
         }
     }
 

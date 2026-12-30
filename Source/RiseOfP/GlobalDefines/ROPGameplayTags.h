@@ -34,6 +34,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_FableArt);
     /* 가드 키를 누른 채 누른 페이블아츠 (손잡이 페이블). 입력 매핑의 코드 액션 트리거가 일반 페이블아츠 입력과 구분해 준다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_FableHandle);
+    /* 리전암 (원작 PC 왼쪽 Ctrl / 패드 LT). 누르면 차지, 일찍 떼면 짧은 공격 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Ability_LegionArm);
 #pragma endregion
 
 #pragma region [Monster]
@@ -56,6 +58,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Guard);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack_Combo);
+    /* 리전암 (UROPGA_PlayerLegionArm). Attack 아래라 공격을 끊는 것(회피, 낙하)이 리전암도 끊는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Attack_LegionArm);
     /* 회피(대시) (UROPGA_Dodge) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Dodge);
     /* 상호작용 어빌리티 (실행 중 State.Action.Interact). 종류별 하위 태그 */
@@ -64,6 +68,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Revive);
     /* 별바라기 사용 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
+    /* 리전 암 공작 기계 사용 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_LegionArmMachine);
     /* 아이템 줍기 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
     /* 보스방 입구의 막에 상호작용 (UROPGA_EnterBossGate) */
@@ -88,10 +94,13 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_SelfRevive);
     /* 피격 리액션 : 공격에 맞아 경직·넉백 등 (기절·사망 중에는 발동하지 않음) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Hit);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_WirePulled);
     /* 낙하 : 바닥이 없어져 떨어지는 동안 (UROPGA_Falling) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Falling);
     /* 착지 : 낙하 뒤 바닥에 닿았을 때의 착지 동작 (UROPGA_Land) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Land);
+    /* 비무장 구역에서 무기 넣고 꺼내기 (UROPGA_Peace) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Peace);
     /* 보스방 입장 동작 (UROPGA_BossEntryWalk / UROPGA_BossEntryFollow. 서버가 발동시킨다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_BossEntry);
     /* 보스 페이즈 전환 때 플레이어를 정해진 자리에 다시 세움 (UROPGA_BossPhaseReset. 서버가 발동시킨다) */
@@ -146,6 +155,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_GettingUp);
     /* 피격 반응 동작 중 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Hit);
+    /* 퍼펫 스트링에 끌려오는 중. State.Reaction.Hit의 하위라 몬스터 AI가 피격 중과 똑같이 멈춘다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Hit_WirePulled);
     /* 다운으로 넘어짐 / 누워 있는 중 (UROPGA_HitReact 다운 단계, 루즈 태그). 이때 다운이 아닌 히트는 움찔만 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Down);
     /* 무적 (서버가 GE로 부여, 모든 클라이언트에 복제). 피격 판정이 맞는 순간에 본다.
@@ -182,6 +193,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Dead);
     /* 몬스터 등장 중 (UROPGA_MonsterOpening 실행 중, ActivationOwnedTags) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Opening);
+    /* 비무장 구역(호텔 안)에 있는 동안. 구역 볼륨이 서버에서 GE로 붙이고, 무기를 넣고 전투 행동을 막는 기준이 된다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Peace);
 
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Fury);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Monster_Groggy);
@@ -231,6 +244,14 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableArt);
     /* 손잡이 페이블아츠 입력 적용 구간 (원작 AllowInput_FableHandle). 이 구간이 열려 있으면 실행 중인 동작을 끊고 손잡이 페이블아츠를 쓸 수 있다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_FableHandle);
+    /* 리전암 입력 적용 구간 (원작 ApplyInput_SlaveArm). 일반 공격·대시 중이면 끊고 리전암으로, 리전암 중이면 다음 타로 넘어간다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArm);
+    /* 리전암 키를 계속 누르고 있는지 보는 구간. 누름이 아니라 눌려 있는 상태로 넘어간다 (퍼펫 스트링 : 누르고 있으면 끌어오지 않고 날아간다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmHold);
+    /* 리전암 키를 떼었는지 보는 구간. 떼어져 있는 상태로 넘어간다 (퍼펫 스트링 : 떼었으면 끌어온다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmRelease);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmRepulse);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_LegionArmSmash);
     /* 몽타주가 끝까지 재생된 순간 (몽타주에 노티파이로 놓지 않는다). 콤보 표에서 입력 없이 이 구간을 단 연결 = 끝나면 이어 재생할 동작 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(InputWindow_Apply_MontageEnd);
     /* 서버가 정하는 몽타주 끝 연결의 결정 시점 (몽타주에 이 태그의 입력 구간 노티파이를 놓는다. 입력과는 무관).
@@ -250,6 +271,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo_Attack);
     /* 페이블아츠 콤보 (입력 Input.Ability.FableArt) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo_FableArt);
+    /* 리전암 콤보 (입력 Input.Ability.LegionArm). 액션 그룹이 아니라 리전암 아이템의 동작 데이터에 있다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo_LegionArm);
 #pragma endregion
 
 #pragma region [DefenseWindow]
@@ -283,9 +306,17 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_HealRatio);
     /* 페이블 증감량 (GE_FableGain의 SetByCaller, 충전 양수 / 페이블아츠 소모 음수) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Fable_Gain);
+    /* 리전 게이지 증감량 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Legion_Gain);
     /* 재화 아이템 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Currency_Amount);
+    /* 강화 보너스 (강화 GE의 SetByCaller) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxHealth);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxStamina);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxLegionGauge);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_Defense);
 #pragma endregion
 
 #pragma region [Event]
@@ -318,6 +349,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossPhaseReset);
     /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. ContextHandle = 피격 모션·방향·시간 (FROPGameplayEffectContext) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Hit);
+    /* 퍼펫 스트링에 맞아 끌려온다 (서버). Instigator = 당기는 캐릭터, OptionalObject = 퍼펫 스트링 액터. UROPGA_WirePulled가 받는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_WirePulled);
     /* 기절 몽타주 끝 노티파이가 보낸다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Downed_Settled);
 
@@ -333,17 +366,26 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Dodge_Chain);
     /* 별바라기 사용을 끝냄 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Close);
+    /* 리전 암 교체 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseLegionArmMachine. Payload = FROPLegionArmExchangePayload) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArmMachine_Exchange);
     /* 보스방 입장 : 통과 몽타주의 노티파이(Gameplay Event (ROP))가 보낸다 → 서버의 통과 Ability가 받아 막에 알린다.
        WallOpen = 손이 막에 닿는 순간, WalkerInside = 안쪽에 들어선 순간 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry_WallOpen);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry_WalkerInside);
+    /* 무기를 넣고 꺼내는 몽타주에서 무기가 손에서 사라지거나 나타나는 시점의 노티파이 (UROPGA_Peace) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Peace_SwitchWeapon);
     /* 별바라기에서 고른 지역으로 출발 준비를 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseStargazer. Payload = FROPTravelDestinationId) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Depart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item_UseItem);
     /* 투사체 발사 (UROPAnimNotify_FireProjectile, 서버) : OptionalObject = 보낸 노티파이, OptionalObject2 = 메시 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Projectile_Fire);
+    /* 퍼펫 스트링이 줄을 쏘는 순간 (발사 몽타주의 Gameplay Event 노티파이). UROPGA_PuppetString이 받는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_LaunchWire);
+    /* 줄에 끌려 날아갈 방향과 거리 (조작 중인 클라이언트 → 서버의 UROPGA_PuppetString. Payload = FROPWireFlyPayload) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_WireFly);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArm_WireHit);
     /* 몬스터 스킬(콤보) 발동 이벤트 (UROPGA_MonsterComboAttack의 트리거). 데이터 : Target = 대상, TargetData = 시작 동작 이름 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_MonsterSkill);
     /* 몬스터 등장 Ability 발동 (MakeOpeningEventData : OptionalObject = 등장 몽타주, Target = 이미 있는 대상) */
@@ -363,6 +405,8 @@ namespace ROPGameplayTags
     /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
+    /* 리전 암 공작 기계(AROPLegionArmMachine)를 사용한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_LegionArmMachine);
     /* 보스방 입구의 막(AROPBossGate)에 상호작용했다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_BossGate);
     /* 막 앞에 있지만 아직 입장할 수 없다 (전원이 모이지 않음). 안내 문구만 바뀌고, 받는 Ability가 없어 눌러도 아무 일이 없다.
@@ -408,9 +452,12 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Throwable);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_FableCatalyst);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_General_LegionMagazine);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_S);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_M);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_L);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_Categories_Consumable_Ergo_XL);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Item_EquipmentSlots_Weapons_1);
@@ -432,6 +479,18 @@ namespace ROPGameplayTags
 #pragma region [Curreny]
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Currency);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Currency_Ergo);
+#pragma endregion
+    
+#pragma region [Growth]
+    /* 강화 스탯 (생명력, 지구력, 적재량, 동력, 기술, 진보) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Vitality);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Vigor);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Capacity);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Motivity);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Technique);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Growth_Stat_Advance);
 #pragma endregion
 
 #pragma region [Damage]
@@ -459,6 +518,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer);
     /* 다른 지역으로 이동한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_Stargazer_Travel);
+    /* 리전 암 공작 기계 메뉴 항목 (AROPLegionArmMachine::MenuEntries의 ActionTag) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine);
+    /* 리전 암을 교체한다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine_Exchange);
 #pragma endregion
 
 #pragma region [HitZone]

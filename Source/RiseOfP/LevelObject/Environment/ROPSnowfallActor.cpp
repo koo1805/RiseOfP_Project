@@ -4,6 +4,7 @@
 
 #include <Camera/PlayerCameraManager.h>
 #include <Components/SceneComponent.h>
+#include <GameFramework/Pawn.h>
 #include <Kismet/GameplayStatics.h>
 #include <NiagaraComponent.h>
 #include <NiagaraSystem.h>
@@ -61,6 +62,12 @@ void AROPSnowfallActor::Tick(float DeltaSeconds)
 
 	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (Camera == nullptr)
+	{
+		return;
+	}
+
+	// 시점이 캐릭터 방(장비 창 배경)에 가 있는 동안은 눈이 따라가지 않는다.
+	if (Cast<APawn>(Camera->GetViewTarget()) == nullptr)
 	{
 		return;
 	}

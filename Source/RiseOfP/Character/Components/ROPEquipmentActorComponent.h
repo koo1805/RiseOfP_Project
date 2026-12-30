@@ -42,6 +42,9 @@ public:
  */
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FROPOnEquipmentActorChanged, const FGameplayTag& /* SlotTag */, const FPrimaryAssetId& /* ItemId */, const UROPItemData* /* ItemData */);
 
+/* 무기를 넣거나 꺼냈을 때 (서버와 모든 클라이언트에서 발생) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnWeaponSheathedChanged, bool /* bSheathed */);
+
 /**
  * 캐릭터에 붙는 장비 액터(무기, 리전암 등) 관리 컴포넌트 (캐릭터에 붙인다)
  *
@@ -88,6 +91,12 @@ public:
      * 서버에서 그 종류의 숨김 구간이 끝나면 자동으로 꺼진다. 숨김 구간이 불리지 않는 경우를 대비해 직접 끌 수도 있다.
      */
     void SetPendingReveal(const FGameplayTag& SlotTag, bool bPendingReveal);
+
+    /*
+     * 무기를 넣거나 꺼낸다 (복제됨). 넣은 동안 양손 무기 액터가 모든 머신에서 숨겨진다.
+     * 장비 지정은 그대로 남는다. 넣은 채로 무기가 바뀌면 새 무기도 숨겨진 상태로 붙는다.
+     */
+    void SetWeaponSheathed(bool bSheathed);
 #pragma endregion
 
 #pragma region[Query Functions]
@@ -98,6 +107,10 @@ public:
 
     /* 장비 종류에 지정된 아이템 ID. 없으면 빈 값 */
     FPrimaryAssetId GetEquipmentItemId(const FGameplayTag& SlotTag) const;
+
+    /* 무기를 넣고 있는지 */
+    UFUNCTION(BlueprintPure, Category = "EquipmentActor")
+    bool IsWeaponSheathed() const { return bWeaponSheathed; }
 
     /* 전체 장비 액터 정보 */
     const TArray<FROPEquipmentActorEntry>& GetEquipmentActorEntries() const { return EquipmentActors; }
@@ -143,7 +156,13 @@ private:
     UFUNCTION()
     void OnRep_EquipmentActors(const TArray<FROPEquipmentActorEntry>& PreviousEquipmentActors);
 
-    /* 이 머신의 숨김 상태(로컬 숨김 요청 + 서버의 보이기 대기 표시)를 장비 액터에 적용 */
+    UFUNCTION()
+    void OnRep_WeaponSheathed();
+
+    /* 무기를 넣거나 꺼낸 상태를 붙어 있는 액터에 적용하고 알린다 */
+    void HandleWeaponSheathedChanged();
+
+    /* 이 머신의 숨김 상태(무기를 넣은 상태 + 로컬 숨김 요청 + 서버의 보이기 대기 표시)를 장비 액터에 적용 */
     void ApplyEquipmentActorHidden(const FROPEquipmentActorEntry& Entry) const;
 
     /* 소유 캐릭터가 이 머신에서 조작 중인지 */
@@ -154,10 +173,17 @@ public:
     /* 장비 종류의 아이템이 바뀌었을 때 */
     FROPOnEquipmentActorChanged OnEquipmentActorChanged;
 
+    /* 무기를 넣거나 꺼냈을 때 */
+    FROPOnWeaponSheathedChanged OnWeaponSheathedChanged;
+
 private:
     /* 장비 종류별 액터 정보 (종류가 몇 개 안 되므로 배열로 둔다) */
     UPROPERTY(ReplicatedUsing = OnRep_EquipmentActors)
     TArray<FROPEquipmentActorEntry> EquipmentActors;
+
+    /* 무기를 넣고 있는지 여부 */
+    UPROPERTY(ReplicatedUsing = OnRep_WeaponSheathed)
+    bool bWeaponSheathed = false;
 
     /* 장비 종류별 숨김 요청 횟수 (이 머신에서만 쓰는 값) */
     TMap<FGameplayTag, int32> HiddenRequestCounts;

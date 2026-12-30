@@ -9,7 +9,6 @@
 #include <AbilitySystem/Defines/ROPAbilityStructs.h>
 #include "ROPAbilityTask_AdvanceCombo.generated.h"
 
-class UROPActionGroupComponent;
 class UROPAbilityTask_TrackInputWindow;
 struct FGameplayEventData;
 struct FROPComboLink;
@@ -22,6 +21,8 @@ DECLARE_MULTICAST_DELEGATE(FROPOnComboRejected);
 DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnComboInputWindowOpened, const FGameplayTag& /*WindowTag*/);
 /* 이 연결로 지금 넘어가도 되는지 어빌리티에 묻는다 (스태미나 등). false면 넘어가지 않는다 */
 DECLARE_DELEGATE_RetVal_OneParam(bool, FROPCanAdvanceCombo, const FROPComboLink& /*Link*/);
+/* 읽을 콤보 표를 어빌리티에 묻는다. 없으면 nullptr */
+DECLARE_DELEGATE_RetVal(const FROPComboData*, FROPGetComboTable);
 
 /**
  * 콤보 넘김 태스크. 콤보 어빌리티가 시작할 때 하나 만들어 끝날 때까지 유지한다.
@@ -42,7 +43,7 @@ DECLARE_DELEGATE_RetVal_OneParam(bool, FROPCanAdvanceCombo, const FROPComboLink&
  *  - 서버가 조종하는 캐릭터 : RequestAdvance → 전송 없이 바로 OnAdvanced
  *
  * 클라이언트가 보내는 것은 입력 태그, 적용 구간 태그, 넘김 횟수뿐이다. 다음 동작 이름은 서버가 자기 연결표에서 스스로 구한다.
- * 콤보 연결과 몽타주는 아바타의 액션 그룹 컴포넌트(현재 액션 그룹)에서 읽는다.
+ * 콤보 연결은 어빌리티가 GetComboTable에 연결해 준 콤보 표에서 읽는다. (이 태스크는 어떤 어빌리티인지 모른다)
  */
 UCLASS()
 class RISEOFP_API UROPAbilityTask_AdvanceCombo : public UAbilityTask
@@ -52,8 +53,8 @@ class RISEOFP_API UROPAbilityTask_AdvanceCombo : public UAbilityTask
 public:
     /* StartAction : 콤보의 첫 동작 이름 (어빌리티가 이미 재생을 시작한 동작)
        InInputWindowTask : 어빌리티가 만든 구간 추적 태스크 (콤보 몽타주를 추적 중이어야 한다)
-       InComboTableTag : 읽을 콤보 표 (액션 그룹 ComboTables의 열쇠, Combo.*) */
-    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask, const FGameplayTag& InComboTableTag);
+       ReadyForActivation 전에 GetComboTable을 연결할 것 (연결하지 않으면 넘어갈 연결이 없다) */
+    static UROPAbilityTask_AdvanceCombo* CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask);
 
 protected:
     virtual void Activate() override;
@@ -97,6 +98,9 @@ public:
      */
     FROPCanAdvanceCombo CanAdvance;
 
+    /* 읽을 콤보 표. 넘어갈 때마다 다시 묻는다 (표의 주인 : 일반 공격 = 현재 액션 그룹, 리전암 = 리전암 아이템) */
+    FROPGetComboTable GetComboTable;
+
 private:
     /* 현재 동작과 넘김 횟수를 갱신하고 OnAdvanced 호출 */
     void AdvanceTo(FName NextAction, FName StartSection);
@@ -104,18 +108,12 @@ private:
     /* 현재 동작에서 (입력, 적용 구간)이 맞는 연결. 없으면 nullptr */
     const FROPComboLink* FindLink(const FGameplayTag& InputTag, const FGameplayTag& ApplyWindowTag) const;
 
-    /* 아바타의 현재 액션 그룹에서 ComboTableTag의 콤보 표. 없으면 nullptr */
+    /* 어빌리티가 연결해 준 콤보 표. 없으면 nullptr */
     const FROPComboData* GetComboData() const;
 
-    /* 아바타의 액션 그룹 컴포넌트 */
-    const UROPActionGroupComponent* GetActionGroupComponent() const;
-
 private:
-    /* 현재 동작 이름 (액션 그룹 Actions의 키) */
+    /* 현재 동작 이름 (동작 데이터 Actions의 키) */
     FName CurrentAction;
-
-    /* 읽을 콤보 표 (액션 그룹 ComboTables의 열쇠) */
-    FGameplayTag ComboTableTag;
 
     /* 지금까지 넘긴 횟수 */
     int32 AdvanceCount = 0;

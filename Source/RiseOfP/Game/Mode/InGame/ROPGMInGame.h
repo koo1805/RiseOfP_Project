@@ -51,7 +51,7 @@ public:
     AROPGMInGame();
 
     /* 새 접속을 받는지(GameSession이 확인). 받지 않는다(seamless 이동으로만 입장). PIE로 바로 켠 시험만 입장 대기 동안 예외. */
-    bool IsAcceptingNewPlayers() const;
+    virtual bool IsAcceptingNewPlayers() const override;
 
     /* 서버 전용: 진행 단계 변경(보스전 진입·클리어 등). */
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "InGame")

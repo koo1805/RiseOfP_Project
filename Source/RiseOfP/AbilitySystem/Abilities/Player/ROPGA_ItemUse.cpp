@@ -1,7 +1,7 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "ROPGA_QuickSlotUse.h"
+#include "ROPGA_ItemUse.h"
 
 #include "AbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
@@ -16,10 +16,13 @@
 #include "Item/Data/ROPItemData.h"
 #include "Item/Subsystem/ROPItemSubsystem.h"
 
-UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
+UROPGA_ItemUse::UROPGA_ItemUse()
 {
     /* 어빌리티 활성화 입력 트리거 지정 */
     SetActivateInputTrigger(ETriggerEvent::Started);
+    
+    /* 사용할 항목을 발동 요청에 실어 서버도 같은 항목을 쓴다 */
+    SetActivateWithInputEvent(true);
 
     /* 어빌리티 식별 태그.
        Ability.Action.Item : 기절(HealthDepleted) / 소생 / 상호작용이 Ability.Action으로 끊고 막는다.
@@ -43,7 +46,7 @@ UROPGA_QuickSlotUse::UROPGA_QuickSlotUse()
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;
 }
 
-bool UROPGA_QuickSlotUse::CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
+bool UROPGA_ItemUse::CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
     const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags,
     const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
@@ -52,27 +55,14 @@ bool UROPGA_QuickSlotUse::CanActivateAbility(const FGameplayAbilitySpecHandle Ha
         return false;
     }
 
-    /* 서버와 소유 클라이언트의 선택 묶음은 같은 값이다.
-       묶음 전환 RPC와 발동 RPC는 같은 액터(PlayerState)의 Reliable RPC라 보낸 순서대로 처리된다.
-       묶음 안 슬롯 전환 응답 대기 중에는 막는다 (활성 슬롯은 서버가 바꾸므로 지금 쓰면 클라이언트와 서버의 항목이 달라진다).
-       선택 묶음이 아직 없으면(첫 복제 전) 빈 태그 → GetActiveEntry가 nullptr */
-    /* 아이템 수량이 없다면 어빌리티를 발동하지 않음 */
+    /* 묶음 안 슬롯 전환 응답 대기 중에는 막는다 (활성 슬롯은 서버가 바꾸므로 지금 쓰면 바뀌기 전 항목을 쓰게 된다).
+     * 어떤 항목인지는 여기서 알 수 없다. 항목 검사는 ShouldAbilityRespondToEvent가 한다 */
     const UROPInventoryManagerComponent* InventoryManagerComponent =
         UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get());
-    if (!InventoryManagerComponent || InventoryManagerComponent->IsQuickSlotSwitchPending())
-    {
-        return false;
-    }
-    
-    UE_LOG(LogROPCharacter, Log, TEXT("퀵슬롯 사용 어빌리티 발동됨"));
-    
-    /* 수량 0으로 남은 항목(창고에만 있음 / 기본 아이템)은 벨트에 장착되어 있어도 사용할 수 없다 */
-    const FROPInventoryEntry* ActiveEntry = 
-        InventoryManagerComponent->GetActiveEntry(InventoryManagerComponent->GetSelectedQuickSlotGroup());
-    return ActiveEntry && ActiveEntry->Quantity > 0;
+    return InventoryManagerComponent && !InventoryManagerComponent->IsQuickSlotSwitchPending();
 }
 
-void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
+void UROPGA_ItemUse::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
     const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
     const FGameplayEventData* TriggerEventData)
 {
@@ -84,21 +74,16 @@ void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handl
         return;
     }
 
-    /* 발동 시점의 항목을 확정한다 (클라이언트와 서버가 같은 결과를 얻는다) */
-    const UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get());
-    const FROPInventoryEntry* Entry = InventoryManagerComponent ? InventoryManagerComponent->GetActiveEntry(InventoryManagerComponent->GetSelectedQuickSlotGroup()) : nullptr;
-
-    /* 보유한 아이템의 아이템 데이터는 서버와 소유 클라이언트 모두에 이미 로드되어 있다 */
-    const UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(GetAvatarActorFromActorInfo());
-    const UROPItemData* ItemData = (Entry && ItemSubsystem) ? ItemSubsystem->GetItemData(Entry->ItemId) : nullptr;
-    const FROPItemProperty_SlotItem* SlotItemProperty = ItemData ? ItemData->GetItemProperty<FROPItemProperty_SlotItem>() : nullptr;
+    /* 발동 시점의 항목을 확정한다 (클라이언트와 서버가 같은 요청을 받는다) */
+    const FGuid RequestedEntryId = ReadRequestedEntryId(TriggerEventData);
+    const FROPItemProperty_SlotItem* SlotItemProperty = FindUsableSlotItem(ActorInfo, RequestedEntryId);
     if (!SlotItemProperty)
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
         return;
     }
 
-    UsingEntryId = Entry->EntryId;
+    UsingEntryId = RequestedEntryId;
     UsingMode = SlotItemProperty->UseMode;
     bUseApplied = false;
     
@@ -131,7 +116,7 @@ void UROPGA_QuickSlotUse::ActivateAbility(const FGameplayAbilitySpecHandle Handl
     }
 }
 
-void UROPGA_QuickSlotUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
+void UROPGA_ItemUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
     const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo,
     bool bReplicateEndAbility, bool bWasCancelled)
 {
@@ -187,7 +172,7 @@ void UROPGA_QuickSlotUse::EndAbility(const FGameplayAbilitySpecHandle Handle,
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
-void UROPGA_QuickSlotUse::OnNotifyAbilityInput(const FInputActionValue& InputActionValue, const FGameplayTag& InputTag, ETriggerEvent InputTrigger)
+void UROPGA_ItemUse::OnNotifyAbilityInput(const FInputActionValue& InputActionValue, const FGameplayTag& InputTag, ETriggerEvent InputTrigger)
 {
     Super::OnNotifyAbilityInput(InputActionValue, InputTag, InputTrigger);
 
@@ -206,7 +191,88 @@ void UROPGA_QuickSlotUse::OnNotifyAbilityInput(const FInputActionValue& InputAct
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
-void UROPGA_QuickSlotUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotItemProperty)
+void UROPGA_ItemUse::FillActivationEventData(const FGameplayAbilityActorInfo* ActorInfo,
+    FGameplayEventData& EventData) const
+{
+    const UROPInventoryManagerComponent* InventoryManagerComponent = ActorInfo
+        ? UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get()) : nullptr;
+    const FROPInventoryEntry* ActiveEntry = InventoryManagerComponent
+        ? InventoryManagerComponent->GetActiveEntry(InventoryManagerComponent->GetSelectedQuickSlotGroup()) : nullptr;
+    if (!ActiveEntry)
+    {
+        /* 빈 슬롯 : 싣지 않으면 ShouldAbilityRespondToEvent가 거절한다 */
+        return;
+    }
+
+    /* TargetData는 핸들이 소유한다 (핸들이 사라질 때 해제) */
+    FROPGameplayAbilityTargetData_ItemUse* ItemUseData = new FROPGameplayAbilityTargetData_ItemUse();
+    ItemUseData->EntryId = ActiveEntry->EntryId;
+    EventData.TargetData.Add(ItemUseData);
+}
+
+FGuid UROPGA_ItemUse::ReadRequestedEntryId(const FGameplayEventData* EventData)
+{
+    /* 타입이 다른 TargetData는 받지 않는다 */
+    const FGameplayAbilityTargetData* TargetData = EventData ? EventData->TargetData.Get(0) : nullptr;
+    if (!TargetData || TargetData->GetScriptStruct() != FROPGameplayAbilityTargetData_ItemUse::StaticStruct())
+    {
+        return FGuid();
+    }
+
+    return static_cast<const FROPGameplayAbilityTargetData_ItemUse*>(TargetData)->EntryId;
+}
+
+const FROPItemProperty_SlotItem* UROPGA_ItemUse::FindUsableSlotItem(const FGameplayAbilityActorInfo* ActorInfo,
+    const FGuid& EntryId)
+{
+    if (!ActorInfo || !EntryId.IsValid())
+    {
+        return nullptr;
+    }
+
+    /* 클라이언트가 보낸 ID이므로 실제로 가진 항목인지부터 본다. 수량 0으로 남은 항목은 쓸 수 없다 */
+    const UROPInventoryManagerComponent* InventoryManagerComponent =
+        UROPGameplayFunctionLibrary::GetInventoryManagerComponent(ActorInfo->OwnerActor.Get());
+    const FROPInventoryEntry* Entry = InventoryManagerComponent ? InventoryManagerComponent->FindEntry(EntryId) : nullptr;
+    if (!Entry || Entry->Quantity <= 0)
+    {
+        return nullptr;
+    }
+
+    /* 보유한 아이템의 아이템 데이터는 서버와 소유 클라이언트 모두에 이미 로드되어 있다 */
+    const UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(ActorInfo->AvatarActor.Get());
+    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->GetItemData(Entry->ItemId) : nullptr;
+    const FROPItemProperty_SlotItem* SlotItemProperty = ItemData ? ItemData->GetItemProperty<FROPItemProperty_SlotItem>() : nullptr;
+    if (!SlotItemProperty)
+    {
+        return nullptr;
+    }
+
+    /* Hold는 키를 떼야 끝나므로 단축키(장착한 아이템)로만 쓴다 */
+    if (SlotItemProperty->UseMode == EROPItemUseMode::Hold && !Entry->IsEquipped())
+    {
+        return nullptr;
+    }
+
+    /* 이 아이템을 쓸 수 없는 상태 (예 : 비무장 구역의 그라인더) */
+    const UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
+    if (ASC && ASC->HasAnyMatchingGameplayTags(SlotItemProperty->UseBlockedTags))
+    {
+        return nullptr;
+    }
+
+    return SlotItemProperty;
+}
+
+bool UROPGA_ItemUse::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo,
+                                                      const FGameplayEventData* Payload) const
+{
+    return Super::ShouldAbilityRespondToEvent(ActorInfo, Payload)
+        && FindUsableSlotItem(ActorInfo, ReadRequestedEntryId(Payload)) != nullptr;
+
+}
+
+void UROPGA_ItemUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotItemProperty)
 {
     WaitUseItemEvent();
 
@@ -228,7 +294,7 @@ void UROPGA_QuickSlotUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotI
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
-void UROPGA_QuickSlotUse::StartHoldUse(const FROPItemProperty_SlotItem& SlotItemProperty)
+void UROPGA_ItemUse::StartHoldUse(const FROPItemProperty_SlotItem& SlotItemProperty)
 {
     WaitUseItemEvent();
 
@@ -240,7 +306,7 @@ void UROPGA_QuickSlotUse::StartHoldUse(const FROPItemProperty_SlotItem& SlotItem
     }
 }
 
-void UROPGA_QuickSlotUse::BeginHoldEffect()
+void UROPGA_ItemUse::BeginHoldEffect()
 {
     // 이미 아이템 사용 중이라면 건너뜀
     if (bUseApplied)
@@ -256,7 +322,7 @@ void UROPGA_QuickSlotUse::BeginHoldEffect()
     }
 }
 
-bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty, bool bEndOnMontageFinished)
+bool UROPGA_ItemUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty, bool bEndOnMontageFinished)
 {
     /* 아이템이 지정한 이름 우선. 비어 있으면 사용 방식별 기본 이름 */
     const FName DefaultName = (UsingMode == EROPItemUseMode::Hold) ? HoldUseItemMontageName : UseItemMontageName;
@@ -295,7 +361,7 @@ bool UROPGA_QuickSlotUse::PlayUseItemMontage(const FROPItemProperty_SlotItem& Sl
     return true;
 }
 
-UAnimMontage* UROPGA_QuickSlotUse::FindUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty,
+UAnimMontage* UROPGA_ItemUse::FindUseItemMontage(const FROPItemProperty_SlotItem& SlotItemProperty,
     const FName& ActionName)
 {
     /* 1순위 : 현재 무기 ActionGroup (자세별 / 무기 전용 연출) */
@@ -322,7 +388,7 @@ UAnimMontage* UROPGA_QuickSlotUse::FindUseItemMontage(const FROPItemProperty_Slo
     return FindActionMontage(ActionName);
 }
 
-void UROPGA_QuickSlotUse::WaitUseItemEvent()
+void UROPGA_ItemUse::WaitUseItemEvent()
 {
     UAbilityTask_WaitGameplayEvent* WaitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
             this, ROPGameplayTags::Event_Ability_Item_UseItem, nullptr, true, true);
@@ -333,7 +399,7 @@ void UROPGA_QuickSlotUse::WaitUseItemEvent()
     }
 }
 
-void UROPGA_QuickSlotUse::EndHoldEffect(bool bConsume)
+void UROPGA_ItemUse::EndHoldEffect(bool bConsume)
 {
     // 이미 사용 종료된 경우 넘김
     if (!bUseApplied)
@@ -348,7 +414,7 @@ void UROPGA_QuickSlotUse::EndHoldEffect(bool bConsume)
     }
 }
 
-void UROPGA_QuickSlotUse::OnUseItemEvent(FGameplayEventData Payload)
+void UROPGA_ItemUse::OnUseItemEvent(FGameplayEventData Payload)
 {
     bUseEventReceived = true;
 
@@ -371,12 +437,12 @@ void UROPGA_QuickSlotUse::OnUseItemEvent(FGameplayEventData Payload)
     }
 }
 
-void UROPGA_QuickSlotUse::OnUseItemMontageFinished()
+void UROPGA_ItemUse::OnUseItemMontageFinished()
 {
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
-void UROPGA_QuickSlotUse::OnUseItemMontageCancelled()
+void UROPGA_ItemUse::OnUseItemMontageCancelled()
 {
     /* 노티파이 전에 끊기면 효과도 소모도 없다 */
     CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true);

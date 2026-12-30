@@ -44,6 +44,9 @@ class RISEOFP_API AROPPlayerController : public APlayerController
 	GENERATED_BODY()
 
 #pragma region [Member Functions]
+public:
+    AROPPlayerController();
+
 private:
     virtual void SetupInputComponent() override;
     virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
@@ -55,6 +58,9 @@ private:
     virtual void InitPlayerState() override;
     virtual void CleanupPlayerState() override;
     virtual void OnRep_PlayerState() override;
+
+    /* 클라이언트 : 서버가 내보냄. 이유를 남겨 두면 메인 메뉴가 보여 준다 */
+    virtual void ClientWasKicked_Implementation(const FText& KickReason) override;
 #pragma endregion
 
 #pragma region [Target Lock]
@@ -182,6 +188,35 @@ public:
     UFUNCTION(Exec)
     void ROPAddFable(float Amount = 0.f);
 
+    /* 내 리전암 게이지에 더한다 (음수면 뺀다, 0 / 생략이면 가득 채운다). 0 ~ 최대로 잘린다 */
+    UFUNCTION(Exec)
+    void ROPAddLegionGauge(float Amount = 0.f);
+
+    /* 내 무기를 넣거나 꺼낸다 (동작 없이 상태만 바꾼다) */
+    UFUNCTION(Exec)
+    void ROPToggleWeaponSheath();
+
+    /* 아이템을 장착한다. 인벤토리에 없으면 하나 넣고, 그 아이템이 들어갈 수 있는 첫 번째 슬롯에 낀다 (있던 것은 해제).
+       교체 화면이 아직 없는 장비(리전암)를 시험할 때 쓴다. 예 : ROPEquipItem DA_LegionArm_PuppetString */
+    UFUNCTION(Exec)
+    void ROPEquipItem(const FString& ItemAssetName);
+    
+    /* 내 에르고를 더한다 (음수면 뺀다). 예 : ROPAddErgo 5000 */
+    UFUNCTION(Exec)
+    void ROPAddErgo(int32 Amount);
+
+    /*
+     * 강화 요청을 UI와 같은 경로(서버 RPC)로 보낸다. 예 : ROPGrowthUpgrade Vitality 3
+     * StatName = Vitality / Vigor / Capacity / Motivity / Technique / Advance, All이면 여섯 스탯을 한 번에.
+     * Count를 빼면 1. Repeat는 같은 요청을 연달아 보내는 횟수 (중복 요청 시험용, 빼면 1)
+     */
+    UFUNCTION(Exec)
+    void ROPGrowthUpgrade(const FString& StatName, int32 Count = 1, int32 Repeat = 1);
+
+    /* 이 화면(클라이언트)이 알고 있는 레벨, 스탯, 다음 비용, 에르고, 능력치를 출력한다 */
+    UFUNCTION(Exec)
+    void ROPGrowthInfo();
+
     /*
      * FX 시험 : 내 캐릭터 앞에 나이아가라 시스템을 일정 간격으로 반복해서 띄운다 (내 화면에만, 서버로 넘기지 않는다).
      * 게임에 아직 연결되지 않은 FX를 화면으로 볼 때 쓴다. FX의 +X가 나를 향하게 놓는다 (맞은 표면에서 튀어나오는 방향).
@@ -190,6 +225,10 @@ public:
      */
     UFUNCTION(Exec)
     void ROPTestFx(const FString& SystemName, float Interval = 1.5f);
+    
+    /* 위젯 창을 연다 (BP_HUD의 WindowClasses에 등록한 이름). 예 : ROPOpenWindow LevelUp (강화 창) */
+    UFUNCTION(Exec)
+    void ROPOpenWindow(const FString& WindowName);
 
 private:
     /* 클라이언트면 명령을 서버로 넘기고 true를 반환한다 */

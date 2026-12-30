@@ -40,6 +40,9 @@ UROPGA_FallDamage::UROPGA_FallDamage()
     /* 기절·사망 중에는 피해를 받지 않는다 */
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Dead);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Downed);
+
+    /* 비무장 구역(호텔)에서는 떨어져도 피해가 없다. 낙사도 자리만 되돌리고 기절시키지 않는다 */
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Peace);
 }
 
 bool UROPGA_FallDamage::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const

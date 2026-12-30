@@ -27,6 +27,7 @@ UROPGA_SwitchWeapon::UROPGA_SwitchWeapon()
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Action);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_UseAbility);
     ActivationBlockedTags.AddTag(ROPGameplayTags::State_Reaction);
+    ActivationBlockedTags.AddTag(ROPGameplayTags::State_Peace);
    
     /* 조작 중인 클라이언트에서 바로 몽타주를 재생하고 서버가 확정한다 */
     NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::LocalPredicted;

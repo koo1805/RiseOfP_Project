@@ -4,6 +4,7 @@
 #include "AbilitySystem/Abilities/Common/ROPGA_HitReact.h"
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Components/ROPHurtboxComponent.h>
@@ -28,6 +29,10 @@
 #include <GameplayCueManager.h>
 #include <Animation/AnimMontage.h>
 #include <HAL/IConsoleManager.h>
+
+static TAutoConsoleVariable<int32> CVarROPKnockbackDistance(
+    TEXT("ROP.Debug.KnockbackDistance"), 1,
+    TEXT("0 = off (montage movement only), 1 = on (reduced monster montage movement + KnockbackDistance)"));
 
 namespace
 {
@@ -108,6 +113,71 @@ namespace
             || EROPHitMotionType::GuardHitHeavy == HitMotion || EROPHitMotionType::GuardBreak == HitMotion;
     }
 
+    // 넉백 시간이 0인데 거리가 있는 히트의 기본 시간 (초)
+    constexpr float DefaultKnockbackDuration = 0.1f;
+
+    // 몬스터가 맞을 때 피격 몽타주 이동에 곱하는 배율 (원작 값)
+    constexpr float MonsterMontageMoveScale = 0.3f;
+
+    bool IsMonster(const AActor* Actor)
+    {
+        const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Actor);
+        return nullptr != ASC && nullptr != ASC->GetSet<UROPAttributeSetMonster>();
+    }
+
+    // KnockbackDistance로 밀리는 피격인지 (띄워지며 / 내려찍혀 다운은 밀지 않음)
+    bool UsesKnockbackDistance(EROPHitMotionType HitMotion)
+    {
+        switch (HitMotion)
+        {
+        case EROPHitMotionType::Hit:
+        case EROPHitMotionType::KnockbackWeak:
+        case EROPHitMotionType::Knockback:
+        case EROPHitMotionType::KnockbackStrong:
+        case EROPHitMotionType::DownDrag:
+        case EROPHitMotionType::DownAway:
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    // 피격 때 따로 밀어내는 이동 : 공격 위치 -> 대상 방향 x 거리 (음수면 끌어당김). 지금은 몬스터가 맞을 때만
+    void CalculateKnockback(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType HitMotion, FVector& OutKnockback, float& OutDuration)
+    {
+        OutKnockback = FVector::ZeroVector;
+        OutDuration = 0.0f;
+
+        const AActor* Target = HitResult.Target.Get();
+        if (nullptr == Target || nullptr == SkillHitRow || FMath::IsNearlyZero(SkillHitRow->KnockbackDistance)
+            || false == UsesKnockbackDistance(HitMotion) || false == IsMonster(Target))
+        {
+            return;
+        }
+
+        // 거리 배율 : 때린 무기나 리전암의 값
+        float Ratio = 1.0f;
+        if (EROPHitSource::LegionArm == HitResult.HitSource)
+        {
+            if (const FROPItemProperty_LegionArm* LegionArmProperty = UROPGameplayFunctionLibrary::GetEquippedLegionArmProperty(HitResult.Attacker.Get()))
+            {
+                Ratio = LegionArmProperty->KnockbackDistanceRatio;
+            }
+        }
+        else if (const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get()))
+        {
+            Ratio = WeaponProperty->KnockbackDistanceRatio;
+        }
+
+        FVector AttackOrigin;
+        const FVector Direction = HitResult.GetAttackOrigin(AttackOrigin)
+            ? (Target->GetActorLocation() - AttackOrigin).GetSafeNormal2D()
+            : (-HitResult.DirectionToAttack).GetSafeNormal2D();
+
+        OutKnockback = Direction * SkillHitRow->KnockbackDistance * Ratio;
+        OutDuration = SkillHitRow->KnockbackDuration > 0.0f ? SkillHitRow->KnockbackDuration : DefaultKnockbackDuration;
+    }
+
     // 날아가는 다운(Away/Up) 몽타주 구간 : Intro -> Loop(공중 반복) -> Lying
     const FName DownLoopSectionName(TEXT("Loop"));
     const FName DownLyingSectionName(TEXT("Lying"));
@@ -161,7 +231,12 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
     EROPHitMotionType HitMotion = EROPHitMotionType::Hit;
     ELOPDirection HitDirection = ELOPDirection::Front;
 
-    float ReactDuration = 0.0f;
+    ReactDuration = 0.0f;
+
+    ReactKnockbackScale = 1.0f;
+    ReactKnockback = FVector::ZeroVector;
+    ReactKnockbackDuration = 0.0f;
+    ReactStartLocation = GetAvatarActorFromActorInfo() ? GetAvatarActorFromActorInfo()->GetActorLocation() : FVector::ZeroVector;
 
     /*
     if (nullptr != TriggerEventData)
@@ -175,6 +250,9 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         HitMotion = HitContext->HitReactMotion;
         HitDirection = HitContext->HitReactDirection;
         ReactDuration = HitContext->HitReactDuration;
+        ReactKnockbackScale = HitContext->HitReactKnockbackScale;
+        ReactKnockback = HitContext->HitReactKnockback;
+        ReactKnockbackDuration = HitContext->HitReactKnockbackDuration;
     }
     else
     {
@@ -203,6 +281,85 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
         return;
     }
 
+    ReactMontage = HitMontage;
+    ReactActionName = ActionName;
+    ReactMotion = HitMotion;
+
+    if (false == WaitForWireFlyStop())
+    {
+        StartHitReact();
+    }
+}
+
+bool UROPGA_HitReact::WaitForWireFlyStop()
+{
+    UROPCharacterMovementComponent* Movement = CurrentActorInfo ? Cast<UROPCharacterMovementComponent>(CurrentActorInfo->MovementComponent.Get()) : nullptr;
+    if (nullptr == Movement || false == HasAuthority(&CurrentActivationInfo) || IsLocallyControlled()
+        || false == Movement->IsServerWireFlyExpected() || Movement->HasServerReactionInput())
+    {
+        return false;
+    }
+
+    ServerReactionInputHandle = Movement->OnServerReactionInputStarted.AddUObject(this, &ThisClass::OnServerReactionInputStarted);
+
+    if (UAbilityTask_WaitDelay* TimeoutTask = UAbilityTask_WaitDelay::WaitDelay(this, WireFlyHitMaxWaitTime))
+    {
+        TimeoutTask->OnFinish.AddDynamic(this, &ThisClass::OnWireFlyWaitTimeout);
+        TimeoutTask->ReadyForActivation();
+    }
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Wait : %s (Server, wire fly)"), *GetNameSafe(GetAvatarActorFromActorInfo()));
+    }
+    return true;
+}
+
+void UROPGA_HitReact::OnServerReactionInputStarted()
+{
+    if (false == ServerReactionInputHandle.IsValid())
+    {
+        return;
+    }
+
+    UnbindServerReactionInput();
+
+    if (IsHitReactDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact Begin : %s (Server, after wire fly)"), *GetNameSafe(GetAvatarActorFromActorInfo()));
+    }
+    StartHitReact();
+}
+
+void UROPGA_HitReact::OnWireFlyWaitTimeout()
+{
+    // 이미 시작했으면 연결이 풀려 있어 아무것도 하지 않음
+    OnServerReactionInputStarted();
+}
+
+void UROPGA_HitReact::UnbindServerReactionInput()
+{
+    if (false == ServerReactionInputHandle.IsValid())
+    {
+        return;
+    }
+
+    if (UROPCharacterMovementComponent* Movement = CurrentActorInfo ? Cast<UROPCharacterMovementComponent>(CurrentActorInfo->MovementComponent.Get()) : nullptr)
+    {
+        Movement->OnServerReactionInputStarted.Remove(ServerReactionInputHandle);
+    }
+    ServerReactionInputHandle.Reset();
+}
+
+void UROPGA_HitReact::StartHitReact()
+{
+    const FGameplayAbilitySpecHandle Handle = CurrentSpecHandle;
+    const FGameplayAbilityActorInfo* ActorInfo = CurrentActorInfo;
+    const FGameplayAbilityActivationInfo ActivationInfo = CurrentActivationInfo;
+    UAnimMontage* HitMontage = ReactMontage;
+    const FName ActionName = ReactActionName;
+    const EROPHitMotionType HitMotion = ReactMotion;
+
     // 가드 피격 : 이동 정지 + 가드 유지
     BeginGuardReact(HitMotion);
 
@@ -223,6 +380,13 @@ void UROPGA_HitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, c
 
     // 다운 모션이면 넘어짐 -> 누워 있기 -> 일어나기 (누워 있기/일어나기 몽타주가 등록돼 있을 때만, 없으면 넘어짐만)
     const bool bDownStages = SetupDownStages(HitMotion, ActionName);
+
+    // 피격 몽타주의 밀려나는 거리 배율 : 첫 이동부터 적용되게 재생 전에 정함
+    if (UROPCharacterMovementComponent* Movement = ActorInfo ? Cast<UROPCharacterMovementComponent>(ActorInfo->MovementComponent.Get()) : nullptr)
+    {
+        Movement->SetHitReactRootMotionScale(HitMontage, ReactKnockbackScale);
+        Movement->SetHitReactKnockback(ReactKnockback, ReactKnockbackDuration);
+    }
 
     // 서버(다른 클라이언트로 복제)와 조작 중인 클라이언트(본인 화면)에서 각각 재생
     UAbilityTask_PlayMontageAndWait* MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, HitMontage);
@@ -284,9 +448,11 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
 {
     if (IsHitReactDebugEnabled())
     {
-        UE_LOG(LogROPAbility, Log, TEXT("HitReact End : %s (%s, Cancelled : %d)"),
-            *GetNameSafe(GetAvatarActorFromActorInfo()),
-            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"), bWasCancelled ? 1 : 0);
+        const AActor* Avatar = GetAvatarActorFromActorInfo();
+        UE_LOG(LogROPAbility, Log, TEXT("HitReact End : %s (%s, Cancelled : %d, Scale : %.2f, Knockback : %.0f cm, Moved : %.0f cm)"),
+            *GetNameSafe(Avatar),
+            HasAuthority(&ActivationInfo) ? TEXT("Server") : TEXT("Client"), bWasCancelled ? 1 : 0,
+            ReactKnockbackScale, ReactKnockback.Size2D(), Avatar ? FVector::Dist2D(ReactStartLocation, Avatar->GetActorLocation()) : 0.0f);
     }
 
     if (IsEndAbilityValid(Handle, ActorInfo))
@@ -297,6 +463,13 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
         }
         GuardInputTagHandle.Reset();
         InputWindowTask = nullptr;
+        UnbindServerReactionInput();
+        ReactMontage = nullptr;
+
+        if (UROPCharacterMovementComponent* Movement = ActorInfo ? Cast<UROPCharacterMovementComponent>(ActorInfo->MovementComponent.Get()) : nullptr)
+        {
+            Movement->ClearHitReactRootMotionScale();
+        }
 
         EndGuardReact();
         SetDownTag(false);
@@ -412,9 +585,16 @@ float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, cons
 
     // 공격자 강인도 공격력 : 몬스터는 항상 깨짐 / 플레이어는 들고 있는 무기의 ToughPower (무기가 없으면 1)
     const UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Attacker.Get());
-    if (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>())
+    if (HitResult.bMonsterProjectile || (nullptr != AttackerASC && nullptr != AttackerASC->GetSet<UROPAttributeSetMonster>()))
     {
         return AlwaysBreakToughDamage;
+    }
+
+    // 리전암으로 때렸으면 들고 있는 무기가 아니라 장착한 리전암의 ToughPower
+    if (EROPHitSource::LegionArm == HitResult.HitSource)
+    {
+        const FROPItemProperty_LegionArm* LegionArmProperty = UROPGameplayFunctionLibrary::GetEquippedLegionArmProperty(HitResult.Attacker.Get());
+        return Ratio * ((nullptr != LegionArmProperty) ? LegionArmProperty->ToughPower : 1.f);
     }
 
     const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get());
@@ -533,12 +713,7 @@ void UROPGA_HitReact::ExecuteHitCue(const FROPHitResult& HitResult, const FROPSk
     }
 
     FGameplayCueParameters CueParameters;
-    CueParameters.Instigator = HitResult.Attacker.Get();
-    CueParameters.EffectCauser = HitResult.Attacker.Get();
-
-    // FX : 조건만 보낸다 (어느 FX를 띄울지는 각 클라이언트가 고름) -> 맞은 지점 / 공격 쪽 방향 / 세기 / 공격 종류
-    CueParameters.Location = HitResult.ImpactPoint;
-    CueParameters.Normal = HitResult.DirectionToAttack;
+    HitResult.SetCueParameters(CueParameters);
 
     if (bPlayFx)
     {
@@ -928,7 +1103,18 @@ void UROPGA_HitReact::SendHitReactEvent(const FROPHitResult& HitResult, const FR
     Payload.Instigator = HitResult.Attacker.Get();
     Payload.Target = Target;
     //Payload.EventMagnitude = PackHitReact(HitMotion, HitDirection);
-    Payload.ContextHandle = MakeHitReactContext(HitMotion, HitDirection);
+    Payload.ContextHandle = MakeHitReactContext(HitMotion, HitDirection, 0.0f, SkillHitRow ? SkillHitRow->KnockbackScale : 1.0f);
+
+    // 밀리는 거리 = 몽타주 이동 x KnockbackScale (몬스터는 0.3배) + KnockbackDistance
+    FROPGameplayEffectContext* HitContext = FROPGameplayEffectContext::Get(Payload.ContextHandle);
+    if (HitContext && CVarROPKnockbackDistance.GetValueOnGameThread() != 0)
+    {
+        if (IsMonster(Target))
+        {
+            HitContext->HitReactKnockbackScale *= MonsterMontageMoveScale;
+        }
+        CalculateKnockback(HitResult, SkillHitRow, HitMotion, HitContext->HitReactKnockback, HitContext->HitReactKnockbackDuration);
+    }
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, Payload.EventTag, Payload);
 }
@@ -1079,7 +1265,7 @@ void UROPGA_HitReact::SendObjectRepulseEvent(AActor* Attacker, const AActor* Hit
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Attacker, Payload.EventTag, Payload);
 }
 
-FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration)
+FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration, float KnockbackScale)
 {
     FGameplayEffectContextHandle ContextHandle(UAbilitySystemGlobals::Get().AllocGameplayEffectContext());
 
@@ -1088,6 +1274,7 @@ FGameplayEffectContextHandle UROPGA_HitReact::MakeHitReactContext(EROPHitMotionT
         ROPContext->HitReactMotion = HitMotion;
         ROPContext->HitReactDirection = HitDirection;
         ROPContext->HitReactDuration = Duration;
+        ROPContext->HitReactKnockbackScale = KnockbackScale;
     }
 
     return ContextHandle;
