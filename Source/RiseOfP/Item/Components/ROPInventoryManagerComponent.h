@@ -97,9 +97,6 @@ public:
     /* 아이템 여러 개를 추가하고, 실제로 추가된 것만 소유 클라이언트에 알린다 (드랍 직접 지급, 픽업)
      * 획득 알림이 필요 없는 추가(초기 아이템 등)는 AddItem을 쓴다 */
     bool GrantItems(const TArray<FROPDropItem>& Items);
-    
-    /* 서버 : 하나라도 받을 수 있는 아이템이 있는지. 인벤토리는 바꾸지 않는다 (판단 기준은 AddItem과 같아야 한다) */
-    bool CanGrantAnyItem(const TArray<FROPDropItem>& Items) const;
 
     /* 항목 수량 감소. 실제로 줄어든 수량 반환
      * 0이 되면 창고 수량이 남아 있거나 기본 아이템이면 수량 0으로 유지(장착도 유지),
@@ -127,9 +124,6 @@ public:
     
     /* 퀵슬롯 그룹을 전환 Upper와 Lower간 전환, 같은 그룹 내이면 다음 슬롯으로 전환(ex. Upper.1 -> Upper.2) */
     bool SwitchQuickSlotGroup(const FGameplayTag& GroupTag);
-    
-    /* 맵 이동 : 이전 PlayerState의 인벤토리(보유 / 장착 / 활성 슬롯)를 이어받는다 */
-    void CopyFrom(const UROPInventoryManagerComponent* Other);
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -215,9 +209,6 @@ public:
 private:
     bool HasAuthority() const;
 
-    /* 창(가방 / 장비)에서 온 장착, 해제 요청을 받는 슬롯인지. 리전 암은 호텔의 공작 기계에서만 바꾸므로 받지 않는다 (UROPGA_UseLegionArmMachine) */
-    bool AcceptsSlotRequest(const FGameplayTag& SlotTag) const;
-
     /* 초기 보유 / 장착 아이템 구성 (서버) */
     void InitializeStartingItems();
 
@@ -268,12 +259,6 @@ private:
     
     /* 퀵슬롯에서 빠진 수량 0 항목 정리 (창고 수량이 있거나 기본 아이템이면 남는다) */
     void RemoveDepletedEntry(const FGuid EntryId);
-    
-    /* 보관해 둔 이전 맵의 인벤토리로 교체 (서버) */
-    void RestoreTravelInventory();
-    
-    /* 보관함 수량을 꺼내 가방을 최대 수량까지 채운다 (서버) */
-    void RefillFromStorage();
 
 private:
     UFUNCTION()
@@ -315,13 +300,6 @@ private:
        같은 프레임에 바뀐 ActiveSlots와 함께 도착한다 */
     UPROPERTY(ReplicatedUsing = OnRep_QuickSlotRequestId)
     uint8 QuickSlotRequestId = 0;
-    
-    /* 이전 맵에서 넘어온 값. 복원하면 비운다 */
-    UPROPERTY(Transient)
-    TArray<FROPInventoryEntry> TravelEntries;
-
-    UPROPERTY(Transient)
-    TArray<FROPActiveEquipmentSlot> TravelActiveSlots;
 
 private:
     /* 사용할 장비 슬롯 목록. 같은 묶음 안에서는 여기 적힌 순서가 슬롯 전환 순서가 된다 */
@@ -356,6 +334,4 @@ private:
     /* 소유 클라이언트 : 마지막으로 보낸 요청 번호 / 묶음 안 슬롯 전환 응답 대기 */
     uint8 LastQuickSlotRequestId = 0;
     bool bQuickSlotSwitchPending = false;
-    
-    bool bHasTravelInventory = false;
 };

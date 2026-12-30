@@ -418,44 +418,6 @@ TSharedPtr<FJsonObject> UROPMontageImportLibrary::LoadFModelMontageProperties(co
 	return nullptr;
 }
 
-FString UROPMontageImportLibrary::AppendHoldSection(UAnimMontage* M, FName SectionName, float AnimStart, float AnimEnd, int32 LoopCount)
-{
-	if (!M || M->SlotAnimTracks.Num() != 1 || M->SlotAnimTracks[0].AnimTrack.AnimSegments.IsEmpty())
-	{
-		return TEXT("skip: needs a montage with one slot and a segment");
-	}
-	if (M->IsValidSectionName(SectionName))
-	{
-		return FString::Printf(TEXT("same %s"), *M->GetName());
-	}
-
-	const float OldLength = M->GetPlayLength();
-	TArray<FAnimSegment>& Segments = M->SlotAnimTracks[0].AnimTrack.AnimSegments;
-	FAnimSegment Segment = Segments.Last();
-	if (!Segment.GetAnimReference() || AnimEnd > Segment.GetAnimReference()->GetPlayLength() + 1e-3f || AnimEnd <= AnimStart || LoopCount < 1)
-	{
-		return FString::Printf(TEXT("skip %s: bad range"), *M->GetName());
-	}
-
-	M->Modify();
-	Segment.StartPos = OldLength;
-	Segment.AnimStartTime = AnimStart;
-	Segment.AnimEndTime = AnimEnd;
-	Segment.LoopingCount = LoopCount;
-	Segments.Add(Segment);
-	const float NewLength = OldLength + Segment.GetLength();
-	M->SetCompositeLength(NewLength);
-
-	const int32 SectionIndex = M->AddAnimCompositeSection(SectionName, OldLength);
-	if (M->CompositeSections.IsValidIndex(SectionIndex))
-	{
-		M->CompositeSections[SectionIndex].NextSectionName = NAME_None;
-	}
-	M->PostEditChange();
-	M->MarkPackageDirty();
-	return FString::Printf(TEXT("added %s to %s: %.3f -> %.3f"), *SectionName.ToString(), *M->GetName(), OldLength, M->GetPlayLength());
-}
-
 FString UROPMontageImportLibrary::SyncMontageSegmentsFromFModel(UAnimMontage* M, bool bApply)
 {
 	using namespace ROPMontage;

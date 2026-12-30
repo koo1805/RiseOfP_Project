@@ -4,9 +4,7 @@
 #include <Components/VerticalBox.h>
 #include <Engine/GameInstance.h>
 #include <Engine/World.h>
-#include <Kismet/GameplayStatics.h>
 #include <MVVMGameSubsystem.h>
-#include <Sound/SoundBase.h>
 #include <TimerManager.h>
 #include <Types/MVVMViewModelCollection.h>
 #include <Types/MVVMViewModelContext.h>
@@ -75,14 +73,6 @@ void UROPWidgetItemAcquiredPopup::UnbindViewModel()
 
 void UROPWidgetItemAcquiredPopup::HandleItemAcquired(const FROPAcquiredItemInfo& Info)
 {
-    /* 같이 얻은 묶음의 첫 아이템에서만 소리를 낸다 (나머지는 대기열·표시 간격 타이머가 살아 있다) */
-    const UWorld* World = GetWorld();
-    const bool bFirstOfBatch = PendingItems.IsEmpty() && World && !World->GetTimerManager().IsTimerActive(ShowIntervalHandle);
-    if (bFirstOfBatch && AcquiredSound)
-    {
-        UGameplayStatics::PlaySound2D(this, AcquiredSound);
-    }
-
     PendingItems.Add(Info);
     ShowNext();
 }

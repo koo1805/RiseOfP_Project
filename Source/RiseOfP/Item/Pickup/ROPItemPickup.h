@@ -42,28 +42,12 @@ protected:
 public:
     /* 서버 : 담을 아이템 지정 (스폰 직후) */
     void SetItems(const TArray<FROPDropItem>& InItems) { Items = InItems; }
-    
-    /* 서버 : 줍기 시작. 먼저 부른 한 명만 true. 모두에게서 픽업이 사라지고 다른 플레이어는 상호작용할 수 없다 */
-    bool TryClaim(AActor* Interactor);
-
-    /* 서버 : 줍지 못하고 끝났을 때 선점을 풀어 픽업을 다시 보이게 한다. 선점한 본인이 아니면 무시 */
-    void ReleaseClaim(const AActor* Interactor);
 
     /* 서버 : 상호작용한 플레이어에게 준다. 하나라도 받았으면 픽업을 없애고 true, 하나도 못 받았으면 남기고 false */
     bool TryGiveItems(const AActor* Interactor);
     
 private:
-    UFUNCTION()
-    void OnRep_Claimed();
-
-    /* 줍는 중에 플레이어가 사라졌을 때 (접속 종료 등) */
-    UFUNCTION()
-    void HandleClaimerDestroyed(AActor* DestroyedActor);
-    
-private:
     void PlayLoopEffect();
-    void PlayEndEffect() const;
-    void SpawnAttachedEffect(UNiagaraSystem* Effect) const;
 
 protected:
     /* 안내 문구의 {Name}에 들어갈 이름 */
@@ -100,11 +84,4 @@ private:
     /* 떨어진 서버 시각. 늦게 본 클라이언트가 StartEffect를 건너뛰는 데 쓴다 */
     UPROPERTY(Replicated)
     float DropServerTime = 0.f;
-    
-    /* 누군가 줍는 중 */
-    UPROPERTY(ReplicatedUsing = OnRep_Claimed)
-    bool bClaimed = false;
-
-    /* 서버 전용 : 줍는 중인 플레이어 */
-    TWeakObjectPtr<AActor> Claimer;
 };

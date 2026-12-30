@@ -100,16 +100,6 @@ private:
     /* 행동 불능(기절·사망) 상태면 회전하지 않는다 (컨트롤러 방향·이동 방향·잠금 대상 모두) */
     virtual void PhysicsRotation(float DeltaTime) override;
 
-    /* 줄에 끌려 날아가다 벽에 막히면 벽을 타고 미끄러지지 않고 그 자리에서 멈춘다 (원작과 같음) */
-    virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.f, const FVector& MoveDelta = FVector::ZeroVector) override;
-    virtual FVector ComputeSlideVector(const FVector& Delta, const float Time, const FVector& Normal, const FHitResult& Hit) const override;
-
-    /* 다른 플레이어의 화면에서 이번 프레임만큼 움직인다. 날아가는 캐릭터가 도착점을 지나치지 않게 한다 */
-    virtual void MoveSmooth(const FVector& InVelocity, const float DeltaSeconds, FStepDownResult* OutStepDownResult = nullptr) override;
-
-    /* 피격 넉백 거리를 이번 이동의 몽타주 루트 모션에 더한다 */
-    virtual void TickCharacterPose(float DeltaTime) override;
-
     /**
      * 공중 조작 (낙하 중 이동 입력이 속도를 바꾸는 정도).
      * 떨어지는 속도가 "MinFallingHeightFromFloor만큼 떨어졌을 때의 속도"를 넘으면 조작을 0으로 한다.
@@ -223,54 +213,6 @@ public:
     /* 서버 : 지금 처리하는(마지막으로 처리한) 원격 플레이어 이동에 Reaction 입력 플래그가 실려 있는지 */
     FORCEINLINE bool HasServerReactionInput() const { return bServerPrevReactionInput; }
 
-    /* 서버 : 원격 플레이어의 이동 패킷에 WireFly 입력 플래그가 처음 실린 이동을 처리하기 직전. 이때 시작한 이동은 그 이동부터 적용된다 */
-    FSimpleMulticastDelegate OnServerWireFlyInputStarted;
-
-    /**
-     * 줄에 끌려 날아가기 (UROPAbilityTask_WireFly)
-     *  - Begin : 이동을 적용한다. 조작 중인 머신은 다음 이동부터 날아가는 중이라는 표시(WireFly 입력 플래그)를 싣는다.
-     *            EndLocation은 도착할 때의 캡슐 중심이고, 서버가 다른 플레이어의 화면에 알린다.
-     *  - End   : 그 자리에서 멈춘다. 조작 중인 머신이 부르고, 서버는 표시가 빠진 이동을 처리하기 직전에 스스로 부른다.
-     */
-    void BeginWireFly(const TSharedPtr<FRootMotionSource>& FlyForce, const FVector& EndLocation);
-    void EndWireFly();
-
-    /* 날아가는 중인지. 다른 플레이어의 화면에서도 쓸 수 있다 */
-    bool IsWireFlying();
-
-    /* 이번 날아가기에서 벽이나 턱에 막혔는지 (조작 중인 머신) */
-    FORCEINLINE bool IsWireFlyBlocked() const { return bWireFlyBlocked; }
-
-    /**
-     * 서버 : 원격 플레이어가 곧 날아가거나 날아가는 중인지.
-     * 이때 맞으면 서버는 클라이언트가 멈춘 이동까지 기다렸다가 피격 동작을 시작한다 (UROPGA_HitReact).
-     * 바로 멈추면 클라이언트가 이미 앞서 날아간 만큼(35 m/s x 왕복 지연) 뒤로 당겨진다.
-     */
-    FORCEINLINE bool IsServerWireFlyExpected() const { return bServerWireFlyPending || bServerPrevWireFlyInput || bServerPrevWireSmashInput; }
-    FORCEINLINE void SetServerWireFlyPending(bool bPending) { bServerWireFlyPending = bPending; }
-
-    /* 서버 : 원격 플레이어의 이동 패킷에 WireSmash 입력 플래그가 처음 실린 이동을 처리하기 직전 */
-    FSimpleMulticastDelegate OnServerWireSmashInputStarted;
-
-    /**
-     * 점프 스매시로 뜨기 (UROPGA_PuppetString)
-     *  - Begin : 다음 이동부터 비행 모드로 계산해 몽타주 루트 모션의 높이 이동을 따른다.
-     *            조작 중인 머신이 떠 있는 동안 이동마다 표시(WireSmash 입력 플래그)를 싣고, 몽타주가 FallTime을 지나면 뺀다. 서버는 표시를 따른다.
-     *  - End   : 동작이 끝나거나 끊겼다. 아직 떠 있으면 그 자리에서 떨어진다.
-     */
-    void BeginWireSmash(const UAnimMontage* Montage, float FallTime);
-    void EndWireSmash();
-
-    /**
-     * 피격 몽타주의 루트 모션 이동 배율 (UROPGA_HitReact, 서버와 조작 중인 클라이언트가 각자 부른다).
-     * 이 몽타주가 루트 모션을 내는 동안에만 곱한다. 몽타주의 "Root Motion Scale (ROP)" 구간 배율과도 곱해진다.
-     */
-    void SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale);
-    void ClearHitReactRootMotionScale();
-
-    /* 피격 몽타주가 재생되는 동안 Knockback(월드, cm)만큼 Duration 동안 밀어낸다. SetHitReactRootMotionScale 다음에 부른다 */
-    void SetHitReactKnockback(const FVector& Knockback, float Duration);
-
 private:
     /* MoveAutonomous에서 이동 입력에 대한 플래그 갱신 */
     void OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData);
@@ -331,15 +273,6 @@ private:
      * 다른 클라이언트의 화면(SimulatedProxy)은 엔진이 이 값을 복제해 주므로 건드리지 않는다.
      */
     void UpdateAnimRootMotionTranslationScale();
-
-    /* 조작 중인 머신 : 이번 이동에 점프 스매시로 떠 있는 표시를 실을지 정한다 */
-    void UpdateWireSmashInput();
-
-    /* 이번 이동의 표시에 맞게 비행 모드로 바꾸거나 떨어지게 한다 (서버, 조작 중인 머신, 재실행) */
-    void UpdateWireSmashMode(float DeltaSeconds);
-
-    /* 지금 루트 모션을 내는 몽타주가 점프 스매시의 몽타주면 그 재생 정보. 끊겼으면 nullptr */
-    const FAnimMontageInstance* GetWireSmashMontageInstance() const;
 
     /**
      * 낙하 추적 (이동 하나가 끝날 때마다, 조작 중인 머신과 서버. 보정 후 재실행과 다른 클라이언트의 화면은 제외).
@@ -408,11 +341,6 @@ private:
     /* 이동 상태 플래그(실제 상태). 서버 -> 다른 클라이언트(SimulatedProxy)로 복제된다. */
     UPROPERTY(Replicated)
     EROPMovementStateFlags MovementStateFlags = EROPMovementStateFlags::None;
-
-    /* 줄에 끌려 날아가는 동안의 도착점 (캡슐 중심, 0이면 날아가는 중이 아님). 서버 -> 다른 클라이언트(SimulatedProxy)로 복제된다.
-       그 화면은 새 위치를 받기 전까지 마지막 속도로 계속 밀고 나가므로, 도착점을 모르면 1m 넘게 지나쳤다가 돌아온다 */
-    UPROPERTY(Replicated)
-    FVector_NetQuantize10 WireFlyEndLocation = FVector::ZeroVector;
 
     /* 마지막으로 실제 질주 이동을 한 월드 시각 (조작 중인 클라이언트와 서버 각자, 음수 = 없음) */
     double LastSprintMoveTime = -1.0;
@@ -543,9 +471,6 @@ private:
     /* 위 상태 태그가 마지막으로 붙어 있던 시각 (서버 월드 시간, 음수 = 없음). ServerExceedsAllowablePositionError가 갱신한다 */
     double LastServerDrivenMotionTime = -1.0;
 
-    /* 줄에 끌려 날아가던 마지막 시각 (서버). 내려서는 순간의 이동 모드 차이를 받아들이는 데 쓴다 */
-    double LastServerWireFlyTime = -1.0;
-
     /* 피격 중(State.Reaction.Hit) 한 번에 받아들이는 위치 차이(cm)
     * 끌려가는 다운(Down_Drag)은 이동 한 번에 약 40cm를 움직여서 공격용 허용 거리(30)로는 거절된다 (2026-12-22 측정)
     * 누적 상한은 AttackClientPositionBudget을 같이 쓴다
@@ -555,35 +480,6 @@ private:
 
     /* 서버 : 직전에 처리한 원격 플레이어 이동의 Reaction 입력 플래그 */
     bool bServerPrevReactionInput = false;
-
-    /* 서버 : 직전에 처리한 원격 플레이어 이동의 WireFly 입력 플래그 */
-    bool bServerPrevWireFlyInput = false;
-
-    /* 서버 : 날아가는 동작은 시작했고 출발 표시를 기다리는 중 */
-    bool bServerWireFlyPending = false;
-
-    /* 지금 날아가기에 쓰는 Root Motion Source (없으면 0), 막혔는지 */
-    uint16 WireFlySourceID = 0;
-    bool bWireFlyBlocked = false;
-
-    /* 서버 : 직전에 처리한 원격 플레이어 이동의 WireSmash 입력 플래그 */
-    bool bServerPrevWireSmashInput = false;
-
-    /* 점프 스매시 중인지, 그 몽타주와 떨어지기 시작하는 위치 */
-    bool bWireSmashing = false;
-    TWeakObjectPtr<const UAnimMontage> WireSmashMontage;
-    float WireSmashFallTime = 0.f;
-
-    /* 내려찍기 시작한 뒤 이만큼(초)은 낙하로 치지 않는다. 바닥에 닿기 전에 낙하 Ability가 동작을 끊지 않게 한다 */
-    float WireSmashFallGraceTime = 0.f;
-
-    /* 피격 몽타주와 그 루트 모션 이동 배율 */
-    TWeakObjectPtr<const UAnimMontage> HitReactScaleMontage;
-    float HitReactRootMotionScale = 1.f;
-
-    /* 피격 넉백 : 속도(월드, cm/s)와 남은 시간(초) */
-    FVector HitReactKnockbackVelocity = FVector::ZeroVector;
-    float HitReactKnockbackTimeRemaining = 0.f;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

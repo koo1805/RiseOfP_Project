@@ -292,17 +292,6 @@ int32 AROPMonsterBase::GetPassiveAllyCount() const
     const FROPMonsterStatData* StatData = InitialStatData.StatDataTableHandle.GetRow<FROPMonsterStatData>(TEXT("GetPassiveAllyCount"));
     return StatData ? StatData->PassiveAllyCount : 0;
 }
-
-bool AROPMonsterBase::CanBeWirePulled() const
-{
-    if (InitialStatData.StatDataTableHandle.IsNull())
-    {
-        return false;
-    }
-
-    const FROPMonsterStatData* StatData = InitialStatData.StatDataTableHandle.GetRow<FROPMonsterStatData>(TEXT("CanBeWirePulled"));
-    return StatData && StatData->bCanBeWirePulled;
-}
 #pragma endregion
 
 #pragma region[Target Lock]

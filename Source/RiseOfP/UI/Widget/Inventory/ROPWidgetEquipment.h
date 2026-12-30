@@ -143,12 +143,6 @@ private:
 #pragma endregion
 
     void HandleBackClicked();
-    
-    /* ESC 메뉴에서 연 경우 : 그 슬롯의 목록부터 보인다. 열었으면 true */
-    bool TryBeginQuickSelect();
-
-    /* 슬롯 칸이 들어 있는 탭 번호 (없으면 INDEX_NONE) */
-    int32 FindTabOfSlot(const FGameplayTag& SlotTag) const;
 
 protected:
 #pragma region [SelectItem-Variables]
@@ -245,8 +239,4 @@ private:
     /* 후보 목록 - 소모품 중에서도 하위 태그가 존재 (ex. 기본 아이템, 투척물, ...) */
     UPROPERTY(Transient)
     TArray<FROPCandidateSection> CandidateSections;
-    
-private:
-    /* ESC 메뉴에서 연 창인지. 장착하거나 뒤로 가면 슬롯 보기 대신 창을 닫는다 */
-    bool bQuickSelect = false;
 };

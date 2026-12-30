@@ -3,9 +3,6 @@
 #pragma once
 
 #include <CoreMinimal.h>
-#include <AI/Defines/ROPAIEnums.h>
-#include <GameplayTagContainer.h>
-#include <BehaviorTree/BehaviorTreeTypes.h>
 #include "ROPAIStructs.generated.h"
 
 class UAnimMontage;
@@ -98,82 +95,4 @@ struct FROPAINaviRequest
 
     /* 도착 반경 */
     float AcceptanceRadius = 0.f;
-};
-
-/*
-* 블랙보드 값 정보
-*/
-USTRUCT(BlueprintType)
-struct FROPBlackboardValue
-{
-    GENERATED_BODY()
-
-public:
-    UPROPERTY(EditAnywhere)
-    EROPBBType Type = EROPBBType::Bool;
-
-    UPROPERTY(EditAnywhere)
-    FBlackboardKeySelector BlackboardKey;
-
-    UPROPERTY(EditAnywhere, Category = "BB",
-        meta = (
-            Categories = "TypeValue",
-            EditCondition =
-            "Type == EROPBBType::Bool",
-            EditConditionHides
-            ))
-    bool BoolValue = false;
-
-    UPROPERTY(EditAnywhere, Category = "BB",
-        meta = (
-            Categories = "TypeValue",
-            EditCondition =
-            "Type == EROPBBType::Int",
-            EditConditionHides
-            ))
-    int32 IntValue = 0;
-
-    UPROPERTY(EditAnywhere, Category = "BB",
-        meta = (
-            Categories = "TypeValue",
-            EditCondition =
-            "Type == EROPBBType::Float",
-            EditConditionHides
-            ))
-    float FloatValue = 0.f;
-};
-
-/* 
-* 타이머 구조체 
-*/
-USTRUCT(BlueprintType)
-struct FROPTimerSetting
-{
-    GENERATED_BODY()
-
-public:
-    UPROPERTY(EditAnywhere)
-    FName TimerName;
-
-    UPROPERTY(EditAnywhere)
-    float MinTime = 0.f;
-
-    UPROPERTY(EditAnywhere)
-    float MaxTime = 0.f;
-};
-
-/* 
-* 태그 존재 시 설정할 타이머 조합
-*/
-USTRUCT(BlueprintType)
-struct FROPStateTimerRule
-{
-    GENERATED_BODY()
-public:
-    UPROPERTY(EditAnywhere, meta = (Category = "State"))
-    TArray<FROPTimerSetting> Timers;
-
-    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (Categories = "State"))
-    FGameplayTag StateTimerRestartTag;
-
 };

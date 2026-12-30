@@ -22,12 +22,10 @@ class UROPInteractorComponent;
 class UROPHeadTagComponent;
 class AROPGameStateBase;
 class AROPHUD;
-class AROPPlayerCameraManager;
 class USkeletalMeshComponent;
 struct FAnimNotifyEventReference;
 struct FROPItemProperty_Weapon;
 struct FROPItemProperty_WeaponInfo;
-struct FROPItemProperty_LegionArm;
 
 /**
  * 게임플레이 시스템에서 공통으로 사용하는 유틸리티 함수 라이브러리
@@ -55,9 +53,6 @@ public:
 
     /* 지금 든 무기의 정보 속성 (가드 감소율 등). 없으면 nullptr (C++ 전용) */
     static const FROPItemProperty_WeaponInfo* GetEquippedWeaponInfo(const AActor* Actor);
-
-    /* 지금 장착한 리전암의 속성 (동작 데이터, 공격력). 없거나 아이템 데이터가 아직 로드되지 않았으면 nullptr (C++ 전용) */
-    static const FROPItemProperty_LegionArm* GetEquippedLegionArmProperty(const AActor* Actor);
 
     /* Pawn, Controller, PlayerState등의 참조관계에서 ActionGroupComponent를 찾아서 반환 */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
@@ -112,13 +107,6 @@ public:
      */
     UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
     static AROPHUD* GetROPHUD(const AActor* Actor);
-
-    /**
-     * Pawn, Controller에서 카메라 매니저를 찾아서 반환 (연출 카메라, 화면 흔들림)
-     * 화면은 조작 중인 머신에만 있으므로, 그 머신이 아니면(서버의 원격 플레이어, 다른 클라이언트의 캐릭터) nullptr
-     */
-    UFUNCTION(BlueprintPure, Category = "ROP|FunctionLibrary")
-    static AROPPlayerCameraManager* GetROPPlayerCameraManager(const AActor* Actor);
 
     /**
      * 가해자가 대상의 앞(앞쪽 반원)에 있으면 State.FallDirection.Front, 뒤에 있으면 Back.

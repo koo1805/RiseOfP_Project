@@ -48,7 +48,6 @@ UROPGA_Dodge::UROPGA_Dodge()
     /* 피격 몽타주의 회피 구간에서도 같다 */
     FGameplayTagContainer LandingBypassTags;
     LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_Attack);
-    LandingBypassTags.AddTag(ROPGameplayTags::State_UseAbility_FableArt);
     LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Landing);
     LandingBypassTags.AddTag(ROPGameplayTags::State_Reaction_Hit);
     SetActivationCancelWindow(FGameplayTagContainer(ROPGameplayTags::InputWindow_Apply_Dodge), LandingBypassTags);

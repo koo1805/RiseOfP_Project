@@ -44,19 +44,3 @@ void UROPViewModelPlayerStatus::SetMaxFable(float NewValue)
 {
     UE_MVVM_SET_PROPERTY_VALUE(MaxFable, NewValue);
 }
-
-void UROPViewModelPlayerStatus::SetLegionGauge(float NewValue)
-{
-    if (UE_MVVM_SET_PROPERTY_VALUE(LegionGauge, NewValue))
-    {
-        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLegionGaugePercent);
-    }
-}
-
-void UROPViewModelPlayerStatus::SetMaxLegionGauge(float NewValue)
-{
-    if (UE_MVVM_SET_PROPERTY_VALUE(MaxLegionGauge, NewValue))
-    {
-        UE_MVVM_BROADCAST_FIELD_VALUE_CHANGED(GetLegionGaugePercent);
-    }
-}

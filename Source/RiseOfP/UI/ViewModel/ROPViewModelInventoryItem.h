@@ -63,8 +63,8 @@ public:
     /* 이 슬롯에 장착할 수 있는 아이템인지 (데이터 로드 전이면 false) */
     bool CanEquipTo(const FGameplayTag& SlotTag) const { return AllowedEquipmentSlots.HasTagExact(SlotTag); }
     
-    /* 인벤토리 창과 장비 창의 아이템 목록에 보일지. 다 쓴 일반 소모품은 퀵슬롯에만 남기고 목록에서는 숨긴다
-   (기본 아이템과 창고 수량이 남은 아이템은 흐리게 계속 보인다) */
+    /* 인벤토리 창에 보일지. 다 쓴 일반 소모품은 퀵슬롯에만 남기고 창에서는 숨긴다
+       (기본 아이템과 창고 수량이 남은 아이템은 흐리게 계속 보인다) */
     bool ShouldShowInInventory() const { return Quantity > 0 || StorageQuantity > 0 || IsBasicItem(); }
 
 #pragma endregion
@@ -78,9 +78,6 @@ public:
     FGameplayTag GetEquippedSlotTag() const { return EquippedSlotTag; }
     bool IsWeapon() const { return bIsWeapon; }
     const FROPItemProperty_WeaponInfo* GetWeaponInfo() const { return bIsWeapon ? &WeaponInfo : nullptr; }
-
-    /* 리전암 정보 (LegionArm 속성 복사본). 리전암이 아니면 nullptr */
-    const FROPItemProperty_LegionArm* GetLegionArmInfo() const { return bIsLegionArm ? &LegionArmInfo : nullptr; }
     FText GetItemName() const { return ItemName; }
     FText GetItemDescription() const { return ItemDescription; }
     FText GetItemLoreText() const { return ItemLoreText; }
@@ -139,12 +136,6 @@ private:
     /* 무기 표시 정보 (WeaponInfo 속성 복사본). 무기가 아니면 기본값 */
     UPROPERTY(Transient)
     FROPItemProperty_WeaponInfo WeaponInfo;
-
-    /* 리전암 표시 정보 (LegionArm 속성 복사본). 리전암이 아니면 기본값 */
-    UPROPERTY(Transient)
-    FROPItemProperty_LegionArm LegionArmInfo;
-
-    bool bIsLegionArm = false;
     
     /* 장착 가능한 슬롯 (Equippable 속성 복사본). 장비가 아니면 비어 있다 */
     UPROPERTY(Transient)

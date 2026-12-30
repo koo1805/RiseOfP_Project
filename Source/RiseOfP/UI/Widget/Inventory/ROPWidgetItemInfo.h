@@ -17,13 +17,12 @@ class UTexture2D;
 class UROPViewModelInventoryItem;
 struct FROPItemProperty_WeaponInfo;
 
-/* 정보 창 갈래 (원작 UIW_ItemInfo의 Refresh*Info). 기어 등은 해당 아이템이 생길 때 추가한다 */
+/* 정보 창 갈래 (원작 UIW_ItemInfo의 Refresh*Info). 기어·리전암 등은 해당 아이템이 생길 때 추가한다 */
 enum class EROPItemInfoType : uint8
 {
     None,       // 아이템 없음
     Common,     // 소모품 등 일반 아이템 : 설명 페이지 하나
     Weapon,     // 무기 : 능력치 → 설명 두 페이지
-    LegionArm,  // 리전암 : 설명 페이지 하나 + 공격력 줄
 };
 
 /* 무기 능력치 페이지에 보일 값 (비어 있는 항목·그룹은 숨긴다) */
@@ -214,7 +213,6 @@ private:
     /* 종류별 (원작 RefreshCommonInfo / RefreshWeaponInfo) */
     void RefreshCommonInfo();
     void RefreshWeaponInfo();
-    void RefreshLegionArmInfo();
     
     /* 무기 툴팁의 소제목 갱신 */
     void RefreshSubTitles();
@@ -267,7 +265,7 @@ protected:
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<URichTextBlock> Text_SkillTooltip;
 
-    /* 숨기기만 한다 (대응하는 규칙·데이터가 아직 없음). List_Abilities는 리전암의 공격력 줄에 쓴다 */
+    /* 숨기기만 한다 (대응하는 규칙·데이터가 아직 없음) */
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> Text_UnusableNow;
 
@@ -281,7 +279,7 @@ protected:
     TObjectPtr<UWidget> Group_Stat;
 
     UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UListView> List_Abilities;
+    TObjectPtr<UWidget> List_Abilities;
     
     /* 분리 무기 그림 (이 프로젝트는 일체형만 쓴다) */
     UPROPERTY(meta = (BindWidgetOptional))

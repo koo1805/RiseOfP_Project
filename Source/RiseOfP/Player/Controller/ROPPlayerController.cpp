@@ -3,7 +3,6 @@
 
 #include "ROPPlayerController.h"
 #include <AbilitySystemInterface.h>
-#include <Camera/ROPPlayerCameraManager.h>
 #include <GameFramework/PlayerState.h>
 #include <GameFramework/DamageType.h>
 #include <Kismet/KismetMathLibrary.h>
@@ -22,9 +21,6 @@
 #include <EngineUtils.h>
 
 #include <Item/Components/ROPInventoryManagerComponent.h>
-#include <Item/Data/ROPItemData.h>
-#include <Item/Data/Property/ROPItemProperty.h>
-#include <Item/Subsystem/ROPItemSubsystem.h>
 #include <Player/HUD/ROPHUD.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 #include <Character/Components/ROPHeadTagComponent.h>
@@ -34,11 +30,6 @@
 #include <NiagaraSystem.h>
 
 #pragma region [Member Functions]
-AROPPlayerController::AROPPlayerController()
-{
-    PlayerCameraManagerClass = AROPPlayerCameraManager::StaticClass();
-}
-
 void AROPPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
@@ -583,66 +574,6 @@ void AROPPlayerController::ROPAddFable(float Amount)
 
     ClientMessage(FString::Printf(TEXT("ROPAddFable : %+.0f -> Fable %.0f / %.0f (%d / %d units)"),
         Amount, PlayerSet->GetFable(), PlayerSet->GetMaxFable(), PlayerSet->GetFableUnits(), PlayerSet->GetMaxFableUnits()));
-#endif
-}
-
-void AROPPlayerController::ROPEquipItem(const FString& ItemAssetName)
-{
-#if !UE_BUILD_SHIPPING
-    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPEquipItem %s"), *ItemAssetName)))
-    {
-        return;
-    }
-
-    const FPrimaryAssetId ItemId = UROPItemData::MakeItemId(FName(*ItemAssetName));
-    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState);
-    UROPItemSubsystem* ItemSubsystem = GetGameInstance() ? GetGameInstance()->GetSubsystem<UROPItemSubsystem>() : nullptr;
-    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->LoadItemDataSync(ItemId) : nullptr;
-    const FROPItemProperty_Equippable* Equippable = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Equippable>() : nullptr;
-    if (nullptr == Inventory || nullptr == Equippable || Equippable->AllowedEquipmentSlots.IsEmpty())
-    {
-        ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s is not an equippable item"), *ItemAssetName));
-        return;
-    }
-
-    if (nullptr == Inventory->FindEntryByItemId(ItemId))
-    {
-        Inventory->AddItem(ItemId);
-    }
-
-    /* AddItem이 목록을 바꾸므로 항목은 그 뒤에 찾는다 */
-    const FROPInventoryEntry* Entry = Inventory->FindEntryByItemId(ItemId);
-    const FGameplayTag SlotTag = Equippable->AllowedEquipmentSlots.First();
-    const bool bEquipped = Entry && Inventory->EquipItem(Entry->EntryId, SlotTag);
-    ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s -> %s (%s)"), *ItemAssetName, *SlotTag.ToString(), bEquipped ? TEXT("equipped") : TEXT("failed")));
-#endif
-}
-
-void AROPPlayerController::ROPAddLegionGauge(float Amount)
-{
-#if !UE_BUILD_SHIPPING
-    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddLegionGauge %f"), Amount)))
-    {
-        return;
-    }
-
-    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(PlayerState);
-    const UROPAttributeSetPlayer* PlayerSet = ASC ? ASC->GetSet<UROPAttributeSetPlayer>() : nullptr;
-    if (nullptr == PlayerSet)
-    {
-        ClientMessage(TEXT("ROPAddLegionGauge : no player attribute set"));
-        return;
-    }
-
-    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 -> 가득 채우기 */
-    Amount = FMath::IsNearlyZero(Amount) ? PlayerSet->GetMaxLegionGauge() : Amount;
-
-    /* 시험용이라 GE 없이 기본값을 바로 바꾼다. PreAttributeChange는 현재값만 자르므로 기본값이 최대를 넘지 않게 여기서 자른다 */
-    const float NewGauge = FMath::Clamp(PlayerSet->GetLegionGauge() + Amount, 0.f, PlayerSet->GetMaxLegionGauge());
-    ASC->SetNumericAttributeBase(UROPAttributeSetPlayer::GetLegionGaugeAttribute(), NewGauge);
-
-    ClientMessage(FString::Printf(TEXT("ROPAddLegionGauge : %+.0f -> %.0f / %.0f"),
-        Amount, PlayerSet->GetLegionGauge(), PlayerSet->GetMaxLegionGauge()));
 #endif
 }
 

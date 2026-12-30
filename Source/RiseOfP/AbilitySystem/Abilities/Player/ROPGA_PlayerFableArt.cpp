@@ -64,7 +64,9 @@ bool UROPGA_PlayerFableArt::CheckCost(const FGameplayAbilitySpecHandle Handle, c
     }
 
     const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
-    const FROPComboData* Table = FindComboData(ActorInfo);
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
     if (!ASC || !Table)
     {
         return false;
@@ -96,7 +98,9 @@ bool UROPGA_PlayerFableArt::ShouldAbilityRespondToEvent(const FGameplayAbilityAc
     }
 
     const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
-    const FROPComboData* Table = FindComboData(ActorInfo);
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
     if (!ASC || !Table || !Payload)
     {
         return false;
@@ -521,8 +525,9 @@ void UROPGA_PlayerFableArt::ApplyMarkExplosion(AActor* MarkedTarget, const FVect
 
 bool UROPGA_PlayerFableArt::HasFableUnitsFor(const FGameplayAbilityActorInfo* ActorInfo, const FName& ActionName) const
 {
-    const UROPActionSetData* ActionSet = FindActionSet(ActorInfo);
-    const FROPActionProperty_FableCost* Cost = ActionSet ? ActionSet->FindFableCost(ActionName) : nullptr;
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    const FROPActionProperty_FableCost* Cost = ActionGroup ? ActionGroup->FindFableCost(ActionName) : nullptr;
     if (!Cost || Cost->RequireUnits <= 0)
     {
         return true;

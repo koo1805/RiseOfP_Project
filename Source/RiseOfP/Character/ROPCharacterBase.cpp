@@ -19,7 +19,6 @@
 #include <Components/SkeletalMeshComponent.h>
 #include <Components/StaticMeshComponent.h>
 #include <Animation/AnimMontage.h>
-#include <LegionArm/ROPLegionArmBase.h>
 
 
 AROPCharacterBase::AROPCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -236,56 +235,31 @@ void AROPCharacterBase::BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Mon
     Instance.SourceId = SourceId;
 
     /* 몸 복사본 : 루트에 붙여 캐릭터를 따라가게 하고, 지금 몸 메시와 같은 자리에서 시작 */
-    USkeletalMeshComponent* BodyCopy = CreateAppearanceCopy(GetRootComponent(), Body->GetComponentTransform(), OverrideMaterial, Instance.Components, FGameplayTag());
+    USkeletalMeshComponent* BodyCopy = Cast<USkeletalMeshComponent>(CreateCopyMeshComponent(Body, OverrideMaterial));
     if (!BodyCopy)
     {
         return;
     }
 
-    /* 분신 몽타주 재생 (단일 노드 재생 : 분신 노티파이는 분신 메시에서 불린다) */
-    BodyCopy->PlayAnimation(Montage, false);
-
-    /* 몽타주가 분신을 지우는 시점보다 조금 먼저 끝나도 마지막 자세로 멈춰 있게 한다 (안 하면 사라지기 직전에 기본 자세(T자)로 돌아간다) */
-    UAnimInstance* CopyAnimInstance = BodyCopy->GetAnimInstance();
-    if (FAnimMontageInstance* MontageInstance = CopyAnimInstance ? CopyAnimInstance->GetActiveInstanceForMontage(Montage) : nullptr)
-    {
-        MontageInstance->bEnableAutoBlendOut = false;
-    }
-
-    /* 첫 프레임부터 몽타주 자세로 보이게 바로 계산한다 (안 하면 한두 프레임 동안 기본 자세(T자)로 그려진다) */
-    BodyCopy->TickAnimation(0.f, false);
-    BodyCopy->RefreshBoneTransforms();
-}
-
-USkeletalMeshComponent* AROPCharacterBase::CreateAppearanceCopy(USceneComponent* AttachParent, const FTransform& BodyTransform, UMaterialInterface* OverrideMaterial, TArray<TObjectPtr<UMeshComponent>>& OutComponents, const FGameplayTag& ExcludedSlotTag) const
-{
-    const USkeletalMeshComponent* Body = GetMesh();
-    if (!Body || !AttachParent || !AttachParent->GetOwner())
-    {
-        return nullptr;
-    }
-
-    AActor* CopyOwner = AttachParent->GetOwner();
-    USkeletalMeshComponent* BodyCopy = Cast<USkeletalMeshComponent>(CreateCopyMeshComponent(CopyOwner, Body, OverrideMaterial));
-    if (!BodyCopy)
-    {
-        return nullptr;
-    }
-
-    BodyCopy->SetWorldTransform(BodyTransform);
-    BodyCopy->AttachToComponent(AttachParent, FAttachmentTransformRules::KeepWorldTransform);
+    BodyCopy->SetWorldTransform(Body->GetComponentTransform());
+    BodyCopy->AttachToComponent(GetRootComponent(), FAttachmentTransformRules::KeepWorldTransform);
     BodyCopy->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
     BodyCopy->RegisterComponent();
-    OutComponents.Add(BodyCopy);
-
-    TArray<UMeshComponent*> BodyMeshes;
-    TArray<UMeshComponent*> EquipmentMeshes;
-    GetAppearanceMeshes(BodyMeshes, EquipmentMeshes, ExcludedSlotTag);
+    Instance.Components.Add(BodyCopy);
 
     /* 몸에 붙은 메시(머리카락·얼굴 등) : 같은 소켓·상대 위치로 분신에 붙이고 스켈레탈 메시는 분신 포즈를 따라가게 */
-    for (const UMeshComponent* SourceMesh : BodyMeshes)
+    TArray<USceneComponent*> BodyChildren;
+    Body->GetChildrenComponents(false, BodyChildren);
+    for (USceneComponent* Child : BodyChildren)
     {
-        UMeshComponent* ChildCopy = CreateCopyMeshComponent(CopyOwner, SourceMesh, OverrideMaterial);
+        /* 몸에 붙은 장비 액터의 컴포넌트는 아래 장비 복사가 맡는다 */
+        const UMeshComponent* SourceMesh = Cast<UMeshComponent>(Child);
+        if (!SourceMesh || SourceMesh->GetOwner() != this || !SourceMesh->GetVisibleFlag())
+        {
+            continue;
+        }
+
+        UMeshComponent* ChildCopy = CreateCopyMeshComponent(SourceMesh, OverrideMaterial);
         if (!ChildCopy)
         {
             continue;
@@ -297,77 +271,46 @@ USkeletalMeshComponent* AROPCharacterBase::CreateAppearanceCopy(USceneComponent*
         {
             SkeletalChildCopy->SetLeaderPoseComponent(BodyCopy);
         }
-        OutComponents.Add(ChildCopy);
+        Instance.Components.Add(ChildCopy);
     }
 
-    /* 장비 액터의 메시 (무기 등) : 지금 몸의 부착 소켓 기준 위치 그대로 분신의 같은 소켓에 붙인다 (포즈는 기본 자세).
-       리전암은 몸의 일부라 몸에 붙은 메시처럼 분신 포즈를 따라가게 한다 */
-    for (const UMeshComponent* SourceMesh : EquipmentMeshes)
+    /* 장비 액터의 메시 (무기 등) : 지금 몸의 부착 소켓 기준 위치 그대로 분신의 같은 소켓에 붙인다 (포즈는 기본 자세) */
+    if (EquipmentActorComponent)
     {
-        const AActor* EquipmentActor = SourceMesh->GetOwner();
-        const AROPLegionArmBase* LegionArm = Cast<AROPLegionArmBase>(EquipmentActor);
-        const FName AttachSocket = EquipmentActor->GetAttachParentSocketName();
-
-        UMeshComponent* EquipmentCopy = CreateCopyMeshComponent(CopyOwner, SourceMesh, OverrideMaterial);
-        if (!EquipmentCopy)
+        for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
         {
-            continue;
-        }
-        EquipmentCopy->SetRelativeTransform(SourceMesh->GetComponentTransform().GetRelativeTransform(Body->GetSocketTransform(AttachSocket)));
-        EquipmentCopy->AttachToComponent(BodyCopy, FAttachmentTransformRules::KeepRelativeTransform, AttachSocket);
-        EquipmentCopy->RegisterComponent();
-        if (LegionArm && SourceMesh == LegionArm->GetArmMeshComponent())
-        {
-            CastChecked<USkeletalMeshComponent>(EquipmentCopy)->SetLeaderPoseComponent(BodyCopy);
-        }
-        OutComponents.Add(EquipmentCopy);
-    }
-
-    return BodyCopy;
-}
-
-void AROPCharacterBase::GetAppearanceMeshes(TArray<UMeshComponent*>& OutBodyMeshes, TArray<UMeshComponent*>& OutEquipmentMeshes, const FGameplayTag& ExcludedSlotTag) const
-{
-    const USkeletalMeshComponent* Body = GetMesh();
-    if (!Body)
-    {
-        return;
-    }
-
-    TArray<USceneComponent*> BodyChildren;
-    Body->GetChildrenComponents(false, BodyChildren);
-    for (USceneComponent* Child : BodyChildren)
-    {
-        /* 몸에 붙은 장비 액터의 컴포넌트는 아래에서 따로 모은다 */
-        UMeshComponent* ChildMesh = Cast<UMeshComponent>(Child);
-        if (ChildMesh && ChildMesh->GetOwner() == this && ChildMesh->GetVisibleFlag())
-        {
-            OutBodyMeshes.Add(ChildMesh);
-        }
-    }
-
-    if (!EquipmentActorComponent)
-    {
-        return;
-    }
-
-    for (const FROPEquipmentActorEntry& Entry : EquipmentActorComponent->GetEquipmentActorEntries())
-    {
-        const AActor* EquipmentActor = Entry.Actor;
-        if (!EquipmentActor || EquipmentActor->GetAttachParentActor() != this || (ExcludedSlotTag.IsValid() && Entry.SlotTag == ExcludedSlotTag))
-        {
-            continue;
-        }
-
-        TInlineComponentArray<UMeshComponent*> ActorMeshes(EquipmentActor);
-        for (UMeshComponent* ActorMesh : ActorMeshes)
-        {
-            if (ActorMesh && ActorMesh->GetVisibleFlag() && !ActorMesh->bHiddenInGame)
+            const AActor* EquipmentActor = Entry.Actor;
+            if (!EquipmentActor || EquipmentActor->GetAttachParentActor() != this)
             {
-                OutEquipmentMeshes.Add(ActorMesh);
+                continue;
+            }
+
+            const FName AttachSocket = EquipmentActor->GetAttachParentSocketName();
+            const FTransform SocketTransform = Body->GetSocketTransform(AttachSocket);
+
+            TInlineComponentArray<UMeshComponent*> EquipmentMeshes(EquipmentActor);
+            for (const UMeshComponent* SourceMesh : EquipmentMeshes)
+            {
+                if (!SourceMesh || !SourceMesh->GetVisibleFlag() || SourceMesh->bHiddenInGame)
+                {
+                    continue;
+                }
+
+                UMeshComponent* EquipmentCopy = CreateCopyMeshComponent(SourceMesh, OverrideMaterial);
+                if (!EquipmentCopy)
+                {
+                    continue;
+                }
+                EquipmentCopy->SetRelativeTransform(SourceMesh->GetComponentTransform().GetRelativeTransform(SocketTransform));
+                EquipmentCopy->AttachToComponent(BodyCopy, FAttachmentTransformRules::KeepRelativeTransform, AttachSocket);
+                EquipmentCopy->RegisterComponent();
+                Instance.Components.Add(EquipmentCopy);
             }
         }
     }
+
+    /* 분신 몽타주 재생 (단일 노드 재생 : 분신 노티파이는 분신 메시에서 불린다) */
+    BodyCopy->PlayAnimation(Montage, false);
 }
 
 void AROPCharacterBase::EndCopyMeshAnimation(int32 SourceId)
@@ -405,7 +348,7 @@ void AROPCharacterBase::GetCopyMeshComponents(TArray<UMeshComponent*>& OutCompon
     }
 }
 
-UMeshComponent* AROPCharacterBase::CreateCopyMeshComponent(UObject* CopyOuter, const UMeshComponent* Source, UMaterialInterface* OverrideMaterial) const
+UMeshComponent* AROPCharacterBase::CreateCopyMeshComponent(const UMeshComponent* Source, UMaterialInterface* OverrideMaterial)
 {
     UMeshComponent* Copy = nullptr;
 
@@ -415,7 +358,7 @@ UMeshComponent* AROPCharacterBase::CreateCopyMeshComponent(UObject* CopyOuter, c
         {
             return nullptr;
         }
-        USkeletalMeshComponent* SkeletalCopy = NewObject<USkeletalMeshComponent>(CopyOuter, NAME_None, RF_Transient);
+        USkeletalMeshComponent* SkeletalCopy = NewObject<USkeletalMeshComponent>(this, NAME_None, RF_Transient);
         SkeletalCopy->SetSkeletalMeshAsset(SourceSkeletal->GetSkeletalMeshAsset());
         Copy = SkeletalCopy;
     }
@@ -425,7 +368,7 @@ UMeshComponent* AROPCharacterBase::CreateCopyMeshComponent(UObject* CopyOuter, c
         {
             return nullptr;
         }
-        UStaticMeshComponent* StaticCopy = NewObject<UStaticMeshComponent>(CopyOuter, NAME_None, RF_Transient);
+        UStaticMeshComponent* StaticCopy = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
         StaticCopy->SetStaticMesh(SourceStatic->GetStaticMesh());
         Copy = StaticCopy;
     }

@@ -29,7 +29,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_SelfRevive, "Input.Ability.SelfRevive");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableArt, "Input.Ability.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(Input_Ability_FableHandle, "Input.Ability.FableHandle");
-    UE_DEFINE_GAMEPLAY_TAG(Input_Ability_LegionArm, "Input.Ability.LegionArm");
 #pragma endregion
 
 #pragma region [Monster]
@@ -51,12 +50,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Guard, "Ability.Action.Guard");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack, "Ability.Action.Attack");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_Combo, "Ability.Action.Attack.Combo");
-    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Attack_LegionArm, "Ability.Action.Attack.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Dodge, "Ability.Action.Dodge");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact, "Ability.Action.Interact");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
-    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_LegionArmMachine, "Ability.Action.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_BossGate, "Ability.Action.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
@@ -74,7 +71,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Death, "Ability.Reaction.Death");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_SelfRevive, "Ability.Reaction.SelfRevive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Hit, "Ability.Reaction.Hit");
-    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_WirePulled, "Ability.Reaction.WirePulled");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Falling, "Ability.Reaction.Falling");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Land, "Ability.Reaction.Land");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_BossEntry, "Ability.Reaction.BossEntry");
@@ -113,7 +109,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_BossPhaseReset, "State.Reaction.BossPhaseReset");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_GettingUp, "State.Reaction.GettingUp");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Hit, "State.Reaction.Hit");
-    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Hit_WirePulled, "State.Reaction.Hit.WirePulled");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Down, "State.Reaction.Down");
     UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable, "State.Invulnerable");
     UE_DEFINE_GAMEPLAY_TAG(State_Invulnerable_Dodge, "State.Invulnerable.Dodge");
@@ -140,7 +135,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_Power, "State.Monster.Power");
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_Pulse, "State.Monster.Pulse");
     UE_DEFINE_GAMEPLAY_TAG(State_Monster_TakeDamage, "State.Monster.TakeDamage");
-    UE_DEFINE_GAMEPLAY_TAG(State_Monster_FinalAttack, "State.Monster.FinalAttack");
 
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection, "State.FallDirection");
     UE_DEFINE_GAMEPLAY_TAG(State_FallDirection_Front, "State.FallDirection.Front");
@@ -170,11 +164,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_Guard, "InputWindow.Apply.Guard");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableArt, "InputWindow.Apply.FableArt");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FableHandle, "InputWindow.Apply.FableHandle");
-    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArm, "InputWindow.Apply.LegionArm");
-    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmHold, "InputWindow.Apply.LegionArmHold");
-    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmRelease, "InputWindow.Apply.LegionArmRelease");
-    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmRepulse, "InputWindow.Apply.LegionArmRepulse");
-    UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_LegionArmSmash, "InputWindow.Apply.LegionArmSmash");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_MontageEnd, "InputWindow.Apply.MontageEnd");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Apply_FollowUpCheck, "InputWindow.Apply.FollowUpCheck");
     UE_DEFINE_GAMEPLAY_TAG(InputWindow_Allow, "InputWindow.Allow");
@@ -185,7 +174,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Combo, "Combo");
     UE_DEFINE_GAMEPLAY_TAG(Combo_Attack, "Combo.Attack");
     UE_DEFINE_GAMEPLAY_TAG(Combo_FableArt, "Combo.FableArt");
-    UE_DEFINE_GAMEPLAY_TAG(Combo_LegionArm, "Combo.LegionArm");
 #pragma endregion
 
 #pragma region [DefenseWindow]
@@ -213,7 +201,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
     UE_DEFINE_GAMEPLAY_TAG(Data_HealRatio, "Data.HealRatio");
     UE_DEFINE_GAMEPLAY_TAG(Data_Fable_Gain, "Data.Fable.Gain");
-    UE_DEFINE_GAMEPLAY_TAG(Data_Legion_Gain, "Data.Legion.Gain");
     UE_DEFINE_GAMEPLAY_TAG(Data_Currency, "Data.Currency");
     UE_DEFINE_GAMEPLAY_TAG(Data_Currency_Amount, "Data.Currency.Amount");
 #pragma endregion
@@ -240,7 +227,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry_Follow, "Event.Character.BossEntry.Follow");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossPhaseReset, "Event.Character.BossPhaseReset");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Hit, "Event.Character.Hit");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Character_WirePulled, "Event.Character.WirePulled");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Downed_Settled, "Event.Character.Downed.Settled");
 
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability, "Event.Ability");
@@ -250,7 +236,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Mark_Detonate, "Event.Ability.Mark.Detonate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Dodge_Chain, "Event.Ability.Dodge.Chain");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArmMachine_Exchange, "Event.Ability.LegionArmMachine.Exchange");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry, "Event.Ability.BossEntry");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WallOpen, "Event.Ability.BossEntry.WallOpen");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WalkerInside, "Event.Ability.BossEntry.WalkerInside");
@@ -258,9 +243,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Projectile_Fire, "Event.Ability.Projectile.Fire");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_LaunchWire, "Event.Ability.LegionArm.LaunchWire");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireFly, "Event.Ability.LegionArm.WireFly");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireHit, "Event.Ability.LegionArm.WireHit");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterSkill, "Event.Ability.MonsterSkill");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_MonsterOpening, "Event.Ability.MonsterOpening");
 
@@ -273,7 +255,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
-    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_LegionArmMachine, "Event.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGate, "Event.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGateNotReady, "Event.Interact.BossGateNotReady");
 
@@ -308,12 +289,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Throwable, "Item.Categories.Consumable.Throwable");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General, "Item.Categories.Consumable.General");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General_FableCatalyst, "Item.Categories.Consumable.General.FableCatalyst");
-    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_General_LegionMagazine, "Item.Categories.Consumable.General.LegionMagazine");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo, "Item.Categories.Consumable.Ergo");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_S, "Item.Categories.Consumable.Ergo.S");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_M, "Item.Categories.Consumable.Ergo.M");
-    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_L, "Item.Categories.Consumable.Ergo.L");
-    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Ergo_XL, "Item.Categories.Consumable.Ergo.XL");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots, "Item.EquipmentSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons, "Item.EquipmentSlots.Weapons");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Weapons_1, "Item.EquipmentSlots.Weapons.1");
@@ -361,8 +339,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu, "UI.Menu");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer, "UI.Menu.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer_Travel, "UI.Menu.Stargazer.Travel");
-    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine, "UI.Menu.LegionArmMachine");
-    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine_Exchange, "UI.Menu.LegionArmMachine.Exchange");
 #pragma endregion
 
     // 피격 부위 판정에 사용할 태그

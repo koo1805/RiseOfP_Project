@@ -135,20 +135,6 @@ public:
     void BeginCopyMeshAnimation(int32 SourceId, UAnimMontage* Montage, UMaterialInterface* OverrideMaterial = nullptr);
     void EndCopyMeshAnimation(int32 SourceId);
 
-    /**
-     * 지금 모습을 이루는 메시들. CreateAppearanceCopy가 복사하는 것과 같다 (바뀌었는지 볼 때도 이것으로 볼 것).
-     * OutBodyMeshes = 몸에 붙은 이 캐릭터의 메시 (몸 자신은 빠짐), OutEquipmentMeshes = 장비 목록에 있는 장비 액터의 메시
-     * ExcludedSlotTag를 주면 그 종류의 장비는 뺀다
-     */
-    void GetAppearanceMeshes(TArray<UMeshComponent*>& OutBodyMeshes, TArray<UMeshComponent*>& OutEquipmentMeshes, const FGameplayTag& ExcludedSlotTag) const;
-
-    /**
-     * 지금 모습(몸, 몸에 붙은 메시, 장비 액터의 메시)을 복사해 AttachParent에 붙인다. 충돌 없음, 자세는 부른 쪽이 재생한다.
-     * 복사본은 AttachParent의 액터가 갖는다. 몸 복사본을 돌려주고, 만든 메시를 모두 OutComponents에 더한다 (몸이 맨 앞).
-     * ExcludedSlotTag를 주면 그 종류의 장비는 복사하지 않는다 (빈 태그 = 전부 복사).
-     */
-    USkeletalMeshComponent* CreateAppearanceCopy(USceneComponent* AttachParent, const FTransform& BodyTransform, UMaterialInterface* OverrideMaterial, TArray<TObjectPtr<UMeshComponent>>& OutComponents, const FGameplayTag& ExcludedSlotTag) const;
-
     /* 지금 떠 있는 분신들의 메시 컴포넌트를 OutComponents에 더한다 */
     void GetCopyMeshComponents(TArray<UMeshComponent*>& OutComponents) const;
 
@@ -157,7 +143,7 @@ private:
     void RefreshMeshHidden();
 
     /* Source 메시와 같은 모양(메시·머티리얼·그림자)의 임시 메시 컴포넌트를 만든다. 등록·부착은 부르는 쪽이 한다 */
-    UMeshComponent* CreateCopyMeshComponent(UObject* CopyOuter, const UMeshComponent* Source, UMaterialInterface* OverrideMaterial) const;
+    UMeshComponent* CreateCopyMeshComponent(const UMeshComponent* Source, UMaterialInterface* OverrideMaterial);
 
 private:
     // bServerBoneRefresh가 true면 서버에서 Mesh를 AlwaysTickPoseAndRefreshBones로 바꾸고 URO(Update Rate Optimization)를 끔

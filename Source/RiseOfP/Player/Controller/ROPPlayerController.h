@@ -44,9 +44,6 @@ class RISEOFP_API AROPPlayerController : public APlayerController
 	GENERATED_BODY()
 
 #pragma region [Member Functions]
-public:
-    AROPPlayerController();
-
 private:
     virtual void SetupInputComponent() override;
     virtual void PreClientTravel(const FString& PendingURL, ETravelType TravelType, bool bIsSeamlessTravel) override;
@@ -184,15 +181,6 @@ public:
     /* 내 페이블에 점수를 더한다 (음수면 뺀다, 0 / 생략이면 한 칸). 0 ~ 최대로 잘린다 */
     UFUNCTION(Exec)
     void ROPAddFable(float Amount = 0.f);
-
-    /* 내 리전암 게이지에 더한다 (음수면 뺀다, 0 / 생략이면 가득 채운다). 0 ~ 최대로 잘린다 */
-    UFUNCTION(Exec)
-    void ROPAddLegionGauge(float Amount = 0.f);
-
-    /* 아이템을 장착한다. 인벤토리에 없으면 하나 넣고, 그 아이템이 들어갈 수 있는 첫 번째 슬롯에 낀다 (있던 것은 해제).
-       교체 화면이 아직 없는 장비(리전암)를 시험할 때 쓴다. 예 : ROPEquipItem DA_LegionArm_PuppetString */
-    UFUNCTION(Exec)
-    void ROPEquipItem(const FString& ItemAssetName);
 
     /*
      * FX 시험 : 내 캐릭터 앞에 나이아가라 시스템을 일정 간격으로 반복해서 띄운다 (내 화면에만, 서버로 넘기지 않는다).

@@ -5,7 +5,6 @@
 #include <AIController.h>
 #include <Navigation/PathFollowingComponent.h>
 #include <GameFramework/Character.h>
-#include <Components/SkeletalMeshComponent.h>
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_RootMotionScale.h>
 #include <AbilitySystemInterface.h>
@@ -194,8 +193,6 @@ void UROPCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
     {
         MovementStateFlags = ResolveMovementStateFlags();
 
-        UpdateWireSmashMode(DeltaSeconds);
-
         /* 이어서 엔진이 이번 이동의 루트 모션을 뽑는다. 그 전에 배율을 정해 둔다 */
         UpdateAnimRootMotionTranslationScale();
     }
@@ -242,12 +239,6 @@ void UROPCharacterMovementComponent::UpdateAnimRootMotionTranslationScale()
                     break;
                 }
             }
-
-            /* 피격 몽타주 : 히트 데이터의 KnockbackScale */
-            if (HitReactScaleMontage.IsValid() && Montage == HitReactScaleMontage.Get())
-            {
-                NewScale *= HitReactRootMotionScale;
-            }
         }
     }
 
@@ -262,7 +253,6 @@ void UROPCharacterMovementComponent::GetLifetimeReplicatedProps(TArray<FLifetime
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME_CONDITION(UROPCharacterMovementComponent, MovementStateFlags, COND_SimulatedOnly);
-	DOREPLIFETIME_CONDITION(UROPCharacterMovementComponent, WireFlyEndLocation, COND_SimulatedOnly);
 }
 
 void UROPCharacterMovementComponent::MoveAutonomous(float ClientTimeStamp, 
@@ -627,15 +617,6 @@ void UROPCharacterMovementComponent::UpdateFallTracking(const FVector& OldLocati
         return;
     }
 
-    /* 줄에 끌려 날아가는 동안은 떨어지는 것이 아니다. 세면 낙하 Ability가 날아가는 동작을 끊는다.
-       도착한 뒤에도 공중이면 그 높이부터 센다 */
-    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly | EROPMovementInputFlags::WireSmash))
-    {
-        bTrackingFall = false;
-        bFallStartSent = false;
-        return;
-    }
-
     const double CurrentZ = UpdatedComponent->GetComponentLocation().Z;
 
     if (IsFalling())
@@ -652,7 +633,7 @@ void UROPCharacterMovementComponent::UpdateFallTracking(const FVector& OldLocati
         }
 
         /* 바닥이 충분히 멀어진 이동에서 한 번만 알린다. 낮은 턱이면 끝까지 보내지 않는다 */
-        if (!bFallStartSent && WireSmashFallGraceTime <= 0.f && !HasFloorWithin(MinFallingHeightFromFloor))
+        if (!bFallStartSent && !HasFloorWithin(MinFallingHeightFromFloor))
         {
             bFallStartSent = true;
 
@@ -817,27 +798,6 @@ bool UROPCharacterMovementComponent::IsImmobile() const
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Immobile);
 }
 
-void UROPCharacterMovementComponent::SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale)
-{
-    HitReactScaleMontage = Montage;
-    HitReactRootMotionScale = FMath::Max(0.f, Scale);
-}
-
-void UROPCharacterMovementComponent::ClearHitReactRootMotionScale()
-{
-    HitReactScaleMontage.Reset();
-    HitReactRootMotionScale = 1.f;
-
-    HitReactKnockbackVelocity = FVector::ZeroVector;
-    HitReactKnockbackTimeRemaining = 0.f;
-}
-
-void UROPCharacterMovementComponent::SetHitReactKnockback(const FVector& Knockback, float Duration)
-{
-    HitReactKnockbackVelocity = Duration > 0.f ? Knockback / Duration : FVector::ZeroVector;
-    HitReactKnockbackTimeRemaining = Knockback.IsNearlyZero() ? 0.f : FMath::Max(0.f, Duration);
-}
-
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
 {
     MovementInputFlags = InNetworkMoveData.MovementInputFlags;
@@ -855,31 +815,6 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const 
         if (bStarted)
         {
             OnServerReactionInputStarted.Broadcast();
-        }
-
-        const bool bWireFlyInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly);
-        const bool bWireFlyStarted = bWireFlyInput && !bServerPrevWireFlyInput;
-        const bool bWireFlyStopped = !bWireFlyInput && bServerPrevWireFlyInput;
-        bServerPrevWireFlyInput = bWireFlyInput;
-
-        if (bWireFlyStarted)
-        {
-            OnServerWireFlyInputStarted.Broadcast();
-        }
-        else if (bWireFlyStopped)
-        {
-            /* 클라이언트가 멈춘 뒤의 첫 이동. 같은 이동에서 멈춘다 */
-            bServerWireFlyPending = false;
-            EndWireFly();
-        }
-
-        const bool bWireSmashInput = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireSmash);
-        const bool bWireSmashStarted = bWireSmashInput && !bServerPrevWireSmashInput;
-        bServerPrevWireSmashInput = bWireSmashInput;
-
-        if (bWireSmashStarted)
-        {
-            OnServerWireSmashInputStarted.Broadcast();
         }
     }
 }
@@ -910,7 +845,6 @@ void UROPCharacterMovementComponent::OnMoveAutonomous_FacingUpdate(const FROPCha
 void UROPCharacterMovementComponent::ControlledCharacterMove(const FVector& InputVector, float DeltaSeconds)
 {
     UpdateMoveCancelInput(InputVector);
-    UpdateWireSmashInput();
 
     /* 질주 입력은 이 머신이 보기에 질주가 막혀 있지 않을 때만 이동에 싣는다.
        탈진이 풀리는 순간은 서버가 먼저 안다 (태그가 복제로 온다). 입력을 그대로 실어 보내면 서버만 먼저 질주를 시작해
@@ -1211,192 +1145,6 @@ FRotator UROPCharacterMovementComponent::ComputeOrientToMovementRotation(const F
     return Super::ComputeOrientToMovementRotation(CurrentRotation, DeltaTime, DeltaRotation);
 }
 
-void UROPCharacterMovementComponent::BeginWireFly(const TSharedPtr<FRootMotionSource>& FlyForce, const FVector& EndLocation)
-{
-    EndWireFly();
-
-    WireFlySourceID = ApplyRootMotionSource(FlyForce);
-    WireFlyEndLocation = EndLocation;
-
-    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
-    {
-        SetMovementInputFlag(EROPMovementInputFlags::WireFly, true);
-    }
-}
-
-void UROPCharacterMovementComponent::EndWireFly()
-{
-    if (WireFlySourceID != 0)
-    {
-        RemoveRootMotionSourceByID(WireFlySourceID);
-        WireFlySourceID = 0;
-    }
-    bWireFlyBlocked = false;
-    WireFlyEndLocation = FVector::ZeroVector;
-
-    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
-    {
-        SetMovementInputFlag(EROPMovementInputFlags::WireFly, false);
-    }
-}
-
-bool UROPCharacterMovementComponent::IsWireFlying()
-{
-    /* 다른 플레이어의 화면에는 Root Motion Source가 없다. 서버가 알려 준 도착점이 있는지로 안다 */
-    if (CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
-    {
-        return !WireFlyEndLocation.IsZero();
-    }
-
-    return WireFlySourceID != 0 && GetRootMotionSourceByID(WireFlySourceID).IsValid();
-}
-
-void UROPCharacterMovementComponent::BeginWireSmash(const UAnimMontage* Montage, float FallTime)
-{
-    bWireSmashing = true;
-    WireSmashMontage = Montage;
-    WireSmashFallTime = FallTime;
-
-    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
-    {
-        SetMovementInputFlag(EROPMovementInputFlags::WireSmash, true);
-    }
-}
-
-void UROPCharacterMovementComponent::EndWireSmash()
-{
-    if (!bWireSmashing)
-    {
-        return;
-    }
-    bWireSmashing = false;
-
-    if (CharacterOwner && CharacterOwner->IsLocallyControlled())
-    {
-        SetMovementInputFlag(EROPMovementInputFlags::WireSmash, false);
-    }
-}
-
-const FAnimMontageInstance* UROPCharacterMovementComponent::GetWireSmashMontageInstance() const
-{
-    const FAnimMontageInstance* MontageInstance = CharacterOwner ? CharacterOwner->GetRootMotionAnimMontageInstance() : nullptr;
-    return (MontageInstance && WireSmashMontage.IsValid() && MontageInstance->Montage == WireSmashMontage.Get()) ? MontageInstance : nullptr;
-}
-
-void UROPCharacterMovementComponent::UpdateWireSmashInput()
-{
-    if (!EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireSmash))
-    {
-        return;
-    }
-
-    const FAnimMontageInstance* MontageInstance = GetWireSmashMontageInstance();
-    if (!MontageInstance || MontageInstance->GetPosition() >= WireSmashFallTime)
-    {
-        SetMovementInputFlag(EROPMovementInputFlags::WireSmash, false);
-    }
-}
-
-void UROPCharacterMovementComponent::UpdateWireSmashMode(float DeltaSeconds)
-{
-    const bool bReplay = CharacterOwner->bClientUpdating;
-    if (!bReplay)
-    {
-        WireSmashFallGraceTime = FMath::Max(0.f, WireSmashFallGraceTime - DeltaSeconds);
-    }
-
-    /* 서버는 자기도 그 동작을 하고 있을 때만 표시를 따른다. 표시는 이동 기록에 실리므로 재실행은 그대로 따르면 된다 */
-    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireSmash) && (bWireSmashing || bReplay))
-    {
-        if (MovementMode != MOVE_Flying)
-        {
-            SetMovementMode(MOVE_Flying);
-        }
-        return;
-    }
-
-    if (MovementMode != MOVE_Flying || bCheatFlying)
-    {
-        return;
-    }
-
-    /* 내려찍는 속도는 이어 간다. 동작이 끊겼으면 그 자리에서 떨어진다 (원작 OnStop) */
-    const bool bSmashingDown = GetWireSmashMontageInstance() != nullptr;
-    SetMovementMode(MOVE_Falling);
-    if (!bSmashingDown)
-    {
-        Velocity = FVector::ZeroVector;
-    }
-    if (!bReplay)
-    {
-        WireSmashFallGraceTime = bSmashingDown ? 0.3f : 0.f;
-    }
-}
-
-void UROPCharacterMovementComponent::MoveSmooth(const FVector& InVelocity, const float DeltaSeconds, FStepDownResult* OutStepDownResult)
-{
-    FVector MoveVelocity = InVelocity;
-
-    /* 도착점만 먼저 받고 아직 움직이지 않는 동안(속도 0)은 건드리지 않는다 */
-    if (!WireFlyEndLocation.IsZero() && !InVelocity.IsNearlyZero(1.0) && DeltaSeconds > UE_SMALL_NUMBER
-        && CharacterOwner && CharacterOwner->GetLocalRole() == ROLE_SimulatedProxy)
-    {
-        /* 이번에 도착점에 닿거나 지나칠 거리면 도착점까지만 간다 */
-        const FVector Remaining = WireFlyEndLocation - UpdatedComponent->GetComponentLocation();
-        const double RemainingForward = Remaining | InVelocity.GetSafeNormal2D();
-        if (RemainingForward <= InVelocity.Size2D() * DeltaSeconds)
-        {
-            MoveVelocity = Remaining / DeltaSeconds;
-        }
-    }
-
-    Super::MoveSmooth(MoveVelocity, DeltaSeconds, OutStepDownResult);
-}
-
-void UROPCharacterMovementComponent::TickCharacterPose(float DeltaTime)
-{
-    /* 이번 틱에 몽타주가 끝날 수 있어 먼저 확인한다 */
-    const FAnimMontageInstance* MontageInstance = CharacterOwner ? CharacterOwner->GetRootMotionAnimMontageInstance() : nullptr;
-    const bool bHitReactMontage = MontageInstance && HitReactScaleMontage.IsValid() && MontageInstance->Montage == HitReactScaleMontage.Get();
-
-    Super::TickCharacterPose(DeltaTime);
-
-    if (false == bHitReactMontage || HitReactKnockbackTimeRemaining <= 0.f || DeltaTime < MIN_TICK_TIME || nullptr == CharacterOwner || nullptr == CharacterOwner->GetMesh())
-    {
-        return;
-    }
-
-    const float StepTime = FMath::Min(DeltaTime, HitReactKnockbackTimeRemaining);
-    HitReactKnockbackTimeRemaining -= StepTime;
-
-    /* 루트 모션은 메시 기준이라 월드 이동을 바꿔서 더한다. KnockbackScale은 이미 곱해져 있어 이 이동에는 걸리지 않는다 */
-    FTransform RootMotion = RootMotionParams.GetRootMotionTransform();
-    RootMotion.AddToTranslation(CharacterOwner->GetMesh()->GetComponentTransform().InverseTransformVector(HitReactKnockbackVelocity * StepTime));
-    RootMotionParams.Set(RootMotion);
-}
-
-void UROPCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
-{
-    Super::HandleImpact(Hit, TimeSlice, MoveDelta);
-
-    /* 재실행은 지난 이동이다. 지금 날아가는 것과 섞이지 않게 한다 */
-    if (WireFlySourceID != 0 && CharacterOwner && !CharacterOwner->bClientUpdating)
-    {
-        bWireFlyBlocked = true;
-    }
-}
-
-FVector UROPCharacterMovementComponent::ComputeSlideVector(const FVector& Delta, const float Time, const FVector& Normal, const FHitResult& Hit) const
-{
-    /* 입력 플래그는 이동 기록에 실려 서버, 클라이언트, 재실행이 같은 결과를 낸다 */
-    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly))
-    {
-        return FVector::ZeroVector;
-    }
-
-    return Super::ComputeSlideVector(Delta, Time, Normal, Hit);
-}
-
 void UROPCharacterMovementComponent::PhysicsRotation(float DeltaTime)
 {
     /* 행동 불능(기절·사망)·이동 정지(상호작용 등) : 컨트롤러 방향·이동 방향·잠금 대상 어느 쪽으로도 돌지 않는다.
@@ -1494,11 +1242,6 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         LastServerDrivenMotionTime = Now;
     }
 
-    if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly))
-    {
-        LastServerWireFlyTime = Now;
-    }
-
     const bool bExceeds = Super::ServerExceedsAllowablePositionError(ClientTimeStamp, DeltaTime, Accel, ClientWorldLocation, RelativeClientLocation, ClientMovementBaseInterfaceData, ClientBaseBoneName, ClientMovementMode);
     if (!bExceeds)
     {
@@ -1535,30 +1278,10 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         return true;
     }
 
-    /* 이동 모드가 다른 것(낙하 등)은 위치 차이가 아니므로 평소대로 보정한다.
-       줄에 끌려 날아가 바닥에 닿는 이동만 예외 : 도착점이 바닥 높이라 한쪽은 내려섰고 한쪽은 아직 공중일 수 있다.
-       날아가기가 끝난 다음 이동까지 이어질 수 있다. 같은 자리면(높이 2 cm 차이) 클라이언트를 따른다 */
+    /* 이동 모드가 다른 것(낙하 등)은 위치 차이가 아니므로 평소대로 보정한다 */
     if (PackNetworkMovementMode() != ClientMovementMode)
     {
-        TEnumAsByte<EMovementMode> ClientMode(MOVE_None);
-        TEnumAsByte<EMovementMode> ClientGroundMode(MOVE_None);
-        uint8 ClientCustomMode = 0;
-        UnpackNetworkMovementMode(ClientMovementMode, ClientMode, ClientCustomMode, ClientGroundMode);
-
-        const bool bLandingMove = (IsMovingOnGround() && ClientMode == MOVE_Falling) || (IsFalling() && ClientMode == MOVE_Walking);
-        constexpr float LandingTolerance = 5.f;
-        constexpr double LandingGraceTime = 0.2;
-        const bool bWireFlyLanding = LastServerWireFlyTime >= 0.0 && Now - LastServerWireFlyTime <= LandingGraceTime;
-        if (!bLandingMove || !bWireFlyLanding
-            || FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation) > LandingTolerance)
-        {
-            return true;
-        }
-
-        if (ROPComboNetDebug::IsEnabled())
-        {
-            UE_LOG(LogROPAbility, Log, TEXT("ComboNet %s | WireFly landing accepted"), *ROPComboNetDebug::Describe(CharacterOwner));
-        }
+        return true;
     }
 
     /* 한 번 허용 거리와 누적 상한 안일 때만 받아들인다 */

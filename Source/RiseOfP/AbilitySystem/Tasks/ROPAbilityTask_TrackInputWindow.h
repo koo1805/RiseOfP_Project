@@ -45,9 +45,6 @@ public:
     /* 추적할 몽타주를 바꾼다. 열린 구간 목록을 비운다 (같은 몽타주를 다시 지정해도 비운다) */
     void SetTrackedMontage(const UAnimMontage* InMontage);
 
-    /* 노티파이 없이 구간을 연다. 언제 열릴지 몽타주로 정할 수 없는 구간에 쓴다 (추적할 몽타주를 바꾸면 같이 닫힌다) */
-    void OpenInputWindow(const FGameplayTag& WindowTag);
-
     /* 추적 중인 몽타주에서 그 입력 구간이 지금 열려 있는지 여부 */
     bool IsInputWindowOpen(const FGameplayTag& WindowTag) const;
 

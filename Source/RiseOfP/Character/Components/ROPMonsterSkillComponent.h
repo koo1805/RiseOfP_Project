@@ -218,22 +218,24 @@ private:
 
 #pragma region Timer
 public:
-    /** 전투 시작 시 시작할 타이머. None이면 사용하지 않는다. */
+    /** 전투 시작 및 아래 상태 태그 소비 시 시작할 타이머. None이면 사용하지 않는다. */
     UPROPERTY(EditAnywhere, Category = "Timer|State")
-    TArray<FROPTimerSetting> InitialTimers;
+    FName StateTimerName;
 
-    /* 상태 태그 소비 시 시작할 타이머. */
-    UPROPERTY(EditAnywhere, Category = "Timer|State")
-    TArray<FROPStateTimerRule> StateTimers;
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (Categories = "State"))
+    FGameplayTag StateTimerRestartTag;
+
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (ClampMin = "0.0"))
+    float StateTimerMinTime = 20.f;
+
+    UPROPERTY(EditAnywhere, Category = "Timer|State", meta = (ClampMin = "0.0"))
+    float StateTimerMaxTime = 30.f;
 
     /* 타이머 시작 및 재시작 */
     void StartTimer(FName TimerName, float MinTime, float MaxTime);
 
     /* 타이머 제거 */
     void ClearTimer(FName TimerName);
-
-    /* 타이머 존재 여부 */
-    bool HasTimer(FName TimerName) const;
 
     /* 타이머 만료 여부 */
     bool IsTimerElapsed(FName TimerName) const;
@@ -242,8 +244,7 @@ public:
     double GetRemainingTime(FName TimerName) const;
 
 private:
-    /* 몬스터의 상태 태그가 소모됐을 때 해당 상태의 재사용 타이머 재시작. */
-    void RestartStateTimer(FGameplayTag RemovedTag);
+    void RestartStateTimer();
 
     /* BT 타이머별 만료 시각 */
     TMap<FName, double> TimerEndTimes;

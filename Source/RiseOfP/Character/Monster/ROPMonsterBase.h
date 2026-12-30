@@ -117,9 +117,6 @@ public:
 
     /* 대상 주변에 다른 몬스터가 몇 마리 있으면 물러날지 (스탯 테이블의 PassiveAllyCount). 0이면 물러나지 않는다 */
     int32 GetPassiveAllyCount() const;
-
-    /* 퍼펫 스트링에 맞으면 끌려오는 몬스터인지 (스탯 테이블의 bCanBeWirePulled). 테이블이 없으면 false */
-    bool CanBeWirePulled() const;
 private:
     /* 복귀 거리 */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "AI|Return", meta = (AllowPrivateAccess))

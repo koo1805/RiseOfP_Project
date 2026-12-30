@@ -9,8 +9,3 @@ void UROPViewModelScreenFade::SetBlackout(bool bNewValue)
 {
     UE_MVVM_SET_PROPERTY_VALUE(bBlackout, bNewValue);
 }
-
-void UROPViewModelScreenFade::SetMenuDimHidden(bool bNewValue)
-{
-    UE_MVVM_SET_PROPERTY_VALUE(bMenuDimHidden, bNewValue);
-}

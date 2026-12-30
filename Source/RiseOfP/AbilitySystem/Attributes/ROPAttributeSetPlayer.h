@@ -47,16 +47,6 @@ public:
     FGameplayAttributeData MaxFable;
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, MaxFable)
 
-    /* 현재 리전암 게이지 (원작 SlaveMagazine) */
-    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_LegionGauge, Category = "Attributes|Player")
-    FGameplayAttributeData LegionGauge;
-    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, LegionGauge)
-
-    /* 최대 리전암 게이지 */
-    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxLegionGauge, Category = "Attributes|Player")
-    FGameplayAttributeData MaxLegionGauge;
-    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, MaxLegionGauge)
-
     /* 공격 스태미나 소모 감소율 (0 ~ 1, 기본 0). 소모량 x (1 - 이 값). 버프 GE가 더한다 (원작 ATTACK_STAMINA_REDUCTION_RATIO / 10000) */
     UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_AttackStaminaReduction, Category = "Attributes|Player")
     FGameplayAttributeData AttackStaminaReduction;
@@ -93,12 +83,6 @@ public:
     int32 GetMaxFableUnits() const { return FMath::FloorToInt32(GetMaxFable() / FablePointsPerUnit); }
 #pragma endregion
 
-#pragma region[Legion Arm]
-public:
-    /* 리전암 게이지 기본 최대값 (원작 PCInfo._slave_magazine_point). 기본 팔은 한 번에 36을 쓴다 */
-    static constexpr float DefaultMaxLegionGauge = 172.f;
-#pragma endregion
-
 #pragma region[Replication Notify]
 private:
     UFUNCTION()
@@ -112,12 +96,6 @@ private:
 
     UFUNCTION()
     void OnRep_MaxFable(const FGameplayAttributeData& OldValue);
-
-    UFUNCTION()
-    void OnRep_LegionGauge(const FGameplayAttributeData& OldValue);
-
-    UFUNCTION()
-    void OnRep_MaxLegionGauge(const FGameplayAttributeData& OldValue);
 
     UFUNCTION()
     void OnRep_AttackStaminaReduction(const FGameplayAttributeData& OldValue);

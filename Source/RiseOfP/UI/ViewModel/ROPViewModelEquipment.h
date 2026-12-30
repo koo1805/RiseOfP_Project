@@ -64,10 +64,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "Equipment")
     void SelectCandidate(UROPViewModelInventoryItem* Item);
 
-    /* 고른 후보를 선택한 슬롯에 장착 요청. 다른 슬롯에 장착 중이면 서버가 옮긴다.
-     * 요청을 보냈으면 true (고른 후보가 없거나 이미 그 슬롯에 있으면 false) */
+    /* 고른 후보를 선택한 슬롯에 장착 요청. 다른 슬롯에 장착 중이면 그 슬롯을 먼저 해제한다 */
     UFUNCTION(BlueprintCallable, Category = "Equipment")
-    bool RequestEquipCandidate();
+    void RequestEquipCandidate();
 
     /* 선택한 슬롯 해제 요청 */
     UFUNCTION(BlueprintCallable, Category = "Equipment")

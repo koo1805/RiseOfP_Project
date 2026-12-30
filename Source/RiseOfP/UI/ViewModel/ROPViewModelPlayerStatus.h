@@ -22,9 +22,6 @@ public:
     UFUNCTION(BlueprintPure, FieldNotify)
     float GetStaminaPercent() const { return MaxStamina > 0.f ? Stamina / MaxStamina : 0.f; }
 
-    UFUNCTION(BlueprintPure, FieldNotify)
-    float GetLegionGaugePercent() const { return MaxLegionGauge > 0.f ? LegionGauge / MaxLegionGauge : 0.f; }
-
 public:
     void SetHealth(float NewValue);
     void SetMaxHealth(float NewValue);
@@ -32,8 +29,6 @@ public:
     void SetMaxStamina(float NewValue);
     void SetFable(float NewValue);
     void SetMaxFable(float NewValue);
-    void SetLegionGauge(float NewValue);
-    void SetMaxLegionGauge(float NewValue);
 
     float GetHealth() const { return Health; }
     float GetMaxHealth() const { return MaxHealth; }
@@ -41,8 +36,6 @@ public:
     float GetMaxStamina() const { return MaxStamina; }
     float GetFable() const { return Fable; }
     float GetMaxFable() const { return MaxFable; }
-    float GetLegionGauge() const { return LegionGauge; }
-    float GetMaxLegionGauge() const { return MaxLegionGauge; }
 
 private:
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
@@ -63,11 +56,4 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
     float MaxFable = 0.f;
-
-    // 리전암 게이지
-    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
-    float LegionGauge = 0.f;
-
-    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter, Setter, meta = (AllowPrivateAccess = "true"))
-    float MaxLegionGauge = 0.f;
 };

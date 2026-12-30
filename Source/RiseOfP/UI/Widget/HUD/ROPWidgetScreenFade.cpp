@@ -72,10 +72,6 @@ void UROPWidgetScreenFade::BindViewModel()
         FadeViewModel->AddFieldValueChangedDelegate(UROPViewModelScreenFade::FFieldNotificationClassDescriptor::bBlackout,
             INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleBlackoutChanged));
 
-        FadeViewModel->AddFieldValueChangedDelegate(UROPViewModelScreenFade::FFieldNotificationClassDescriptor::bMenuDimHidden,
-            INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleMenuDimHiddenChanged));
-        RefreshMenuDimHidden();
-
         if (FadeViewModel->GetBlackout())
         {
             ApplyBlackout(true);
@@ -194,17 +190,6 @@ void UROPWidgetScreenFade::HandleBlackoutChanged(UObject* Object, UE::FieldNotif
     ApplyBlackout(FadeViewModel && FadeViewModel->GetBlackout());
 }
 
-void UROPWidgetScreenFade::HandleMenuDimHiddenChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
-{
-    RefreshMenuDimHidden();
-}
-
-void UROPWidgetScreenFade::RefreshMenuDimHidden()
-{
-    const bool bHideDim = FadeViewModel && FadeViewModel->GetMenuDimHidden() && !bBlackoutApplied;
-    SetRenderOpacity(bHideDim ? 0.f : 1.f);
-}
-
 void UROPWidgetScreenFade::ApplyBlackout(bool bActive)
 {
     if (bBlackoutApplied == bActive)
@@ -217,7 +202,6 @@ void UROPWidgetScreenFade::ApplyBlackout(bool bActive)
     {
         /* 화면을 덮되 마우스는 받지 않는다 */
         SetVisibility(ESlateVisibility::HitTestInvisible);
-        RefreshMenuDimHidden();
 
         if (Ani_Blackout_Out)
         {
@@ -246,8 +230,6 @@ void UROPWidgetScreenFade::ApplyBlackout(bool bActive)
 
 void UROPWidgetScreenFade::HandleBlackoutOutFinished()
 {
-    RefreshMenuDimHidden();
-
     /* 다시 암전이 걸렸거나 메뉴 배경이 떠 있으면 숨기지 않는다 */
     if (bBlackoutApplied || bBackdropApplied)
     {

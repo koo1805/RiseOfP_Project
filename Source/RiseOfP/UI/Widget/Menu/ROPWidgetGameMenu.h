@@ -9,7 +9,6 @@
 #include "GameplayTagContainer.h"
 #include "ROPWidgetGameMenu.generated.h"
 
-class UROPWidgetKeyButton;
 class UROPWidgetInventoryItemEntry;
 class UROPViewModelEquipment;
 class UROPViewModelGameMenu;
@@ -84,39 +83,12 @@ private:
     /* 키 입력을 받도록 이 위젯에 포커스를 준다 (열려 있을 때만) */
     void FocusMenu();
     
-    /* 벨트 칸 : 장비 ViewModel(전역 컬렉션 "Equipment")의 퀵슬롯 아이템을 보여 준다 (퀵슬롯 교체 지원) */
+    /* 벨트 칸 : 장비 ViewModel(전역 컬렉션 "Equipment")의 퀵슬롯 아이템을 보여 준다 (표시 전용) */
     void InitBelt();
     void BindEquipmentViewModel();
     void UnbindEquipmentViewModel();
     void HandleEquipmentFieldChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
     void RefreshBelt();
-    
-    /* 선택된 버튼의 표시와 제목·설명을 맞춘다 (선택이 없으면 비운다) */
-    void RefreshButtonSelection();
-    
-    /* 선택을 옮긴다. DeltaX = 같은 줄 좌우, DeltaY = 위아래 (메뉴 버튼 → 상단 벨트 → 하단 벨트) */
-    void MoveSelection(int32 DeltaX, int32 DeltaY);
-
-    /* 지금 쓰는 벨트 칸을 줄별로 모은다 (상단, 하단 순서. 칸이 없는 줄은 뺀다) */
-    TArray<TArray<FGameplayTag>> BuildBeltRows() const;
-
-    /* 마우스가 올라가 있는 벨트 칸 (없으면 빈 태그) */
-    FGameplayTag FindHoveredBeltSlot() const;
-
-    /* 벨트 칸을 선택한다. 메뉴 버튼 선택은 풀린다 */
-    void SelectBeltSlot(const FGameplayTag& SlotTag);
-
-    /* 벨트 칸을 누르면 선택하고 바로 아이템 목록을 연다 */
-    void HandleBeltSlotClicked(FGameplayTag SlotTag);
-
-    /* 칸 선택 표시와 안내(아이템 이름, 등록·해제 키)를 맞춘다 */
-    void RefreshBeltSelection();
-
-    /* 선택한 칸에 넣을 아이템 목록을 연다 (장비 창) */
-    void RequestBeltItemSelect();
-
-    /* 선택한 칸의 아이템을 해제한다 */
-    void RequestBeltUnequip();
 #pragma endregion
 
 #pragma region [Member Variables]
@@ -136,9 +108,6 @@ private:
 
     UPROPERTY(Transient)
     TMap<FGameplayTag, TObjectPtr<UROPWidgetInventoryItemEntry>> BeltWidgets;
-    
-    /* 선택한 벨트 칸. 메뉴 버튼을 고르는 중이면 빈 태그 */
-    FGameplayTag SelectedBeltTag;
 
 protected:
     /* 메뉴 버튼을 담은 패널 (원작 Group_Menu) */
@@ -181,28 +150,6 @@ protected:
     /* 벨트 칸 위젯 이름 → 퀵슬롯 */
     UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt", meta = (Categories = "Item.EquipmentSlots.QuickSlots"))
     TMap<FName, FGameplayTag> BeltSlotTags;
-    
-    /* 선택한 벨트 칸 안내 (원작 Item_Info). 칸을 골랐을 때만 보인다 */
-    UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UWidget> Item_Info;
-
-    UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UTextBlock> Text_ItemName;
-
-    /* 키 안내 (표시 전용) */
-    UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UROPWidgetKeyButton> Btn_Change;
-
-    UPROPERTY(meta = (BindWidgetOptional))
-    TObjectPtr<UROPWidgetKeyButton> Btn_Unequip;
-
-    /* 아이템 목록을 띄울 창 (AROPHUD::WindowClasses의 이름) */
-    UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt")
-    FName EquipmentWindowName = TEXT("Equipment");
-
-    /* 해제 키 */
-    UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt")
-    FKey UnequipKey = EKeys::R;
 
     /* 쓰지 않는 원작 벨트 칸. 초기화 때 숨긴다 */
     UPROPERTY(EditDefaultsOnly, Category = "GameMenu|Belt")

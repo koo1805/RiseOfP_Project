@@ -8,7 +8,6 @@
 
 // 전방 선언
 class UCapsuleComponent;
-class AROPWeaponBase;
 
 /*  무기 캡슐 공격 판정 구간
     - 캐릭터가 든 무기 액터(ROPWeaponBase)의 판정 캡슐 모양을 그대로 공격 판정 도형으로 사용
@@ -30,12 +29,6 @@ public:
     // 무기 캡슐들
     virtual bool BuildWorldShapes(const USkeletalMeshComponent* MeshComp, TArray<FROPHitCheckWorldShape>& OutShapes) const override;
 
-    // 무기가 붙은 본
-    virtual FName GetShapeBoneName(const USkeletalMeshComponent* MeshComp) const override;
-
-    // 몸과 무기 사이도 판정할지
-    virtual bool ShouldFillInnerArea() const override { return bFillInnerArea; }
-
     // 이전 틱 위치부터 스윕할지 (false = 매 틱 겹침 판정)
     virtual bool UseSweepTest() const override { return bUseSweepTest; }
 
@@ -50,9 +43,6 @@ public:
     virtual FString GetNotifyName_Implementation() const override;
 
 private:
-    // 지금 들고 있는 무기 (없으면 nullptr)
-    const AROPWeaponBase* FindWeapon(const USkeletalMeshComponent* MeshComp) const;
-
     // 캡슐 컴포넌트 -> 월드 캡슐 도형 (반지름이 0이거나 등록 안 된 캡슐은 false)
     static bool MakeCapsuleShape(const UCapsuleComponent* Capsule, FROPHitCheckWorldShape& OutShape);
 
@@ -68,10 +58,6 @@ public:
     // 손잡이 캡슐 사용 여부
     UPROPERTY(EditAnywhere, Category = "WeaponHitCheck")
     uint8 bUseHandleCapsule : 1 = true;
-
-    // 몸과 무기 사이도 판정할지 -> 바짝 붙은 대상용
-    UPROPERTY(EditAnywhere, Category = "WeaponHitCheck")
-    uint8 bFillInnerArea : 1 = true;
 
     // true : 이전 Tick 위치 -> 지금 위치 Sweep | false : 매 Tick 겹침 판정
     UPROPERTY(EditAnywhere, Category = "Check")

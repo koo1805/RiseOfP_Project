@@ -181,7 +181,8 @@ bool UROPGA_ComboAttackBase::HasFallAttack(const FGameplayAbilityActorInfo* Acto
 {
     /* 발동 전에는 CDO에서 불린다. 넘겨받은 ActorInfo만 쓴다 (GetComboData는 발동한 인스턴스용) */
     const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
-    const FROPComboData* Table = FindComboData(ActorInfo);
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+    const FROPComboData* Table = ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
     const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
     if (!Table || !ASC)
     {
@@ -244,7 +245,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     }
 
     /* 시작 동작의 타격 기록을 비운다 (InstancedPerActor라 이전 발동의 기록이 남아 있을 수 있다) */
-    OpenedHitIndices.Reset();
+    StaminaConsumedHitIndices.Reset();
 
     /* 몽타주 끝 연결의 서버 결정 기록도 비운다 */
     CommittedFollowUpAction = NAME_None;
@@ -284,7 +285,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     }
 
     /* 넘김 태스크. 서버에서는 활성화 시 먼저 도착해 있던 넘김 요청을 바로 처리할 수 있으므로 몽타주 재생 뒤에 만든다 */
-    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction, InputWindowTask);
+    AdvanceComboTask = UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(this, StartAction, InputWindowTask, ComboTableTag);
     if (!AdvanceComboTask)
     {
         EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -295,7 +296,6 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
     AdvanceComboTask->OnRejected.AddUObject(this, &ThisClass::HandleComboRejected);
     AdvanceComboTask->OnInputWindowOpened.AddUObject(this, &ThisClass::HandleInputWindowOpened);
     AdvanceComboTask->CanAdvance.BindUObject(this, &ThisClass::HandleCanAdvance);
-    AdvanceComboTask->GetComboTable.BindUObject(this, &ThisClass::GetComboData);
     AdvanceComboTask->ReadyForActivation();
 
     /* 조작 중인 클라이언트 : 서버가 정한 몽타주 끝 연결 통보를 받는다 */
@@ -448,7 +448,7 @@ void UROPGA_ComboAttackBase::EndAbility(const FGameplayAbilitySpecHandle Handle,
         InputWindowTask = nullptr;
         ComboMontageTask = nullptr;
         HitTraceTask = nullptr;
-        OpenedHitIndices.Reset();
+        StaminaConsumedHitIndices.Reset();
     }
 
     Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
@@ -469,23 +469,12 @@ const TArray<FROPComboLink>* UROPGA_ComboAttackBase::GetCurrentLinks() const
     return AdvanceComboTask ? AdvanceComboTask->GetCurrentLinks() : nullptr;
 }
 
-const UROPActionSetData* UROPGA_ComboAttackBase::FindActionSet(const FGameplayAbilityActorInfo* ActorInfo) const
-{
-    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
-
-    return ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
-}
-
-const FROPComboData* UROPGA_ComboAttackBase::FindComboData(const FGameplayAbilityActorInfo* ActorInfo) const
-{
-    const UROPActionSetData* ActionSet = FindActionSet(ActorInfo);
-
-    return ActionSet ? ActionSet->FindComboTable(ComboTableTag) : nullptr;
-}
-
 const FROPComboData* UROPGA_ComboAttackBase::GetComboData() const
 {
-    return FindComboData(GetCurrentActorInfo());
+    const UROPActionGroupComponent* ActionGroupComponent = UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActorFromActorInfo());
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+
+    return ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
 }
 
 bool UROPGA_ComboAttackBase::IsInputWindowOpen(const FGameplayTag& WindowTag) const
@@ -596,7 +585,7 @@ FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHi
 
     // 근접은 물리 공격력만 사용 (속성은 아직 없음)
     FROPHitAttackPower AttackPower;
-    AttackPower.Physical = GetHitAttackPower();
+    AttackPower.Physical = SourceASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
 
     // 데미지 0 : 스펙을 만들지 않음 (HP 데미지 없음, 맞음 처리는 부르는 쪽에서 계속)
     const float Damage = ROPHitDamage::CalculateHitDamage(AttackPower, HitResult, SkillHitRow);
@@ -614,12 +603,6 @@ FGameplayEffectSpecHandle UROPGA_ComboAttackBase::MakeHitDamageSpec(const FROPHi
 
     ROPHitDamage::SetDamageToSpec(*SpecHandle.Data.Get(), Damage, SkillHitRow);
     return SpecHandle;
-}
-
-float UROPGA_ComboAttackBase::GetHitAttackPower() const
-{
-    const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-    return ASC ? ASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute()) : 0.f;
 }
 
 void UROPGA_ComboAttackBase::ApplyHitDamageSpec(const FGameplayEffectSpecHandle& SpecHandle, AActor* Target)
@@ -713,7 +696,6 @@ void UROPGA_ComboAttackBase::OnFireProjectileEvent(FGameplayEventData Payload)
     FROPProjectileLaunchParams Params;
     Params.Data = Notify->ProjectileData;
     Params.Attacker = Avatar;
-    Params.Target = GetProjectileTarget();
     Params.DamageEffectClass = HitDamageEffectClass;
     Params.SpawnTransform = Notify->GetSpawnTransform(Mesh);
 
@@ -727,21 +709,15 @@ bool UROPGA_ComboAttackBase::CanAdvanceToLink(const FROPComboLink& Link) const
 
 void UROPGA_ComboAttackBase::HandleHitWindowOpened(int32 HitIndex, const FROPSkillHitRow* SkillHitRow)
 {
-    /* 한 타격에 판정 구간이 여러 개일 수 있다 (도형 여러 개, 원작의 나뉜 구간). 같은 타격 번호는 한 번만 처리한다 */
-    bool bAlreadyOpened = false;
-    OpenedHitIndices.Add(HitIndex, &bAlreadyOpened);
-    if (bAlreadyOpened)
+    if (!StaminaCostEffectClass)
     {
         return;
     }
 
-    ConsumeHitStamina(HitIndex, SkillHitRow);
-    OnHitWindowOpened(HitIndex, SkillHitRow);
-}
-
-void UROPGA_ComboAttackBase::ConsumeHitStamina(int32 HitIndex, const FROPSkillHitRow* SkillHitRow)
-{
-    if (!StaminaCostEffectClass)
+    /* 한 타격에 판정 구간이 여러 개일 수 있다 (도형 여러 개, 원작의 나뉜 구간). 같은 타격 번호는 한 번만 소모한다 */
+    bool bAlreadyConsumed = false;
+    StaminaConsumedHitIndices.Add(HitIndex, &bAlreadyConsumed);
+    if (bAlreadyConsumed)
     {
         return;
     }
@@ -826,7 +802,7 @@ void UROPGA_ComboAttackBase::HandleComboAdvanced(const FName& NextAction)
     SetFallAttackImmobile(false);
 
     /* 새 동작이다. 이전 동작에서 소모한 타격 기록을 비운다 */
-    OpenedHitIndices.Reset();
+    StaminaConsumedHitIndices.Reset();
 
     /* 몽타주 끝 연결의 서버 결정 기록은 동작마다 새로 쓴다 */
     CommittedFollowUpAction = NAME_None;
@@ -958,14 +934,6 @@ bool UROPGA_ComboAttackBase::TryPlayFollowUp()
     return IsActive();
 }
 
-void UROPGA_ComboAttackBase::OpenInputWindow(const FGameplayTag& WindowTag)
-{
-    if (InputWindowTask)
-    {
-        InputWindowTask->OpenInputWindow(WindowTag);
-    }
-}
-
 bool UROPGA_ComboAttackBase::HasServerDecidedFollowUp() const
 {
     const TArray<FROPComboLink>* Links = AdvanceComboTask ? AdvanceComboTask->GetCurrentLinks() : nullptr;
@@ -1002,11 +970,6 @@ const FROPComboLink* UROPGA_ComboAttackBase::FindFollowUpLinkTo(const FName& Nex
     }
 
     return nullptr;
-}
-
-const FROPComboLink* UROPGA_ComboAttackBase::GetReceivedFollowUpLink() const
-{
-    return bHasReceivedFollowUp ? FindFollowUpLinkTo(ReceivedFollowUp.NextAction) : nullptr;
 }
 
 void UROPGA_ComboAttackBase::TryCommitFollowUp(bool bFinal)
@@ -1099,7 +1062,6 @@ void UROPGA_ComboAttackBase::HandleServerEvent(const FGameplayTag& EventTag, con
     {
         ReceivedFollowUp = *FollowUpPayload;
         bHasReceivedFollowUp = true;
-        OnFollowUpReceived();
         return;
     }
 

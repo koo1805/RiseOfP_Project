@@ -105,18 +105,6 @@ private:
     void OnGuardInputTagChanged(const FGameplayTag Tag, int32 NewCount);
     void TryEndByGuardInput();
 
-    // 피격 동작 시작 : 가드 유지, 몽타주 재생, 입력 구간·다운 단계 준비 (ActivateAbility에서 고른 몽타주)
-    void StartHitReact();
-
-    // 서버 : 줄에 끌려 날아가는(리전암 퍼펫 스트링) 원격 플레이어가 맞았으면 바로 멈추지 않고 기다림 > 기다리면 true
-    // 클라이언트가 피격을 시작한 이동(Reaction 입력 플래그가 처음 실린 이동)에서 같이 시작해야 멈춘 자리가 맞음
-    // 신호가 안 오면 WireFlyHitMaxWaitTime 뒤에 시작 (날아가기는 길어야 약 0.4초)
-    bool WaitForWireFlyStop();
-    void OnServerReactionInputStarted();
-    UFUNCTION()
-    void OnWireFlyWaitTimeout();
-    void UnbindServerReactionInput();
-
     // 정상 종료 -> 서버만 클라이언트에 알림 (클라이언트는 자기 몽타주에서 스스로 끝냄)
     void EndHitReactNormally();
 
@@ -171,7 +159,7 @@ public:
     //static void UnpackHitReact(float Magnitude, EROPHitMotionType& OutHitMotion, ELOPDirection& OutHitDirection, float& OutDuration);
 
     // 피격 모션/방향/시간을 담은 이펙트 컨텍스트 만들기 (이벤트의 ContextHandle로 보냄), 시간은 가드 피격만 사용
-    static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f, float KnockbackScale = 1.0f);
+    static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f);
 
 private:
     UPROPERTY()
@@ -194,25 +182,4 @@ private:
     uint8 bGuardWindowOpened : 1 = false;
 
     FDelegateHandle GuardInputTagHandle;
-
-    // 이번 피격에서 재생할 것 (StartHitReact가 씀)
-    UPROPERTY()
-    TObjectPtr<UAnimMontage> ReactMontage;
-    FName ReactActionName;
-    EROPHitMotionType ReactMotion = EROPHitMotionType::Hit;
-    float ReactDuration = 0.0f;
-
-    float ReactKnockbackScale = 1.0f;
-
-    FVector ReactKnockback = FVector::ZeroVector;
-    float ReactKnockbackDuration = 0.0f;
-
-    // 피격을 시작한 위치 (디버그 로그 : 실제로 밀려난 거리)
-    FVector ReactStartLocation = FVector::ZeroVector;
-
-    // 날아가는 중 맞았을 때 클라이언트를 기다리는 최대 시간(초)
-    UPROPERTY(EditDefaultsOnly, Category = "WireFly", meta = (ClampMin = "0.0"))
-    float WireFlyHitMaxWaitTime = 0.7f;
-
-    FDelegateHandle ServerReactionInputHandle;
 };

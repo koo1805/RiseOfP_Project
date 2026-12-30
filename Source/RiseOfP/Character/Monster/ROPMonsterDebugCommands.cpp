@@ -71,7 +71,7 @@ namespace ROPMonsterDebug
             for (FConstPlayerControllerIterator PCIt = World->GetPlayerControllerIterator(); PCIt; ++PCIt)
             {
                 APawn* Pawn = PCIt->IsValid() ? PCIt->Get()->GetPawn() : nullptr;
-                if (nullptr == Pawn || UROPGameplayFunctionLibrary::IsDownedOrDead(Pawn))
+                if (nullptr == Pawn)
                 {
                     continue;
                 }

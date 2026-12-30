@@ -4,7 +4,6 @@
 
 #include <CoreMinimal.h>
 #include <MVVMViewModelBase.h>
-#include <UI/Defines/ROPUIEnums.h>
 #include "ROPViewModelUIScreen.generated.h"
 
 /**
@@ -32,14 +31,8 @@ public:
 
     bool GetInputSuspended() const { return bInputSuspended; }
 
-    /* 이 화면 뒤에 내 캐릭터를 보여 줄지. AROPHUD가 화면을 올리기 전에 정한다 */
-    void SetCharacterRoomView(EROPCharacterRoomView InView) { CharacterRoomView = InView; }
-    EROPCharacterRoomView GetCharacterRoomView() const { return CharacterRoomView; }
-
 private:
     /* 이 화면 위에 다른 화면이 떠 있어 입력을 받지 않는 중인지 */
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetInputSuspended, meta = (AllowPrivateAccess = "true"))
     bool bInputSuspended = false;
-
-    EROPCharacterRoomView CharacterRoomView = EROPCharacterRoomView::None;
 };

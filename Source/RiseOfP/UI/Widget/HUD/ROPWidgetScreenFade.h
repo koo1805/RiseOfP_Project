@@ -59,11 +59,6 @@ private:
     /* 화면 암전을 켜거나 끈다 */
     void ApplyBlackout(bool bActive);
 
-    void HandleMenuDimHiddenChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId);
-
-    /* 메뉴 배경을 걷은 동안 위젯을 투명하게 한다. 화면 암전이 걸려 있으면 보인다 */
-    void RefreshMenuDimHidden();
-
     /* 밝아지는 애니메이션(Ani_Blackout_Out)이 끝남 → 숨긴다 */
     UFUNCTION()
     void HandleBlackoutOutFinished();

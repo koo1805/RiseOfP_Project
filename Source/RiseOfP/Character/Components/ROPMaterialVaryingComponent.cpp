@@ -168,7 +168,6 @@ void UROPMaterialVaryingComponent::ResolveTargetMeshes(USkeletalMeshComponent* C
 
     const UROPEquipmentActorComponent* EquipmentComp = Character->GetEquipmentActorComponent();
     const AActor* WeaponR = EquipmentComp ? EquipmentComp->GetEquipmentActor(ROPGameplayTags::Item_EquipmentSlots_Weapons) : nullptr;
-    const AActor* LegionArm = EquipmentComp ? EquipmentComp->GetEquipmentActor(ROPGameplayTags::Item_EquipmentSlots_LegionArm) : nullptr;
 
     switch (Target)
     {
@@ -185,12 +184,6 @@ void UROPMaterialVaryingComponent::ResolveTargetMeshes(USkeletalMeshComponent* C
 
     case EROPMaterialVaryingTarget::Character:
         AddBaseWithChildren(BaseMesh);
-
-        /* 리전암은 별도 액터지만 몸의 일부로 친다 (분신의 팔은 캐릭터 소유 복사본이라 위에서 이미 들어간다) */
-        if (!bCalledFromCopy)
-        {
-            AddActorMeshes(LegionArm);
-        }
         break;
 
     case EROPMaterialVaryingTarget::Body:

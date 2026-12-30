@@ -25,10 +25,6 @@ struct FROPMonsterStatData : public FTableRowBase
     /* 같은 대상을 노리는 다른 몬스터가 대상 주변에 이만큼 있으면 잠시 물러난다. 0이면 물러나지 않는다 (원작 NPCInfo의 _check_target_near_ally_num) */
     UPROPERTY(EditDefaultsOnly, meta = (ClampMin = "0"))
     int32 PassiveAllyCount = 0;
-
-    /* 퍼펫 스트링에 맞으면 플레이어 앞으로 끌려오는지. 끄면 피해만 받는다 (원작 NPCInfo의 _grapplegun_hit_type이 E_BOTH면 켠다) */
-    UPROPERTY(EditDefaultsOnly)
-    bool bCanBeWirePulled = false;
 };
 
 /* 몬스터 스탯 데이터 초기화 구조체 */

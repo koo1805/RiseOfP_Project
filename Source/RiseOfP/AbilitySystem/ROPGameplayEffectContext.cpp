@@ -82,19 +82,16 @@ bool FROPGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, boo
         uint8 Motion = static_cast<uint8>(HitReactMotion);
         uint8 Direction = static_cast<uint8>(HitReactDirection);
         uint16 Milliseconds = static_cast<uint16>(FMath::Clamp(FMath::RoundToInt32(HitReactDuration * 1000.0f), 0, 10000));
-        uint16 KnockbackPermille = static_cast<uint16>(FMath::Clamp(FMath::RoundToInt32(HitReactKnockbackScale * 1000.0f), 0, 10000));
 
         Ar << Motion;
         Ar << Direction;
         Ar << Milliseconds;
-        Ar << KnockbackPermille;
 
         if (Ar.IsLoading())
         {
             HitReactMotion = static_cast<EROPHitMotionType>(Motion);
             HitReactDirection = static_cast<ELOPDirection>(Direction);
             HitReactDuration = Milliseconds * 0.001f;
-            HitReactKnockbackScale = KnockbackPermille * 0.001f;
         }
     }
     else if (Ar.IsLoading())
@@ -102,7 +99,6 @@ bool FROPGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, boo
         HitReactMotion = EROPHitMotionType::None;
         HitReactDirection = ELOPDirection::Front;
         HitReactDuration = 0.0f;
-        HitReactKnockbackScale = 1.0f;
     }
 
     bOutSuccess = true;

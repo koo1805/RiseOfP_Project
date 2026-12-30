@@ -10,6 +10,8 @@
 #include <TimerManager.h>
 #include <AbilitySystem/Abilities/ROPGameplayAbility.h>
 #include <AbilitySystem/Tasks/ROPAbilityTask_TrackInputWindow.h>
+#include <Character/Components/ROPActionGroupComponent.h>
+#include <Data/ActionGroup/ROPActionGroupData.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
@@ -20,11 +22,12 @@ static TAutoConsoleVariable<int32> CVarROPComboNetDebug(
     TEXT("ROP.Debug.ComboNet"), 0,
     TEXT("1 = log combo montage / input window / advance request timing on server and client (temporary)"));
 
-UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask)
+UROPAbilityTask_AdvanceCombo* UROPAbilityTask_AdvanceCombo::CreateAdvanceComboTask(UGameplayAbility* OwningAbility, const FName& StartAction, UROPAbilityTask_TrackInputWindow* InInputWindowTask, const FGameplayTag& InComboTableTag)
 {
     UROPAbilityTask_AdvanceCombo* Task = NewAbilityTask<UROPAbilityTask_AdvanceCombo>(OwningAbility);
     Task->CurrentAction = StartAction;
     Task->InputWindowTask = InInputWindowTask;
+    Task->ComboTableTag = InComboTableTag;
 
     return Task;
 }
@@ -155,7 +158,10 @@ const FROPComboLink* UROPAbilityTask_AdvanceCombo::FindLink(const FGameplayTag& 
 
 const FROPComboData* UROPAbilityTask_AdvanceCombo::GetComboData() const
 {
-    return GetComboTable.IsBound() ? GetComboTable.Execute() : nullptr;
+    const UROPActionGroupComponent* ActionGroupComponent = GetActionGroupComponent();
+    const UROPActionGroupData* ActionGroup = ActionGroupComponent ? ActionGroupComponent->GetCurrentActionGroup() : nullptr;
+
+    return ActionGroup ? ActionGroup->FindComboTable(ComboTableTag) : nullptr;
 }
 
 void UROPAbilityTask_AdvanceCombo::FollowUpTo(FName NextAction, FName StartSection)
@@ -184,6 +190,11 @@ void UROPAbilityTask_AdvanceCombo::AdvanceTo(FName NextAction, FName StartSectio
     {
         OnAdvanced.Broadcast(NextAction);
     }
+}
+
+const UROPActionGroupComponent* UROPAbilityTask_AdvanceCombo::GetActionGroupComponent() const
+{
+    return UROPGameplayFunctionLibrary::GetActionGroupComponent(GetAvatarActor());
 }
 
 #pragma endregion

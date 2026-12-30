@@ -153,12 +153,7 @@ AActor* UROPTargetLockComponent::FindAttackTarget() const
         return LockedTarget;
     }
 
-    /* 2. 근처 후보 중 앞쪽 각도 안에서 가장 가까운 대상 */
-    return FindNearestTargetInFront(AttackTargetSearchRadius, AttackTargetSearchHalfAngle);
-}
-
-AActor* UROPTargetLockComponent::FindNearestTargetInFront(float Radius, float HalfAngle) const
-{
+    /* 2. 근처 후보(구 겹침 검사) 중 앞쪽 각도 안에서 가장 가까운 대상 */
     const AActor* OwnerActor = GetOwner();
     if (nullptr == OwnerActor)
     {
@@ -166,15 +161,15 @@ AActor* UROPTargetLockComponent::FindNearestTargetInFront(float Radius, float Ha
     }
 
     TArray<AActor*> Candidates;
-    GatherCandidates(Radius, Candidates);
+    GatherCandidates(AttackTargetSearchRadius, Candidates);
 
     const FVector Origin = OwnerActor->GetActorLocation();
     const FVector Forward = OwnerActor->GetActorForwardVector().GetSafeNormal2D();
-    const float MinDot = FMath::Cos(FMath::DegreesToRadians(HalfAngle));
+    const float MinDot = FMath::Cos(FMath::DegreesToRadians(AttackTargetSearchHalfAngle));
 
     AActor* BestTarget = nullptr;
     /* 겹침 검사는 캡슐이 구에 닿기만 해도 잡히므로 중심 거리로 다시 거른다 */
-    float BestDistSq = FMath::Square(Radius);
+    float BestDistSq = FMath::Square(AttackTargetSearchRadius);
 
     for (AActor* Candidate : Candidates)
     {
