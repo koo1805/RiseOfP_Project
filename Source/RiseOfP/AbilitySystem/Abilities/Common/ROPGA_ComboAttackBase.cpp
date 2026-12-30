@@ -265,7 +265,7 @@ void UROPGA_ComboAttackBase::ActivateAbility(const FGameplayAbilitySpecHandle Ha
 
     /* 낙하 공격인데 이미 땅이면 착지 섹션부터 재생한다 (서버 : 요청이 착지 이동보다 늦게 도착한 경우) */
     bFallAttackLanded = bFallAttack && !IsAvatarFalling();
-    const FName StartSection = bFallAttackLanded ? FallAttackLandSection : FName();
+    const FName StartSection = bFallAttackLanded ? FallAttackLandSection : ResolveStartSection(TriggerEventData, StartAction);
 
     if (!PlayComboMontage(StartAction, StartSection))
     {

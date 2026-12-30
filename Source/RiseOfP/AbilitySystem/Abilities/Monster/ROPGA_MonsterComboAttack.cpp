@@ -3,6 +3,7 @@
 
 #include "ROPGA_MonsterComboAttack.h"
 #include <Engine/World.h>
+#include <Animation/AnimMontage.h>
 #include <AbilitySystemGlobals.h>
 #include <AbilitySystemComponent.h>
 #include <MotionWarpingComponent.h>
@@ -14,7 +15,10 @@
 #include <AbilitySystem/Defines/ROPMonsterComboStructs.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
+#include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Character/Components/ROPMonsterSkillComponent.h>
+#include <Character/Components/ROPPendingHitComponent.h>
+#include <Character/Defines/ROPHitResult.h>
 
 UROPGA_MonsterComboAttack::UROPGA_MonsterComboAttack()
 {
@@ -43,6 +47,9 @@ void UROPGA_MonsterComboAttack::ActivateAbility(const FGameplayAbilitySpecHandle
     SkillTarget = TriggerEventData ? const_cast<AActor*>(TriggerEventData->Target.Get()) : nullptr;
     CurrentSkill = TriggerEventData ? Cast<UROPMonsterSkillData>(TriggerEventData->OptionalObject.Get()) : nullptr;
 
+    ResetHitRecords();
+    BindSkillTargetHit();
+
     ApplySkillImmuneTags(CurrentSkill.Get());
 
     SetSkillWarpTarget();
@@ -70,6 +77,8 @@ void UROPGA_MonsterComboAttack::EndAbility(const FGameplayAbilitySpecHandle Hand
     if (IsEndAbilityValid(Handle, ActorInfo))
     {
         /* InstancedPerActor라 다음 발동에 남지 않게 비운다 */
+        UnbindSkillTargetHit();
+        ResetHitRecords();
         ClearSkillWarpTarget();
         if (UROPMonsterSkillComponent* MonsterSkillComponent = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr))
         {
@@ -100,8 +109,29 @@ FName UROPGA_MonsterComboAttack::ResolveStartAction(const FGameplayEventData* Tr
     return StartAction;
 }
 
+FName UROPGA_MonsterComboAttack::ResolveStartSection(const FGameplayEventData* TriggerEventData, const FName& StartAction) const
+{
+    const UROPMonsterSkillData* Skill = TriggerEventData ? Cast<UROPMonsterSkillData>(TriggerEventData->OptionalObject.Get()) : nullptr;
+    if (!Skill || Skill->StartSection.IsNone())
+    {
+        return NAME_None;
+    }
+
+    const UAnimMontage* Montage = FindActionMontage(StartAction);
+    if (Montage && !Montage->IsValidSectionName(Skill->StartSection))
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("[%s] Monster combo : section '%s' not found in %s, playing from the beginning"),
+            *GetNameSafe(Skill), *Skill->StartSection.ToString(), *GetNameSafe(Montage));
+        return NAME_None;
+    }
+
+    return Skill->StartSection;
+}
+
 void UROPGA_MonsterComboAttack::OnInputWindowOpened(const FGameplayTag& WindowTag)
 {
+    LateWindowCloseTimes.Remove(WindowTag);
+
     /* 이 구간이 (다시) 열렸다 : 이 구간 연결들의 확률 기록을 지워 새로 굴리게 한다 */
     if (const TArray<FROPComboLink>* Links = GetCurrentLinks())
     {
@@ -123,12 +153,19 @@ void UROPGA_MonsterComboAttack::OnInputWindowClosed(const FGameplayTag& WindowTa
 {
     Super::OnInputWindowClosed(WindowTag);
 
+    if (const UWorld* World = GetWorld())
+    {
+        LateWindowCloseTimes.Add(WindowTag, World->GetTimeSeconds());
+    }
+
     RefreshLinkCheckTask();
 }
 
 void UROPGA_MonsterComboAttack::OnComboAdvanced(const FName& NewAction)
 {
     Super::OnComboAdvanced(NewAction);
+
+    ResetHitRecords();
 
     /* 새 동작의 구간은 아직 열리지 않았다 (열리면 OnInputWindowOpened에서 다시 켠다) */
     RefreshLinkCheckTask();
@@ -202,7 +239,7 @@ void UROPGA_MonsterComboAttack::TryAdvanceByLink()
     /* 구간이 닫힌 연결의 확률 기록은 지운다 */
     for (auto It = LinkChanceResults.CreateIterator(); It; ++It)
     {
-        if (!Links->IsValidIndex(It.Key()) || !IsInputWindowOpen((*Links)[It.Key()].ApplyWindowTag))
+        if (!Links->IsValidIndex(It.Key()) || !IsLinkWindowUsable((*Links)[It.Key()]))
         {
             It.RemoveCurrent();
         }
@@ -213,7 +250,7 @@ void UROPGA_MonsterComboAttack::TryAdvanceByLink()
     {
         const FROPComboLink& Link = (*Links)[LinkIndex];
         /* 꺼 둔 연결은 건너뛴다 (순번은 그대로라 확률 기록의 키는 밀리지 않는다) */
-        if (!Link.bEnabled || !IsInputWindowOpen(Link.ApplyWindowTag) || Link.InputTag.IsValid())
+        if (!Link.bEnabled || !IsLinkWindowUsable(Link) || Link.InputTag.IsValid())
         {
             continue;
         }
@@ -328,7 +365,7 @@ bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) co
     }
 
     /* 타격 결과 조건 (대상 위치와 상관없으므로 먼저 본다) */
-    if (!CheckLinkHitCondition(*Extension))
+    if (!CheckLinkHitCondition(*Extension, Link.ApplyWindowTag))
     {
         return false;
     }
@@ -371,17 +408,159 @@ bool UROPGA_MonsterComboAttack::CheckLinkCondition(const FROPComboLink& Link) co
     return true;
 }
 
-bool UROPGA_MonsterComboAttack::CheckLinkHitCondition(const FROPMonsterComboLinkExtension& Extension) const
+void UROPGA_MonsterComboAttack::BindSkillTargetHit()
+{
+    UnbindSkillTargetHit();
+
+    /* 플레이어에게만 있는 컴포넌트. 없으면 히트 조건 연결은 통과하지 못한다 */
+    const AActor* Target = SkillTarget.Get();
+    UROPPendingHitComponent* PendingHit = Target ? Target->FindComponentByClass<UROPPendingHitComponent>() : nullptr;
+    if (!PendingHit)
+    {
+        return;
+    }
+
+    BoundPendingHit = PendingHit;
+    HitResolvedHandle = PendingHit->OnPendingHitResolved.AddUObject(this, &ThisClass::HandleSkillTargetHitResolved);
+}
+
+void UROPGA_MonsterComboAttack::UnbindSkillTargetHit()
+{
+    if (UROPPendingHitComponent* PendingHit = BoundPendingHit.Get())
+    {
+        PendingHit->OnPendingHitResolved.Remove(HitResolvedHandle);
+    }
+
+    BoundPendingHit.Reset();
+    HitResolvedHandle.Reset();
+}
+
+void UROPGA_MonsterComboAttack::ResetHitRecords()
+{
+    const UWorld* World = GetWorld();
+
+    SkillHitRecords.Reset();
+    LateWindowCloseTimes.Reset();
+    ActionStartTime = World ? World->GetTimeSeconds() : 0.0;
+}
+
+void UROPGA_MonsterComboAttack::HandleSkillTargetHitResolved(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPPendingHitResult Result)
+{
+    if (!IsActive() || HitResult.Attacker.Get() != GetAvatarActorFromActorInfo())
+    {
+        return;
+    }
+
+    /* 이전 동작의 타격이 늦게 확정됐다 (방어 유예) */
+    if (HitResult.HitServerTime <= ActionStartTime)
+    {
+        return;
+    }
+
+    /* 닿지 않은 것으로 본다 */
+    if (Result == EROPPendingHitResult::Dodged || Result == EROPPendingHitResult::Discarded)
+    {
+        return;
+    }
+
+    FSkillHitRecord& Record = SkillHitRecords.AddDefaulted_GetRef();
+    Record.RowName = HitResult.SkillHitRowName;
+    Record.HitTime = HitResult.HitServerTime;
+    Record.bProjectile = HitResult.ProjectileOrigin.IsSet();
+    Record.bPerfectGuarded = (Result == EROPPendingHitResult::PerfectGuarded);
+
+    if (Result == EROPPendingHitResult::Hit)
+    {
+        /* 피격 동작이 났는지 : 피격 리액션은 이 알림보다 먼저 시작된다 (ConfirmPendingHit) */
+        const EROPHitMotionType Motion = SkillHitRow ? SkillHitRow->HitMotionType : EROPHitMotionType::Hit;
+        const bool bHasMotion = Motion != EROPHitMotionType::None && Motion != EROPHitMotionType::Endure && Motion != EROPHitMotionType::DisableMotion;
+        const UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitResult.Target.Get());
+        Record.bHitAction = bHasMotion && TargetASC && TargetASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Hit);
+
+        /* 피해가 있는 타격인지 : 히트 데이터의 배율로 본다 */
+        Record.bDamaged = !SkillHitRow || SkillHitRow->PhysicalDamageRatio > 0.f
+            || (SkillHitRow->ElementDamageType.IsValid() && SkillHitRow->ElementDamageRatio > 0.f);
+    }
+
+    if (UROPMonsterSkillComponent::IsDebugLogEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("[MonsterSkill] [%s] hit result : %s (action %s, projectile %d, perfect guard %d, hit action %d, damage %d)"),
+            *GetNameSafe(GetAvatarActorFromActorInfo()), *Record.RowName.ToString(), *GetCurrentActionName().ToString(),
+            Record.bProjectile ? 1 : 0, Record.bPerfectGuarded ? 1 : 0, Record.bHitAction ? 1 : 0, Record.bDamaged ? 1 : 0);
+    }
+
+    /* 연결 구간이 짧아서 다음 검사를 기다리지 않는다 */
+    TryAdvanceByLink();
+}
+
+bool UROPGA_MonsterComboAttack::IsLinkWindowUsable(const FROPComboLink& Link) const
+{
+    if (IsInputWindowOpen(Link.ApplyWindowTag))
+    {
+        return true;
+    }
+
+    /* 닫힌 뒤에도 히트 조건 연결만 잠깐 더 받는다 */
+    const FROPMonsterComboLinkExtension* Extension = Link.Extension.GetPtr<FROPMonsterComboLinkExtension>();
+    const double* CloseTime = LateWindowCloseTimes.Find(Link.ApplyWindowTag);
+    const UWorld* World = GetWorld();
+
+    return Extension && Extension->bConditionHitTarget && CloseTime && World && World->GetTimeSeconds() - *CloseTime <= LateHitResultWaitTime;
+}
+
+bool UROPGA_MonsterComboAttack::CheckLinkHitCondition(const FROPMonsterComboLinkExtension& Extension, const FGameplayTag& WindowTag) const
 {
     if (!Extension.bConditionHitTarget)
     {
         return true;
     }
 
-    /* TODO, 임시 : 퍼펙트 가드가 아직 없으므로 "퍼펙트 가드에 막혔을 때" 연결은 넘어가지 않는다.
-       (조건 없이 통과시키면 식인곰 ToughHit처럼 막혔을 때만 나와야 하는 동작이 콤보 도중에 나온다)
-       나머지 종류는 타격 결과를 받을 때까지 통과시킨다 */
-    return Extension.HitType != EROPMonsterLinkHitType::PerfectGuard;
+    /* 구간이 이미 닫혔으면 닫히기 전에 맞은 타격만 본다 */
+    const double* CloseTime = IsInputWindowOpen(WindowTag) ? nullptr : LateWindowCloseTimes.Find(WindowTag);
+
+    for (const FSkillHitRecord& Record : SkillHitRecords)
+    {
+        if (CloseTime && Record.HitTime > *CloseTime)
+        {
+            continue;
+        }
+
+        /* 행을 지정했으면 그 타격만, 아니면 근접 타격만 */
+        const bool bWantedHit = Extension.HitRowName.IsNone() ? !Record.bProjectile : Record.RowName == Extension.HitRowName;
+        if (!bWantedHit)
+        {
+            continue;
+        }
+
+        switch (Extension.HitType)
+        {
+        case EROPMonsterLinkHitType::All:
+            return true;
+        case EROPMonsterLinkHitType::PerfectGuard:
+            if (Record.bPerfectGuarded)
+            {
+                return true;
+            }
+            break;
+        case EROPMonsterLinkHitType::OnlyHitAction:
+            if (Record.bHitAction)
+            {
+                return true;
+            }
+            break;
+        case EROPMonsterLinkHitType::OnlyDamage:
+            if (Record.bDamaged)
+            {
+                return true;
+            }
+            break;
+        default:
+            /* None(빗나감)은 쓰는 데이터가 없어 넘어가지 않는다 */
+            break;
+        }
+    }
+
+    return false;
 }
 
 bool UROPGA_MonsterComboAttack::RollLinkChance(const FROPComboLink& Link, int32 LinkIndex)

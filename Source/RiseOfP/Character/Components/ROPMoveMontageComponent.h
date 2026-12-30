@@ -44,6 +44,10 @@ public:
 
 #pragma region[Member Functions]
 public:
+    /** 서버에서 이동 배율을 변경한다. 이동 중이면 즉시 적용하며 제자리 턴에는 적용하지 않는다. */
+    bool SetMoveSpeedRate(float InRate);
+    float GetMoveSpeedRate() const { return MoveSpeedRate; }
+
     /**
      * 이동 몽타주 재생 (서버). 같은 몽타주가 이미 재생 중이면 재생 속도만 바꾼다.
      * OnInterrupted = 다른 몽타주가 덮어써 끊겼을 때 서버에서 한 번 불린다 (StopMoveMontage로 멈출 때는 안 불림).
@@ -111,6 +115,12 @@ private:
     /* 이동 몽타주 복제 정보 */
     UPROPERTY(ReplicatedUsing = OnRep_MoveMontageInfo)
     FROPMoveMontageRepInfo MoveMontageInfo;
+
+    /* 서버에서 다음 배율 변경까지 유지한다. 클라이언트에는 최종 PlayRate만 복제한다. */
+    float MoveSpeedRate = 1.f;
+
+    /* 현재 이동 태스크가 지정한 배율 적용 전 재생속도 */
+    float BaseMovePlayRate = 1.f;
 
     /* 서버: 지금 재생 중인 몽타주 종류 */
     EROPLocomotionMontageType CurrentType = EROPLocomotionMontageType::None;

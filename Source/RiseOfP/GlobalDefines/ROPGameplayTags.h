@@ -70,6 +70,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_Stargazer);
     /* 리전 암 공작 기계 사용 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_LegionArmMachine);
+    /* NPC 대화 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_NPC);
     /* 아이템 줍기 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
     /* 보스방 입구의 막에 상호작용 (UROPGA_EnterBossGate) */
@@ -407,6 +409,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
     /* 리전 암 공작 기계(AROPLegionArmMachine)를 사용한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_LegionArmMachine);
+    /* NPC에게 말을 건다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_NPC);
     /* 보스방 입구의 막(AROPBossGate)에 상호작용했다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_BossGate);
     /* 막 앞에 있지만 아직 입장할 수 없다 (전원이 모이지 않음). 안내 문구만 바뀌고, 받는 Ability가 없어 눌러도 아무 일이 없다.
@@ -522,6 +526,13 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine);
     /* 리전 암을 교체한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_LegionArmMachine_Exchange);
+    /* NPC 메뉴 항목 (AROPNPCBase::MenuEntries의 ActionTag) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_NPC);
+    /* 나간다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_NPC_Leave);
+    /* 특정 NPC의 상호작용에 대한 태그 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_NPC_Sophia);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(UI_Menu_NPC_Sophia_Upgrade);
 #pragma endregion
 
 #pragma region [HitZone]

@@ -62,6 +62,24 @@ struct FROPBossMonologueRow : public FTableRowBase
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue")
     TArray<FName> SkillNames;
 
+    /* Event가 UseSkill일 때 : 그 스킬을 이 보스가 몇 번째 쓸 때부터 하는 대사인가 (1 = 처음부터).
+       SkillUseInterval과 함께 한 스킬의 대사를 사용 횟수에 따라 바꾼다 */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue", meta = (ClampMin = "1"))
+    int32 FirstSkillUse = 1;
+
+    /* Event가 UseSkill일 때 : FirstSkillUse번째 뒤로 몇 번 쓸 때마다 다시 하는가 (1 = 매번, 2 = 한 번 걸러, 0 = FirstSkillUse번째 한 번만) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue", meta = (ClampMin = "0"))
+    int32 SkillUseInterval = 1;
+
+    /* 일이 생긴 뒤 이만큼 지나서 말한다 (초) (원작 _delay_time ÷ 1000).
+       0보다 크면 다른 행과 상관없이 예약되고, 말할 때 플레이어가 모두 쓰러져 있으면 하지 않는다 */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue", meta = (ClampMin = "0.0", Units = "Seconds"))
+    float Delay = 0.f;
+
+    /* 다른 대사가 나오는 중이면 끊고 말한다 (꺼져 있으면 이번에는 하지 않는다) */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue")
+    bool bInterruptCurrent = false;
+
     /* 이 대사를 한 뒤 다시 하기까지의 최소 간격(초) (원작 _monologue_cooltime ÷ 1000) */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monologue", meta = (ClampMin = "0.0", Units = "Seconds"))
     float Cooldown = 0.f;

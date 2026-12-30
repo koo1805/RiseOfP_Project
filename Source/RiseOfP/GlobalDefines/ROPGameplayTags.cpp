@@ -57,6 +57,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Revive, "Ability.Action.Interact.Revive");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_Stargazer, "Ability.Action.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_LegionArmMachine, "Ability.Action.Interact.LegionArmMachine");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_NPC, "Ability.Action.Interact.NPC");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_BossGate, "Ability.Action.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
@@ -282,6 +283,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_LegionArmMachine, "Event.Interact.LegionArmMachine");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_NPC, "Event.Interact.NPC");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGate, "Event.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGateNotReady, "Event.Interact.BossGateNotReady");
 
@@ -382,6 +384,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_Stargazer_Travel, "UI.Menu.Stargazer.Travel");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine, "UI.Menu.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(UI_Menu_LegionArmMachine_Exchange, "UI.Menu.LegionArmMachine.Exchange");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_NPC, "UI.Menu.NPC");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_NPC_Leave, "UI.Menu.NPC.Leave");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_NPC_Sophia, "UI.Menu.NPC.Sophia");
+    UE_DEFINE_GAMEPLAY_TAG(UI_Menu_NPC_Sophia_Upgrade, "UI.Menu.NPC.Sophia.Upgrade");
 #pragma endregion
 
     // 피격 부위 판정에 사용할 태그

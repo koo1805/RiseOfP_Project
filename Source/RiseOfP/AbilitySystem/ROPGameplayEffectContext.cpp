@@ -96,6 +96,32 @@ bool FROPGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, boo
             HitReactDuration = Milliseconds * 0.001f;
             HitReactKnockbackScale = KnockbackPermille * 0.001f;
         }
+
+        /* 따로 밀어내는 이동 : 있을 때만 보낸다 (1cm / 1밀리초 단위, 높이는 쓰지 않음) */
+        uint8 bHasKnockback = (Ar.IsSaving() && false == HitReactKnockback.IsNearlyZero()) ? 1 : 0;
+        Ar.SerializeBits(&bHasKnockback, 1);
+
+        if (bHasKnockback)
+        {
+            int16 KnockbackX = static_cast<int16>(FMath::Clamp(FMath::RoundToInt32(HitReactKnockback.X), -30000, 30000));
+            int16 KnockbackY = static_cast<int16>(FMath::Clamp(FMath::RoundToInt32(HitReactKnockback.Y), -30000, 30000));
+            uint16 KnockbackMilliseconds = static_cast<uint16>(FMath::Clamp(FMath::RoundToInt32(HitReactKnockbackDuration * 1000.0f), 0, 10000));
+
+            Ar << KnockbackX;
+            Ar << KnockbackY;
+            Ar << KnockbackMilliseconds;
+
+            if (Ar.IsLoading())
+            {
+                HitReactKnockback = FVector(KnockbackX, KnockbackY, 0.0);
+                HitReactKnockbackDuration = KnockbackMilliseconds * 0.001f;
+            }
+        }
+        else if (Ar.IsLoading())
+        {
+            HitReactKnockback = FVector::ZeroVector;
+            HitReactKnockbackDuration = 0.0f;
+        }
     }
     else if (Ar.IsLoading())
     {
@@ -103,6 +129,8 @@ bool FROPGameplayEffectContext::NetSerialize(FArchive& Ar, UPackageMap* Map, boo
         HitReactDirection = ELOPDirection::Front;
         HitReactDuration = 0.0f;
         HitReactKnockbackScale = 1.0f;
+        HitReactKnockback = FVector::ZeroVector;
+        HitReactKnockbackDuration = 0.0f;
     }
 
     bOutSuccess = true;

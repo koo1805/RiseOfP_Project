@@ -1,4 +1,4 @@
-﻿// 몬스터 스킬 테스트용 콘솔 명령 (출시 빌드 제외)
+﻿// 몬스터 디버그 콘솔 명령 (출시 빌드 제외)
 
 #include <CoreMinimal.h>
 
@@ -6,6 +6,7 @@
 
 #include <AbilitySystem/Abilities/Monster/ROPGA_MonsterComboAttack.h>
 #include <Character/Components/ROPActionGroupComponent.h>
+#include <Character/Components/ROPMonsterSkillComponent.h>
 #include <Character/Monster/AIController/ROPAIController.h>
 #include <Character/Monster/ROPMonsterBase.h>
 #include <Data/MonsterSkill/ROPMonsterSkillData.h>
@@ -15,11 +16,23 @@
 
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
+#include <AI/Defines/ROPAIConsts.h>
+#include <AI/Defines/ROPAIStructs.h>
+#include <Animation/AnimInstance.h>
+#include <Animation/AnimMontage.h>
+#include <BehaviorTree/BehaviorTreeComponent.h>
+#include <BehaviorTree/BlackboardComponent.h>
+#include <BehaviorTree/BTNode.h>
+#include <Components/CapsuleComponent.h>
+#include <Components/SkeletalMeshComponent.h>
+#include <DrawDebugHelpers.h>
 #include <Engine/Engine.h>
 #include <Engine/World.h>
 #include <EngineUtils.h>
 #include <GameFramework/PlayerController.h>
 #include <HAL/IConsoleManager.h>
+#include <NavigationData.h>
+#include <NavigationSystem.h>
 
 namespace ROPMonsterDebug
 {
@@ -54,6 +67,178 @@ namespace ROPMonsterDebug
         }
         return nullptr;
     }
+
+    static TAutoConsoleVariable<int32> CVarMonsterAI(
+        TEXT("ROP.Debug.MonsterAI"), 0,
+        TEXT("Show monster movement, target, navigation, chosen skill and BT state. 1: on, 0: off."));
+
+    static FString GetMontageDebugText(const AROPMonsterBase& Monster)
+    {
+        const USkeletalMeshComponent* Mesh = Monster.GetMesh();
+        const UAnimInstance* Anim = Mesh ? Mesh->GetAnimInstance() : nullptr;
+        if (!Anim)
+        {
+            return TEXT("-");
+        }
+
+        // 여러 슬롯이 재생되면 실제 이동을 만드는 루트 모션 몽타주를 우선한다.
+        const FAnimMontageInstance* RootMotion = Monster.GetRootMotionAnimMontageInstance();
+        const UAnimMontage* Montage = RootMotion ? RootMotion->Montage.Get() : nullptr;
+        if (!Montage || !Anim->Montage_IsPlaying(Montage))
+        {
+            Montage = Anim->GetCurrentActiveMontage();
+        }
+        if (!Montage || !Anim->Montage_IsPlaying(Montage))
+        {
+            return TEXT("-");
+        }
+        return FString::Printf(TEXT("x%.2f  %s"), Anim->Montage_GetEffectivePlayRate(Montage), *Montage->GetName());
+    }
+
+    struct FNavDebugSample
+    {
+        TWeakObjectPtr<AActor> Target;
+        double NextUpdate = 0.0;
+        FString Text;
+    };
+
+    static FString SampleNavigation(const AROPAIController& AI, const AROPMonsterBase& Monster, const AActor* Target)
+    {
+        const UNavigationSystemV1* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(AI.GetWorld());
+        const ANavigationData* Data = Nav ? Nav->GetNavDataForProps(AI.GetNavAgentPropertiesRef(), AI.GetNavAgentLocation()) : nullptr;
+        if (!Data)
+        {
+            return TEXT("NavMesh NoData   PathExists -");
+        }
+
+        // 발밑 판정과 BT의 일반 경로 검사를 독립적으로 표시한다.
+        auto OnMesh = [Nav, Data](const AActor& Actor)
+        {
+            const APawn* Pawn = Cast<APawn>(&Actor);
+            const FVector Feet = Pawn ? Pawn->GetNavAgentLocation() : Actor.GetActorLocation();
+            FNavLocation Point;
+            return Nav->ProjectPointToNavigation(Feet, Point, FVector(10, 10, 50), Data)
+                && FVector::DistSquared2D(Feet, Point.Location) <= 25.0
+                && FMath::Abs(Feet.Z - Point.Location.Z) <= 50.0;
+        };
+
+        const TCHAR* Path = TEXT("-");
+        if (Target)
+        {
+            const FPathFindingQuery Query(&AI, *Data, Monster.GetActorLocation(), Target->GetActorLocation());
+            Path = Nav->TestPathSync(Query, EPathFindingMode::Regular) ? TEXT("O") : TEXT("X");
+        }
+        return FString::Printf(TEXT("NavMesh Self %s   Target %s   PathExists %s"),
+            OnMesh(Monster) ? TEXT("O") : TEXT("X"), Target ? (OnMesh(*Target) ? TEXT("O") : TEXT("X")) : TEXT("-"), Path);
+    }
+
+    static void DrawMonsterAI(UWorld* World, ELevelTick TickType, float)
+    {
+        static TMap<TWeakObjectPtr<AROPMonsterBase>, FNavDebugSample> Samples;
+        if (!CVarMonsterAI.GetValueOnGameThread())
+        {
+            if (!Samples.IsEmpty())
+            {
+                Samples.Empty();
+            }
+            return;
+        }
+        if (!World || !World->IsGameWorld() ||
+            TickType == LEVELTICK_TimeOnly || World->GetNetMode() == NM_DedicatedServer ||
+            !World->GetFirstLocalPlayerFromController())
+        {
+            return;
+        }
+
+        // PIE 클라이언트에는 AIController가 없어 같은 프로세스의 서버에서 읽는다.
+        UWorld* AIWorld = World->GetNetMode() == NM_Client ? FindServerWorld() : World;
+        for (auto It = Samples.CreateIterator(); It; ++It)
+        {
+            if (!It.Key().IsValid())
+            {
+                It.RemoveCurrent();
+            }
+        }
+        const double Now = FPlatformTime::Seconds();
+        for (TActorIterator<AROPMonsterBase> It(AIWorld ? AIWorld : World); It; ++It)
+        {
+            AROPMonsterBase* Monster = *It;
+            if (!IsValid(Monster) || Monster->IsHidden())
+            {
+                continue;
+            }
+
+            const FVector Location = Monster->GetActorLocation();
+            const AROPAIController* AI = Cast<AROPAIController>(Monster->GetController());
+            const UBlackboardComponent* BB = AI ? AI->GetBlackboardComponent() : nullptr;
+            const UBehaviorTreeComponent* Tree = AI ? Cast<UBehaviorTreeComponent>(AI->GetBrainComponent()) : nullptr;
+            const UBTNode* Node = Tree && Tree->IsRunning() ? Tree->GetActiveNode() : nullptr;
+            FString Home = TEXT("-");
+            if (BB && BB->IsVectorValueSet(BBKey::HomeLocationKey))
+            {
+                const double Distance = FVector::Dist2D(Location, BB->GetValueAsVector(BBKey::HomeLocationKey));
+                Home = FString::Printf(TEXT("%.0f cm"), Distance);
+            }
+
+            AActor* Target = BB ? Cast<AActor>(BB->GetValueAsObject(BBKey::TargetActorKey)) : nullptr;
+            if (!IsValid(Target))
+            {
+                Target = nullptr;
+            }
+            FString TargetText = TEXT("TargetDist -   Angle -");
+            if (Target)
+            {
+                TargetText = FString::Printf(TEXT("TargetDist %.2f cm   Angle %.2f deg"),
+                    BB->GetValueAsFloat(BBKey::TargetDistanceKey), BB->GetValueAsFloat(BBKey::TargetAngleKey));
+            }
+
+            FString NavText = TEXT("NavMesh -   PathExists -");
+            if (AI)
+            {
+                FNavDebugSample& Sample = Samples.FindOrAdd(Monster);
+                if (Now >= Sample.NextUpdate || Sample.Target.Get() != Target || Sample.Target.IsStale())
+                {
+                    Sample.Target = Target;
+                    Sample.NextUpdate = Now + 0.25;
+                    Sample.Text = SampleNavigation(*AI, *Monster, Target);
+                }
+                NavText = Sample.Text;
+            }
+
+            const UROPMonsterSkillComponent* Skills = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster);
+            const FROPSkillCandidate* Chosen = Skills ? Skills->GetChosenSkill() : nullptr;
+            FString SkillText = TEXT("ChosenSkill -\nSkillRange -   InRange -");
+            if (Chosen)
+            {
+                const UROPMonsterSkillData* Skill = Chosen->Skill.Get();
+                const FString Max = Skill->DistanceMax > 0.f ? FString::Printf(TEXT("%.1f"), Skill->DistanceMax) : TEXT("inf");
+                const TCHAR* Range = Skills->HasChosenSkillFor(Target)
+                    ? (Skills->IsChosenSkillInRange(Target) ? TEXT("O") : TEXT("X")) : TEXT("OtherTarget");
+                SkillText = FString::Printf(TEXT("ChosenSkill %s\nSkillRange %.1f~%s cm   InRange %s"),
+                    *Skill->ActionName.ToString(), Skill->DistanceMin, *Max, Range);
+            }
+            const TCHAR* Fail = BB && BB->GetKeyID(BBKey::SkillRangeFailKey) != FBlackboard::InvalidKey
+                ? (BB->GetValueAsBool(BBKey::SkillRangeFailKey) ? TEXT("True") : TEXT("False")) : TEXT("-");
+            const FString Label = FString::Printf(TEXT("Speed %.0f cm/s   Home %s\nMontage %s\n%s\n%s\n%s\nbSkillRangeFail %s\nBT %s"),
+                Monster->GetVelocity().Size2D(), *Home, *GetMontageDebugText(*Monster),
+                *TargetText, *NavText, *SkillText, Fail,
+                Node ? *Node->GetNodeName() : TEXT("-"));
+            const float Height = Monster->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 45.f;
+            DrawDebugString(World, Location + FVector(0.f, 0.f, Height), Label, nullptr, FColor::Cyan, 0.f, true);
+        }
+    }
+
+    struct FMonsterAIDebugDisplay
+    {
+        FDelegateHandle TickHandle = FWorldDelegates::OnWorldPostActorTick.AddStatic(&DrawMonsterAI);
+
+        ~FMonsterAIDebugDisplay()
+        {
+            FWorldDelegates::OnWorldPostActorTick.Remove(TickHandle);
+        }
+    };
+
+    static FMonsterAIDebugDisplay MonsterAIDebugDisplay;
 
     // 이 동작의 몽타주를 가진 몬스터와 가장 가까운 플레이어를 찾음
     bool FindMonsterAndTarget(UWorld* World, FName ActionName, AROPMonsterBase*& OutMonster, APawn*& OutTarget)

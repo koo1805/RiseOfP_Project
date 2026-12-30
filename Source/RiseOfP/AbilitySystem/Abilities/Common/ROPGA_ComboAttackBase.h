@@ -81,6 +81,9 @@ protected:
     /* 시작 동작 이름. 기본 : 콤보 표의 Starts에서 시작 입력 태그와 캐릭터 태그로 찾는다. 없으면 NAME_None (발동 취소) */
     virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const;
 
+    /* 시작 동작 몽타주를 재생할 섹션. 기본 : NAME_None (처음부터). 낙하 공격이 이미 착지했으면 착지 섹션을 쓰고 이 값은 쓰지 않는다 */
+    virtual FName ResolveStartSection(const FGameplayEventData* TriggerEventData, const FName& StartAction) const { return NAME_None; }
+
     /* 다음 동작으로 넘어간 직후 호출된다 (새 몽타주 재생을 시작한 뒤) */
     virtual void OnComboAdvanced(const FName& NewAction) {}
 

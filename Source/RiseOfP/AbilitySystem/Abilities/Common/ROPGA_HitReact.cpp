@@ -142,15 +142,14 @@ namespace
         }
     }
 
-    // 피격 때 따로 밀어내는 이동 : 공격 위치 -> 대상 방향 x 거리 (음수면 끌어당김). 지금은 몬스터가 맞을 때만
+    // 피격 때 따로 밀어내는 이동 : 공격 위치 -> 대상 방향 x 거리 (음수면 끌어당김)
     void CalculateKnockback(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPHitMotionType HitMotion, FVector& OutKnockback, float& OutDuration)
     {
         OutKnockback = FVector::ZeroVector;
         OutDuration = 0.0f;
 
         const AActor* Target = HitResult.Target.Get();
-        if (nullptr == Target || nullptr == SkillHitRow || FMath::IsNearlyZero(SkillHitRow->KnockbackDistance)
-            || false == UsesKnockbackDistance(HitMotion) || false == IsMonster(Target))
+        if (nullptr == Target || nullptr == SkillHitRow || FMath::IsNearlyZero(SkillHitRow->KnockbackDistance) || false == UsesKnockbackDistance(HitMotion))
         {
             return;
         }
@@ -164,9 +163,13 @@ namespace
                 Ratio = LegionArmProperty->KnockbackDistanceRatio;
             }
         }
-        else if (const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get()))
+        else if (false == HitResult.ProjectileOrigin.IsSet())
         {
-            Ratio = WeaponProperty->KnockbackDistanceRatio;
+            // 무기 배율은 직접 때렸을 때만 : 투사체는 히트 데이터의 거리 그대로
+            if (const FROPItemProperty_Weapon* WeaponProperty = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(HitResult.Attacker.Get()))
+            {
+                Ratio = WeaponProperty->KnockbackDistanceRatio;
+            }
         }
 
         FVector AttackOrigin;
@@ -178,6 +181,34 @@ namespace
         OutDuration = SkillHitRow->KnockbackDuration > 0.0f ? SkillHitRow->KnockbackDuration : DefaultKnockbackDuration;
     }
 
+    // 퍼펙트 가드의 밀림 배율
+    constexpr float PerfectGuardKnockbackRatio = 0.8f;
+
+    // 가드했을 때 밀려나는 이동 : 공격 위치 -> 대상 방향 x GuardKnockbackDistance
+    // 무기의 가드 넉백 감소율이 약 2~4%로 작아서 넣지 않음
+    void CalculateGuardKnockback(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, bool bPerfectGuard, FVector& OutKnockback, float& OutDuration)
+    {
+        OutKnockback = FVector::ZeroVector;
+        OutDuration = 0.0f;
+
+        const AActor* Target = HitResult.Target.Get();
+        if (nullptr == Target || nullptr == SkillHitRow || FMath::IsNearlyZero(SkillHitRow->GuardKnockbackDistance))
+        {
+            return;
+        }
+
+        FVector AttackOrigin;
+        const FVector Direction = HitResult.GetAttackOrigin(AttackOrigin)
+            ? (Target->GetActorLocation() - AttackOrigin).GetSafeNormal2D()
+            : (-HitResult.DirectionToAttack).GetSafeNormal2D();
+
+        const float Ratio = bPerfectGuard ? PerfectGuardKnockbackRatio : 1.0f;
+        const float Duration = SkillHitRow->GuardKnockbackDuration > 0.0f ? SkillHitRow->GuardKnockbackDuration : DefaultKnockbackDuration;
+
+        OutKnockback = Direction * SkillHitRow->GuardKnockbackDistance * Ratio;
+        OutDuration = Duration * Ratio;
+    }
+
     // 날아가는 다운(Away/Up) 몽타주 구간 : Intro -> Loop(공중 반복) -> Lying
     const FName DownLoopSectionName(TEXT("Loop"));
     const FName DownLyingSectionName(TEXT("Lying"));
@@ -185,7 +216,7 @@ namespace
     // 몬스터가 때리면 항상 깨짐 (팀 결정 전 임시)
     constexpr float AlwaysBreakToughDamage = 1000000.f;
 
-    // 가드 피격 시간 (초) : 데이터가 없을 때 기본값 / 최소 (원작 GuardHitDuration_Min) / 퍼펙트 가드 배율 (원작 PerfectGuard_HitDurationRatio)
+    // 가드 피격 시간 (초) : 데이터가 없을 때 기본값 / 최소 / 퍼펙트 가드 배율
     constexpr float DefaultGuardHitDuration = 0.45f;
     constexpr float MinGuardHitDuration = 0.1f;
     constexpr float PerfectGuardHitDurationRatio = 0.7f;
@@ -1182,6 +1213,13 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
     PayLoad.Target = Target;
     //PayLoad.EventMagnitude = PackHitReact(HitMotion, HitResult.HitDirection, Duration);
     PayLoad.ContextHandle = MakeHitReactContext(HitMotion, HitResult.HitDirection, Duration);
+
+    // 가드 밀림 (가드 브레이크는 몽타주에 자기 이동이 있어 제외)
+    FROPGameplayEffectContext* HitContext = FROPGameplayEffectContext::Get(PayLoad.ContextHandle);
+    if (HitContext && false == bGuardBroken && CVarROPKnockbackDistance.GetValueOnGameThread() != 0)
+    {
+        CalculateGuardKnockback(HitResult, SkillHitRow, bPerfectGuard, HitContext->HitReactKnockback, HitContext->HitReactKnockbackDuration);
+    }
 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
 }

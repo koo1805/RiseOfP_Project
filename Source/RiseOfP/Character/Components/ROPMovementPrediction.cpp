@@ -18,6 +18,8 @@ void FROPSavedMove_Character::Clear()
     Super::Clear();
 
     MovementInputFlags = EROPMovementInputFlags::None;
+    KnockbackVelocity = FVector::ZeroVector;
+    KnockbackTimeRemaining = 0.f;
 }
 
 bool FROPSavedMove_Character::CanCombineWith(const FSavedMovePtr& NewMove, 
@@ -32,6 +34,12 @@ bool FROPSavedMove_Character::CanCombineWith(const FSavedMovePtr& NewMove,
 
     /* 두 이동 정보간 이동 입력이 다르면 합칠 수 없음 */
     if (MovementInputFlags != NewCustomMove->MovementInputFlags)
+    {
+        return false;
+    }
+
+    /* 밀리는 중의 이동은 합치지 않는다 (합치면 앞 이동을 다시 계산해 두 번 민다) */
+    if (KnockbackTimeRemaining > 0.f || NewCustomMove->KnockbackTimeRemaining > 0.f)
     {
         return false;
     }
@@ -55,6 +63,8 @@ void FROPSavedMove_Character::SetMoveFor(ACharacter* InCharacter,
     }
 
     MovementInputFlags = CMC->GetMovementInputFlags();
+    KnockbackVelocity = CMC->HitReactKnockbackVelocity;
+    KnockbackTimeRemaining = CMC->HitReactKnockbackTimeRemaining;
 }
 
 void FROPSavedMove_Character::PrepMoveFor(ACharacter* InCharacter)
@@ -65,6 +75,8 @@ void FROPSavedMove_Character::PrepMoveFor(ACharacter* InCharacter)
     if (CMC)
     {
         CMC->MovementInputFlags = MovementInputFlags;
+        CMC->HitReactKnockbackVelocity = KnockbackVelocity;
+        CMC->HitReactKnockbackTimeRemaining = KnockbackTimeRemaining;
     }
 
     /* 재실행 : 줄에 끌려 날아가기(UROPAbilityTask_WireFly)가 끝난 다음 이동이면 남은 힘과 속도를 지운다.

@@ -6,6 +6,7 @@
 #include <TimerManager.h>
 #include <GameFramework/Controller.h>
 #include <Components/CapsuleComponent.h>
+#include <MotionWarpingComponent.h>
 #include <Character/Monster/ROPMonsterBase.h>
 #include <Character/Monster/AIController/ROPAIController.h>
 #include <LevelObject/Boss/ROPBossSpawnPoint.h>
@@ -251,6 +252,12 @@ AROPMonsterBase* UROPBossEncounterComponent::SpawnBossAt(const AROPBossSpawnPoin
         return nullptr;
     }
 
+    /* 경기장 가운데로 뛰는 스킬이 쓸 자리. 고정된 자리라 스폰할 때 한 번만 등록한다 */
+    if (UMotionWarpingComponent* MotionWarpingComp = UROPGameplayFunctionLibrary::GetMotionWarpingComponent(Boss))
+    {
+        MotionWarpingComp->AddOrUpdateWarpTargetFromTransform(ArenaCenterWarpTargetName, SpawnPoint->GetArenaCenterTransform());
+    }
+
     UE_LOG(LogROPGame, Log, TEXT("Boss spawned : %s Point[%s] Phase[%d] Location[%s] Yaw[%.1f] Controller[%s]"),
         *GetNameSafe(Boss), *GetNameSafe(SpawnPoint), SpawnPoint->GetPhaseIndex(), *SpawnLocation.ToCompactString(), SpawnRotation.Yaw,
         *GetNameSafe(Boss->GetController()));
@@ -333,6 +340,10 @@ void UROPBossEncounterComponent::UnbindBossSkill()
 
     BoundBossSkillComponent.Reset();
     BossSkillStartedHandle.Reset();
+
+    /* 이 보스의 스킬 때문에 예약한 대사와 사용 횟수도 정리한다 */
+    ClearDelayedMonologues();
+    BossSkillUseCounts.Reset();
 }
 
 void UROPBossEncounterComponent::HandleBossSkillStarted(const UROPMonsterSkillData* Skill)
@@ -483,46 +494,130 @@ void UROPBossEncounterComponent::NotifyMonologueEvent(EROPBossMonologueEvent Eve
     const AROPMonsterBase* Boss = CurrentBoss.Get();
     UWorld* World = GetWorld();
     const UROPSoundSubsystem* MonologueSubsystem = UROPSoundSubsystem::Get(this);
-    AROPGSInGame* InGameGS = World ? World->GetGameState<AROPGSInGame>() : nullptr;
-    if (!Boss || !MonologueSubsystem || !InGameGS)
+    if (!Boss || !World || !MonologueSubsystem)
     {
         return;
     }
 
-    /* 다른 대사가 나오는 중이면 겹쳐 말하지 않는다. 사망 대사만은 나오던 대사를 끊고 나온다 */
-    const double Now = World->GetTimeSeconds();
-    if (Now < MonologueBusyUntil && Event != EROPBossMonologueEvent::BossDead)
-    {
-        return;
-    }
+    const bool bIsSkill = Event == EROPBossMonologueEvent::UseSkill;
+    const int32 SkillUse = bIsSkill ? ++BossSkillUseCounts.FindOrAdd(SkillName) : 0;
 
     TArray<FName> RowNames;
     MonologueSubsystem->FindMonologueRowNames(Boss->GetClass(), Event, SkillName, RowNames);
 
-    /* 간격·횟수가 맞는 첫 묶음 */
+    /* 늦게 말하는 대사는 맞는 것을 모두 예약하고, 바로 말하는 대사는 처음 되는 묶음 하나만 말한다 */
+    bool bPlayed = false;
     for (const FName& RowName : RowNames)
     {
         const FROPBossMonologueRow* Row = MonologueSubsystem->FindMonologueRow(RowName);
-        if (!Row || Row->Lines.IsEmpty())
+        if (!Row)
         {
             continue;
         }
 
-        FMonologueRecord& Record = MonologueRecords.FindOrAdd(RowName);
-        if (Now < Record.NextAllowedTime || (Row->MaxCount > 0 && Record.PlayCount >= Row->MaxCount))
+        /* 몇 번째 쓰는 스킬인지에 따라 달라지는 대사 */
+        if (bIsSkill)
         {
+            const int32 UsesAfterFirst = SkillUse - Row->FirstSkillUse;
+            const bool bUseMatches = UsesAfterFirst == 0
+                || (UsesAfterFirst > 0 && Row->SkillUseInterval > 0 && UsesAfterFirst % Row->SkillUseInterval == 0);
+            if (!bUseMatches)
+            {
+                continue;
+            }
+        }
+
+        if (Row->Delay > 0.f)
+        {
+            FTimerHandle& Timer = DelayedMonologueTimers.AddDefaulted_GetRef();
+            World->GetTimerManager().SetTimer(Timer, FTimerDelegate::CreateUObject(this, &ThisClass::HandleDelayedMonologue, RowName), Row->Delay, false);
             continue;
         }
 
-        const int32 LineIndex = FMath::RandRange(0, FMath::Min(Row->Lines.Num(), 255) - 1);
-        Record.NextAllowedTime = Now + Row->Cooldown;
-        ++Record.PlayCount;
-        MonologueBusyUntil = Now + Row->Lines[LineIndex].Duration;
+        if (!bPlayed)
+        {
+            /* 사망 대사는 언제나 나오던 대사를 끊는다 */
+            bPlayed = TryPlayMonologueRow(RowName, Row->bInterruptCurrent || Event == EROPBossMonologueEvent::BossDead);
+        }
+    }
+}
 
-        UE_LOG(LogROPGame, Log, TEXT("Boss monologue : %s[%d] Event[%s] Boss[%s] Count[%d]"),
-            *RowName.ToString(), LineIndex, *UEnum::GetValueAsString(Event), *GetNameSafe(Boss), Record.PlayCount);
+bool UROPBossEncounterComponent::TryPlayMonologueRow(FName RowName, bool bInterrupt)
+{
+    UWorld* World = GetWorld();
+    const UROPSoundSubsystem* MonologueSubsystem = UROPSoundSubsystem::Get(this);
+    const FROPBossMonologueRow* Row = MonologueSubsystem ? MonologueSubsystem->FindMonologueRow(RowName) : nullptr;
+    AROPGSInGame* InGameGS = World ? World->GetGameState<AROPGSInGame>() : nullptr;
+    if (!InGameGS || !Row || Row->Lines.IsEmpty())
+    {
+        return false;
+    }
 
-        InGameGS->MulticastBossMonologue(RowName, static_cast<uint8>(LineIndex));
+    /* 다른 대사가 나오는 중이면 겹쳐 말하지 않는다 */
+    const double Now = World->GetTimeSeconds();
+    if (Now < MonologueBusyUntil && !bInterrupt)
+    {
+        return false;
+    }
+
+    /* 간격·횟수 */
+    FMonologueRecord& Record = MonologueRecords.FindOrAdd(RowName);
+    if (Now < Record.NextAllowedTime || (Row->MaxCount > 0 && Record.PlayCount >= Row->MaxCount))
+    {
+        return false;
+    }
+
+    const int32 LineIndex = FMath::RandRange(0, FMath::Min(Row->Lines.Num(), 255) - 1);
+    Record.NextAllowedTime = Now + Row->Cooldown;
+    ++Record.PlayCount;
+    MonologueBusyUntil = Now + Row->Lines[LineIndex].Duration;
+
+    UE_LOG(LogROPGame, Log, TEXT("Boss monologue : %s[%d] Event[%s] Boss[%s] Count[%d]"),
+        *RowName.ToString(), LineIndex, *UEnum::GetValueAsString(Row->Event), *GetNameSafe(CurrentBoss.Get()), Record.PlayCount);
+
+    InGameGS->MulticastBossMonologue(RowName, static_cast<uint8>(LineIndex));
+    return true;
+}
+
+void UROPBossEncounterComponent::HandleDelayedMonologue(FName RowName)
+{
+    const UROPSoundSubsystem* MonologueSubsystem = UROPSoundSubsystem::Get(this);
+    const FROPBossMonologueRow* Row = MonologueSubsystem ? MonologueSubsystem->FindMonologueRow(RowName) : nullptr;
+    if (!Row || !CurrentBoss.IsValid() || AreAllEngagedTargetsDown())
+    {
         return;
     }
+
+    TryPlayMonologueRow(RowName, Row->bInterruptCurrent);
+}
+
+void UROPBossEncounterComponent::ClearDelayedMonologues()
+{
+    if (UWorld* World = GetWorld())
+    {
+        for (FTimerHandle& Timer : DelayedMonologueTimers)
+        {
+            World->GetTimerManager().ClearTimer(Timer);
+        }
+    }
+
+    DelayedMonologueTimers.Reset();
+}
+
+bool UROPBossEncounterComponent::AreAllEngagedTargetsDown() const
+{
+    if (EngagedTargets.IsEmpty())
+    {
+        return false;
+    }
+
+    for (const TWeakObjectPtr<AROPCharacterBase>& Target : EngagedTargets)
+    {
+        if (Target.IsValid() && !UROPGameplayFunctionLibrary::IsDownedOrDead(Target.Get()))
+        {
+            return false;
+        }
+    }
+
+    return true;
 }

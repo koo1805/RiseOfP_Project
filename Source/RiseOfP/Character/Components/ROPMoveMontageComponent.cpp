@@ -25,13 +25,54 @@ void UROPMoveMontageComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProper
 #pragma endregion
 
 #pragma region[Member Functions]
+bool UROPMoveMontageComponent::SetMoveSpeedRate(float InRate)
+{
+    if (!HasAuthority() || !FMath::IsFinite(InRate) || InRate <= 0.f)
+    {
+        return false;
+    }
+
+    if (MoveSpeedRate == InRate)
+    {
+        return true;
+    }
+
+    if (IsMoveMontagePlaying())
+    {
+        // 기존 최종 속도에 다시 곱하면 배율이 누적되므로 태스크의 원래 속도에서 계산한다.
+        FROPMoveMontageRepInfo NewInfo = MoveMontageInfo;
+        NewInfo.PlayRate = BaseMovePlayRate * InRate;
+        if (!FMath::IsFinite(NewInfo.PlayRate) || !ApplyMoveMontage(NewInfo))
+        {
+            return false;
+        }
+
+        MoveMontageInfo = NewInfo;
+        if (AActor* Owner = GetOwner())
+        {
+            Owner->ForceNetUpdate();
+        }
+    }
+
+    MoveSpeedRate = InRate;
+    return true;
+}
+
 bool UROPMoveMontageComponent::PlayMoveMontage(UAnimMontage* Montage, 
                                                 float PlayRate, 
                                                 float StopBlendOutTime, 
                                                 FSimpleDelegate OnInterrupted)
 {
     /* 이동 몽타주는 회전 속도를 건드리지 않는다 (재생 중이던 턴이 있으면 턴이 끝나는 것이므로 그쪽에서 정리) */
-    return PlayLocomotionMontage(Montage, PlayRate, StopBlendOutTime, OnInterrupted, EROPLocomotionMontageType::Move);
+    const float FinalPlayRate = PlayRate * MoveSpeedRate;
+    if (!FMath::IsFinite(FinalPlayRate) ||
+        !PlayLocomotionMontage(Montage, FinalPlayRate, StopBlendOutTime, OnInterrupted, EROPLocomotionMontageType::Move))
+    {
+        return false;
+    }
+
+    BaseMovePlayRate = PlayRate;
+    return true;
 }
 
 void UROPMoveMontageComponent::StopMoveMontage(const UAnimMontage* Montage)

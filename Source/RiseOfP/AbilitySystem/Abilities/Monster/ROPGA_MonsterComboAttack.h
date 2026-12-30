@@ -9,6 +9,12 @@
 
 class UROPMonsterSkillData;
 class UROPAbilityTask_Tick;
+class UROPPendingHitComponent;
+
+struct FROPHitResult;
+struct FROPSkillHitRow;
+
+enum class EROPPendingHitResult : uint8;
 
 /**
  * 몬스터 콤보 공격(스킬) Ability (서버 전용)
@@ -55,6 +61,9 @@ protected:
     /* 이벤트 데이터의 스킬 데이터의 동작 이름 */
     virtual FName ResolveStartAction(const FGameplayEventData* TriggerEventData, const FROPComboData& ComboData, const FGameplayTagContainer& OwnerTags) const override;
 
+    /* 이벤트 데이터의 스킬 데이터의 시작 섹션. 몽타주에 없는 섹션이면 경고를 남기고 처음부터 재생한다 */
+    virtual FName ResolveStartSection(const FGameplayEventData* TriggerEventData, const FName& StartAction) const override;
+
     /* 연결 구간이 열림 → 조건이 맞는 첫 연결로 넘긴다 */
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) override;
 
@@ -83,11 +92,21 @@ private:
        대상이 없으면 확장 데이터가 있는 연결은 통과하지 못한다 */
     bool CheckLinkCondition(const FROPComboLink& Link) const;
 
-    /* 연결의 타격 결과 조건 (원작 ConditionHitTarget + HitDamageType). 상태를 바꾸지 않는다.
-       타격 결과(맞음·가드·퍼펙트 가드·빗나감)를 아직 받지 못한다 -> 임시 규칙 :
-       PerfectGuard 조건은 통과하지 못하고(퍼펙트 가드가 아직 없다), 나머지 종류는 통과시킨다.
-       타격 결과가 연결되면 이 함수만 실제 판정으로 바꾼다 */
-    bool CheckLinkHitCondition(const struct FROPMonsterComboLinkExtension& Extension) const;
+    /* 스킬 대상의 타격 확정 알림 연결 / 해제 (서버) */
+    void BindSkillTargetHit();
+    void UnbindSkillTargetHit();
+
+    /* 새 동작 시작 : 이전 동작의 타격 기록을 비운다 */
+    void ResetHitRecords();
+
+    /* 스킬 대상의 타격 결과가 확정됨 (방어 유예 때문에 최대 0.2초 늦게 온다) */
+    void HandleSkillTargetHitResolved(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow, EROPPendingHitResult Result);
+
+    /* 연결 구간이 열려 있는지. 히트 조건 연결은 닫힌 뒤에도 LateHitResultWaitTime 동안 받는다 */
+    bool IsLinkWindowUsable(const FROPComboLink& Link) const;
+
+    /* 연결의 타격 결과 조건 (원작 ConditionHitTarget + HitDamageType). 상태를 바꾸지 않는다 */
+    bool CheckLinkHitCondition(const struct FROPMonsterComboLinkExtension& Extension, const FGameplayTag& WindowTag) const;
 
     /* 연결의 확률 판정. 연결마다 한 번만 굴리고 결과를 LinkChanceResults에 기록한다 (이미 굴렸으면 그 결과).
        CheckLinkCondition을 통과한 연결에만 부른다. 확장 데이터가 없는 연결은 굴리지 않고 통과.
@@ -124,6 +143,31 @@ private:
     /* 연결별 확률 굴림 결과 (키 = 현재 동작의 연결 목록에서의 순번, 값 = 통과했는지).
        연결마다 한 번만 굴린다 : 거리·각도가 처음 맞은 순간에 굴리고, 그 구간이 닫히거나 다음 동작으로 넘어가면 지운다 */
     TMap<int32, bool> LinkChanceResults;
+
+    /* 현재 동작에서 스킬 대상에게 닿은 타격 */
+    struct FSkillHitRecord
+    {
+        FName RowName;
+        double HitTime = 0.0;
+        bool bProjectile = false;
+        bool bPerfectGuarded = false;
+        bool bHitAction = false;
+        bool bDamaged = false;
+    };
+    TArray<FSkillHitRecord> SkillHitRecords;
+
+    /* 닫힌 연결 구간과 닫힌 시각 */
+    TMap<FGameplayTag, double> LateWindowCloseTimes;
+
+    /* 현재 동작을 시작한 서버 시각 */
+    double ActionStartTime = 0.0;
+
+    TWeakObjectPtr<UROPPendingHitComponent> BoundPendingHit;
+    FDelegateHandle HitResolvedHandle;
+
+    /* 구간이 닫힌 뒤 타격 결과를 더 기다리는 시간(초). 방어 유예 상한(0.2초)보다 조금 길게 둔다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (ClampMin = "0"))
+    float LateHitResultWaitTime = 0.25f;
 
     /* 공격 중 회전용 모션 워핑 대상 이름 (몽타주의 워핑 노티파이와 같은 이름) */
     UPROPERTY(EditDefaultsOnly, Category = "Combo")

@@ -4,8 +4,6 @@
 #include "ROPRootMotionModifier_DistanceScale.h"
 
 #include <MotionWarpingComponent.h>
-#include <GameFramework/Character.h>
-#include <Components/SkeletalMeshComponent.h>
 #include <Animation/AnimSequenceBase.h>
 
 #include "GlobalDefines/ROPLogDefines.h"
@@ -24,6 +22,12 @@ void UROPRootMotionModifier_DistanceScale::OnStateChanged(ERootMotionModifierSta
 {
     Super::OnStateChanged(LastState);
 
+    // 배율은 구간이 시작될 때 한 번만 정한다 (구간 전체의 루트 모션 이동량은 부모가 방금 구해 두었다)
+    if (GetState() == ERootMotionModifierState::Active)
+    {
+        Scale = CalcScale();
+    }
+
     const bool bWindowEnded = LastState == ERootMotionModifierState::Active && GetState() != ERootMotionModifierState::Active;
     if (bWindowEnded && CVarROPDistanceScaleDebug.GetValueOnGameThread() > 0)
     {
@@ -33,8 +37,6 @@ void UROPRootMotionModifier_DistanceScale::OnStateChanged(ERootMotionModifierSta
 
 FTransform UROPRootMotionModifier_DistanceScale::ProcessRootMotion(const FTransform& InRootMotion, float DeltaSeconds)
 {
-    const float Scale = CalcScale();
-
     // 높이(Z)는 그대로 둔다. 뛰어오르는 동작의 높이까지 줄이면 착지가 맞지 않는다
     FVector Translation = InRootMotion.GetTranslation();
     Translation.X *= Scale;
@@ -62,35 +64,24 @@ bool UROPRootMotionModifier_DistanceScale::CalcVectorToTarget(FVector& OutToTarg
 
 float UROPRootMotionModifier_DistanceScale::CalcScale() const
 {
-    const ACharacter* OwnerCharacter = Cast<ACharacter>(GetActorOwner());
-    if (!OwnerCharacter || !OwnerCharacter->GetMesh() || !Animation.IsValid())
-    {
-        return 1.f;
-    }
-
     FVector ToTarget;
     if (!CalcVectorToTarget(ToTarget))
     {
         return 1.f;
     }
 
-    // 지금부터 구간 끝까지 애니메이션이 갈 이동 (메시 컴포넌트 공간 -> 월드, 수평)
-    const FTransform RemainingRootMotion = UMotionWarpingUtilities::ExtractRootMotionFromAnimation(Animation.Get(), PreviousPosition, EndTime);
-    FVector RemainingMove = OwnerCharacter->GetMesh()->GetComponentTransform().TransformVector(RemainingRootMotion.GetTranslation());
-    RemainingMove.Z = 0.f;
-
-    const float RemainingDistance = RemainingMove.Size();
-    if (RemainingDistance <= 1.f)
+    // 구간의 이동량과 대상까지의 거리를 방향과 상관없이 길이로 비교한다.
+    // 좌우로 꺾으며 다가가는 동작은 옆 이동도 거리에 맞춰 같이 커지고 작아져야 지그재그로 좁혀 온다
+    const float WindowDistance = TotalRootMotionWithinWindow.GetTranslation().Size2D();
+    if (WindowDistance <= 1.f)
     {
         return 1.f;
     }
 
-    // 가야 할 거리 = 나아가는 방향으로 잰 대상까지의 거리 - 둘 거리.
-    // 방향으로 재면 대상을 지나친 뒤에는 음수가 되어, 지나치는 동작(OffsetDistance 음수)도 정한 만큼만 지나간다
-    const float DistanceToTarget = FVector::DotProduct(ToTarget, RemainingMove / RemainingDistance);
-    const float NeededDistance = DistanceToTarget - OffsetDistance;
+    // 가야 할 거리 = 대상까지의 거리 - 둘 거리 (둘 거리가 음수면 그만큼 지나친다)
+    const float NeededDistance = ToTarget.Size() - OffsetDistance;
 
-    return FMath::Clamp(NeededDistance / RemainingDistance, ScaleMin, FMath::Max(ScaleMin, ScaleMax));
+    return FMath::Clamp(NeededDistance / WindowDistance, ScaleMin, FMath::Max(ScaleMin, ScaleMax));
 }
 
 void UROPRootMotionModifier_DistanceScale::LogWindowResult() const
@@ -106,13 +97,13 @@ void UROPRootMotionModifier_DistanceScale::LogWindowResult() const
 
     // TotalRootMotionWithinWindow : 구간 전체의 애니메이션 이동량 (부모가 기록해 둔다)
     UE_LOG(LogROPAnimation, Log,
-        TEXT("[DistanceScale][%s] %s / %s [%.3f ~ %.3f]  Move : Actual %.1f / Anim %.1f  Offset %.1f  Scale [%.2f ~ %.2f]  End Distance : %s"),
+        TEXT("[DistanceScale][%s] %s / %s [%.3f ~ %.3f]  Move : Actual %.1f / Anim %.1f  Offset %.1f  Scale %.2f [%.2f ~ %.2f]  End Distance : %s"),
         OwnerActor->HasAuthority() ? TEXT("S") : TEXT("C"),
         *OwnerActor->GetName(),
         *GetNameSafe(Animation.Get()),
         StartTime, EndTime,
         FVector::Dist2D(StartTransform.GetLocation(), OwnerActor->GetActorLocation()),
         TotalRootMotionWithinWindow.GetTranslation().Size2D(),
-        OffsetDistance, ScaleMin, ScaleMax,
+        OffsetDistance, Scale, ScaleMin, ScaleMax,
         bHasTarget ? *FString::Printf(TEXT("%.1f"), ToTarget.Size()) : TEXT("no target"));
 }

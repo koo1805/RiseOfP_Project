@@ -1,4 +1,4 @@
-ï»¿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "ROPMonsterSkillComponent.h"
@@ -16,11 +16,11 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
 
-// ëª¬ìŠ¤í„° ìŠ¤í‚¬ ë””ë²„ê·¸ ë¡œê·¸ : 1 = ì „íˆ¬ ì‹œì‘(ìŠ¤í‚¬ë³„ ì´ˆê¸° ì¿¨íƒ€ì„)Â·ë, ìŠ¤í‚¬ ì‚¬ìš©(ì „íˆ¬ ì‹œì‘ í›„ ëª‡ ì´ˆ, ê±´ ì¿¨íƒ€ì„)
+// ¸ó½ºÅÍ ½ºÅ³ µğ¹ö±× ·Î±× : 1 = ÀüÅõ ½ÃÀÛ(½ºÅ³º° ÃÊ±â ÄğÅ¸ÀÓ)¡¤³¡, ½ºÅ³ »ç¿ë(ÀüÅõ ½ÃÀÛ ÈÄ ¸î ÃÊ, °Ç ÄğÅ¸ÀÓ)
 static TAutoConsoleVariable<int32> CVarROPMonsterSkillDebug(
     TEXT("ROP.Debug.MonsterSkill"),
     0,
-    TEXT("ëª¬ìŠ¤í„° ìŠ¤í‚¬ ì¿¨íƒ€ì„ ë¡œê·¸ : 1 = ì „íˆ¬ ì‹œì‘(ìŠ¤í‚¬ë³„ ì´ˆê¸° ì¿¨íƒ€ì„)Â·ë, ìŠ¤í‚¬ ì‚¬ìš©(ì „íˆ¬ ì‹œì‘ í›„ ì‹œê°, ê±´ ì¿¨íƒ€ì„). ì„œë²„ì—ì„œ ì°íŒë‹¤"),
+    TEXT("¸ó½ºÅÍ ½ºÅ³ ÄğÅ¸ÀÓ ·Î±× : 1 = ÀüÅõ ½ÃÀÛ(½ºÅ³º° ÃÊ±â ÄğÅ¸ÀÓ)¡¤³¡, ½ºÅ³ »ç¿ë(ÀüÅõ ½ÃÀÛ ÈÄ ½Ã°¢, °Ç ÄğÅ¸ÀÓ). ¼­¹ö¿¡¼­ ÂïÈù´Ù"),
     ECVF_Default
 );
 
@@ -58,7 +58,7 @@ bool UROPMonsterSkillComponent::AddMonsterStateTag(FGameplayTag Tag)
         return false;
     }
 
-    // ASCì˜ íƒœê·¸ ë³€ê²½ ì½œë°±ì´ í˜¸ì¶œë˜ê¸° ì „ì— ì†Œìœ  ìƒíƒœë¥¼ ê°±ì‹ í•œë‹¤.
+    // ASCÀÇ ÅÂ±× º¯°æ Äİ¹éÀÌ È£ÃâµÇ±â Àü¿¡ ¼ÒÀ¯ »óÅÂ¸¦ °»½ÅÇÑ´Ù.
     OwnedMonsterStateTags.AddTag(Tag);
     ASC->AddLooseGameplayTag(Tag);
     return true;
@@ -111,7 +111,7 @@ bool UROPMonsterSkillComponent::IsSkillGlobalReady() const
 {
     const double Now = GetNow();
 
-    /* ê¸€ë¡œë²Œ ì¿¨íƒ€ì„ ì²´í¬ */
+    /* ±Û·Î¹ú ÄğÅ¸ÀÓ Ã¼Å© */
     if (Now < GlobalReadyTime)
     {
         return false;
@@ -120,7 +120,7 @@ bool UROPMonsterSkillComponent::IsSkillGlobalReady() const
     return true;
 }
 
-// @TODO: Min, Max ê±°ë¦¬ BTì—ì„œ ì„¤ì •í–ˆë‹¤ë©´ ìƒˆë¡œ ì„¤ì •í•´ì£¼ê¸°
+// @TODO: Min, Max °Å¸® BT¿¡¼­ ¼³Á¤Çß´Ù¸é »õ·Î ¼³Á¤ÇØÁÖ±â
 bool UROPMonsterSkillComponent::CanUseSkill(
     const FROPSkillCandidate* Candidate,
     const AActor* Target, 
@@ -129,24 +129,24 @@ bool UROPMonsterSkillComponent::CanUseSkill(
     const FROPSkillUseOptions& Options) const
 {
     AActor* Monster = this->GetOwner();
-    /* ëª¬ìŠ¤í„° ìŠ¤í‚¬ ê°€ì ¸ì˜¤ê¸° */
+    /* ¸ó½ºÅÍ ½ºÅ³ °¡Á®¿À±â */
 
-    /* ëª¬ìŠ¤í„° ì¿¨íƒ€ì„ ìƒíƒœ (ì—†ìœ¼ë©´ ì¿¨íƒ€ì„ ê²€ì‚¬ ìƒëµ) */
+    /* ¸ó½ºÅÍ ÄğÅ¸ÀÓ »óÅÂ (¾øÀ¸¸é ÄğÅ¸ÀÓ °Ë»ç »ı·«) */
     UROPMonsterSkillComponent* SkillComp = Monster->FindComponentByClass<UROPMonsterSkillComponent>();
 
-    /* ìœ íš¨í•˜ì§€ ì•ŠìŒ */
+    /* À¯È¿ÇÏÁö ¾ÊÀ½ */
     if (!Candidate->Skill || Candidate->Skill->ActionName.IsNone() || Candidate->Weight <= 0)
     {
         return false;
     }
 
-    /* ì‚¬ìš© ê±°ë¦¬Â·ê°ë„ */
+    /* »ç¿ë °Å¸®¡¤°¢µµ */
     if (!Candidate->Skill->IsTargetInRange(Monster->GetActorLocation(), Monster->GetActorRotation(), Target->GetActorLocation()))
     {
         return false;
     }
 
-    /* ìŠ¤í‚¬Â·ê·¸ë£¹Â·ì „ì—­ ì¿¨íƒ€ì„ */
+    /* ½ºÅ³¡¤±×·ì¡¤Àü¿ª ÄğÅ¸ÀÓ */
     if (SkillComp && !SkillComp->IsSkillReady(Candidate->Skill, Options))
     {
         return false;
@@ -167,13 +167,13 @@ bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill, 
 
     if (Options.bCheckCooldown)
     {
-        /* ê°œë³„ ì¿¨íƒ€ì„ (í…Œì´ë¸”ì— ì—†ìœ¼ë©´ ê±¸ë¦° ì ì´ ì—†ëŠ” ê²ƒ) */
+        /* °³º° ÄğÅ¸ÀÓ (Å×ÀÌºí¿¡ ¾øÀ¸¸é °É¸° ÀûÀÌ ¾ø´Â °Í) */
         if (Runtime && Now < Runtime->ReadyTime)
         {
             return false;
         }
 
-        /* ê·¸ë£¹ ì¿¨íƒ€ì„ */
+        /* ±×·ì ÄğÅ¸ÀÓ */
         if (!Skill->SkillGroup.IsNone())
         {
             if (const double* GroupTime = GroupReadyTimes.Find(Skill->SkillGroup); GroupTime && Now < *GroupTime)
@@ -183,7 +183,7 @@ bool UROPMonsterSkillComponent::IsSkillReady(const UROPMonsterSkillData* Skill, 
         }
     }
 
-    /* ê¸€ë¡œë²Œ ì¿¨íƒ€ì„ */
+    /* ±Û·Î¹ú ÄğÅ¸ÀÓ */
     if (Options.bCheckGlobalCooldown && Skill->bUseGlobalCooldown && Now < GlobalReadyTime)
     {
         return false;
@@ -228,7 +228,7 @@ bool UROPMonsterSkillComponent::ChooseSkill(const FGameplayTag& ListTag, const A
         return false;
     }
 
-    // ìµœì´ˆ ì„ íƒì€ ì ‘ê·¼ ì „ì— ìœ ì§€í•˜ê³ , ì¬ì„ íƒ ì‹œì—ë§Œ ì§€ì •í•œ ì¡°ê±´ìœ¼ë¡œ í›„ë³´ë¥¼ ê±°ë¥¸ë‹¤.
+    // ÃÖÃÊ ¼±ÅÃÀº Á¢±Ù Àü¿¡ À¯ÁöÇÏ°í, Àç¼±ÅÃ ½Ã¿¡¸¸ ÁöÁ¤ÇÑ Á¶°ÇÀ¸·Î ÈÄº¸¸¦ °Å¸¥´Ù.
     TArray<const FROPSkillCandidate*, TInlineAllocator<8>> Candidates;
     float TotalWeight = 0.f;
     for (const FROPSkillCandidate& Candidate : *List)
@@ -278,7 +278,7 @@ const FROPSkillCandidate* UROPMonsterSkillComponent::PickFromList(const FGamepla
         return nullptr;
     }
 
-    /* ì“¸ ìˆ˜ ìˆëŠ” í›„ë³´ë§Œ ëª¨ì€ë‹¤ */
+    /* ¾µ ¼ö ÀÖ´Â ÈÄº¸¸¸ ¸ğÀº´Ù */
     TArray<const FROPSkillCandidate*, TInlineAllocator<8>> UsableCandidates;
     float TotalWeight = 0.f;
     for (const FROPSkillCandidate& Candidate : *List)
@@ -295,7 +295,7 @@ const FROPSkillCandidate* UROPMonsterSkillComponent::PickFromList(const FGamepla
         return nullptr;
     }
 
-    /* ê°€ì¤‘ì¹˜ ì¶”ì²¨ */
+    /* °¡ÁßÄ¡ ÃßÃ· */
     float Roll = FMath::FRandRange(0.f, TotalWeight);
     for (const FROPSkillCandidate* Candidate : UsableCandidates)
     {
@@ -328,7 +328,7 @@ bool UROPMonsterSkillComponent::HasUsableSkillInList(const FGameplayTag& ListTag
 
 void UROPMonsterSkillComponent::SetGlobalCooldown(float Min, float Max)
 {
-    /* ë‚¨ì€ ì „ì—­ ì¿¨íƒ€ì„ì´ ë” ê¸¸ë©´ ê·¸ëŒ€ë¡œ ë‘”ë‹¤ (ì§§ì€ ê°’ìœ¼ë¡œ ë®ì–´ì¨ì„œ ì¤„ì–´ë“¤ì§€ ì•Šê²Œ) */
+    /* ³²Àº Àü¿ª ÄğÅ¸ÀÓÀÌ ´õ ±æ¸é ±×´ë·Î µĞ´Ù (ÂªÀº °ªÀ¸·Î µ¤¾î½á¼­ ÁÙ¾îµéÁö ¾Ê°Ô) */
     GlobalReadyTime = FMath::Max(GlobalReadyTime, GetNow() + FMath::FRandRange(Min, Max));
     bUsedSkillSinceRest = false;
 
@@ -389,7 +389,7 @@ void UROPMonsterSkillComponent::SetSkillSet(const UROPMonsterSkillSetData* InSki
         return;
     }
 
-    /* ì„¸íŠ¸ì˜ ëª¨ë“  ìŠ¤í‚¬(ëª©ë¡ + ì¶”ê°€ ìŠ¤í‚¬)ì„ í…Œì´ë¸”ì— ë¯¸ë¦¬ ë„£ëŠ”ë‹¤ (ì´ˆê¸° ì¿¨íƒ€ì„ì€ BeginCombatì—ì„œ) */
+    /* ¼¼Æ®ÀÇ ¸ğµç ½ºÅ³(¸ñ·Ï + Ãß°¡ ½ºÅ³)À» Å×ÀÌºí¿¡ ¹Ì¸® ³Ö´Â´Ù (ÃÊ±â ÄğÅ¸ÀÓÀº BeginCombat¿¡¼­) */
     TArray<const UROPMonsterSkillData*> Skills;
     SkillSet->GetAllSkills(Skills);
     for (const UROPMonsterSkillData* Skill : Skills)
@@ -407,13 +407,13 @@ void UROPMonsterSkillComponent::BeginCombat()
 
     bInCombat = true;
     RegisterDamageEvent();
-    /* ì´ˆê¸° íƒ€ì´ë¨¸ ì‹¤í–‰. */
+    /* ÃÊ±â Å¸ÀÌ¸Ó ½ÇÇà. */
     for (const FROPTimerSetting& Timer : InitialTimers)
     {
         StartTimer(Timer.TimerName, Timer.MinTime, Timer.MaxTime);
     }
 
-    /* í…Œì´ë¸”ì˜ ëª¨ë“  ìŠ¤í‚¬ì— ì´ˆê¸° ì¿¨íƒ€ì„ */
+    /* Å×ÀÌºíÀÇ ¸ğµç ½ºÅ³¿¡ ÃÊ±â ÄğÅ¸ÀÓ */
     const double Now = GetNow();
     CombatStartTime = Now;
     for (TPair<FPrimaryAssetId, FROPMonsterSkillRuntime>& Pair : SkillTable)
@@ -458,7 +458,7 @@ bool UROPMonsterSkillComponent::IsDebugLogEnabled()
 
 void UROPMonsterSkillComponent::ResetCooldowns()
 {
-    /* í…Œì´ë¸”ì˜ ìŠ¤í‚¬(ì„¸íŠ¸)ì€ ê·¸ëŒ€ë¡œ ë‘ê³  ì‹œê°ë§Œ ì§€ìš´ë‹¤ */
+    /* Å×ÀÌºíÀÇ ½ºÅ³(¼¼Æ®)Àº ±×´ë·Î µÎ°í ½Ã°¢¸¸ Áö¿î´Ù */
     for (TPair<FPrimaryAssetId, FROPMonsterSkillRuntime>& Pair : SkillTable)
     {
         Pair.Value.ReadyTime = 0.0;
@@ -498,7 +498,7 @@ void UROPMonsterSkillComponent::StartCooldown(const UROPMonsterSkillData* Skill,
             bApplyGroup ? *FString::Printf(TEXT(", group %s"), *Skill->SkillGroup.ToString()) : TEXT(""));
     }
 
-    /* ì „ì—­ ì¿¨íƒ€ì„ (ë¡œê·¸ëŠ” SetGlobalCooldownì´ ì°ëŠ”ë‹¤) */
+    /* Àü¿ª ÄğÅ¸ÀÓ (·Î±×´Â SetGlobalCooldownÀÌ Âï´Â´Ù) */
     if (bApplyGlobal)
     {
         SetGlobalCooldown(Skill->GlobalCooldownMin, Skill->GlobalCooldownMax);
@@ -541,7 +541,7 @@ void UROPMonsterSkillComponent::SetCurrentSkillTarget(AActor* InTarget)
 
 void UROPMonsterSkillComponent::ClearCurrentSkillTarget(const AActor* InTarget)
 {
-    /* ë‹¤ë¥¸ ìŠ¤í‚¬ì´ ì´ë¯¸ ìƒˆ ëŒ€ìƒì„ ë„£ì—ˆë‹¤ë©´ ì§€ìš°ì§€ ì•ŠëŠ”ë‹¤ (ì½¤ë³´ ì–´ë¹Œë¦¬í‹°ê°€ ëë‚˜ê¸° ì „ì— ë‹¤ìŒ ìŠ¤í‚¬ì´ ì‹œì‘ëœ ê²½ìš°) */
+    /* ´Ù¸¥ ½ºÅ³ÀÌ ÀÌ¹Ì »õ ´ë»óÀ» ³Ö¾ú´Ù¸é Áö¿ìÁö ¾Ê´Â´Ù (ÄŞº¸ ¾îºô¸®Æ¼°¡ ³¡³ª±â Àü¿¡ ´ÙÀ½ ½ºÅ³ÀÌ ½ÃÀÛµÈ °æ¿ì) */
     if (CurrentSkillTarget.Get() == InTarget)
     {
         CurrentSkillTarget.Reset();
@@ -582,7 +582,7 @@ void UROPMonsterSkillComponent::RestartStateTimer(FGameplayTag RemovedTag)
 {
     for (const FROPStateTimerRule& Rule : StateTimers)
     {
-        /* íƒœê·¸ì™€ íƒ€ì´ë¨¸ ì¡°í•©ì´ í‹€ë¦¬ë©´ ê±´ë„ˆë›°ê¸° */
+        /* ÅÂ±×¿Í Å¸ÀÌ¸Ó Á¶ÇÕÀÌ Æ²¸®¸é °Ç³Ê¶Ù±â */
         if (Rule.StateTimerRestartTag != RemovedTag)
         {
             continue;
@@ -607,7 +607,7 @@ void UROPMonsterSkillComponent::StartTimer(
 
     const float Duration = FMath::FRandRange(MinTime, MaxTime);
 
-    // í™•ì¸í•˜ê³ ì í•˜ëŠ” ì´í›„ ì‹œê°„ì„ ê¸°ë¡í•œë‹¤. 
+    // È®ÀÎÇÏ°íÀÚ ÇÏ´Â ÀÌÈÄ ½Ã°£À» ±â·ÏÇÑ´Ù. 
     TimerEndTimes.Add(TimerName, GetNow() + Duration);
 }
 
@@ -625,7 +625,7 @@ bool UROPMonsterSkillComponent::IsTimerElapsed(FName TimerName) const
 {
     const double* EndTime = TimerEndTimes.Find(TimerName);
 
-    // ì‹œê°„ì´ ë„˜ì—ˆëŠ”ì§€ í™•ì¸í•œë‹¤. 
+    // ½Ã°£ÀÌ ³Ñ¾ú´ÂÁö È®ÀÎÇÑ´Ù. 
     return EndTime && GetNow() >= *EndTime;
 }
 
@@ -663,7 +663,7 @@ void UROPMonsterSkillComponent::RegisterDamageEvent()
 
     if (DamageSubsystem)
     {
-        // í”¼í•´ í™•ì • ì‹œ í˜¸ì¶œ. 
+        // ÇÇÇØ È®Á¤ ½Ã È£Ãâ. 
         DamageEventHandle = DamageSubsystem->OnDamageApplied.AddUObject(this, &ThisClass::HandleDamageApplied);
     }
 }
@@ -686,7 +686,7 @@ void UROPMonsterSkillComponent::UnregisterDamageEvent()
 
 void UROPMonsterSkillComponent::HandleDamageApplied(const FROPDamageEvent& DamageEvent)
 {
-    // ìì‹ ì´ í”¼í•´ë¥¼ ë°›ì€ ê²½ìš°ë§Œ ì²˜ë¦¬
+    // ÀÚ½ÅÀÌ ÇÇÇØ¸¦ ¹ŞÀº °æ¿ì¸¸ Ã³¸®
     if (DamageEvent.Target != GetOwner() || DamageEvent.Damage <= 0.f)
     {
         return;
@@ -698,13 +698,13 @@ void UROPMonsterSkillComponent::HandleDamageApplied(const FROPDamageEvent& Damag
         return;
     }
 
-    // í”¼ê²© ìƒíƒœ ë¶€ì—¬
+    // ÇÇ°İ »óÅÂ ºÎ¿©
     if (!AddMonsterStateTag(ROPGameplayTags::State_Monster_TakeDamage))
     {
         return;
     }
 
-    // ë‹¤ì‹œ í”¼ê²©ë˜ë©´ ìœ ì§€ ì‹œê°„ ê°±ì‹ 
+    // ´Ù½Ã ÇÇ°İµÇ¸é À¯Áö ½Ã°£ °»½Å
     World->GetTimerManager().SetTimer(
         TakeDamageTimerHandle,
         this,

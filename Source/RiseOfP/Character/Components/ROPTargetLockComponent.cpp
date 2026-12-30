@@ -2,6 +2,8 @@
 
 
 #include "ROPTargetLockComponent.h"
+#include <Game/State/InGame/ROPGSInGame.h>
+#include <Character/Monster/ROPMonsterBase.h>
 #include <Character/Interface/ROPTargetLockInterface.h>
 #include <GlobalDefines/ROPCollisionDefines.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -256,6 +258,22 @@ void UROPTargetLockComponent::SetLockedTarget(AActor* NewTarget, bool bSendToSer
     }
 }
 
+float UROPTargetLockComponent::GetLockOnDistanceFor(const AActor* Target) const
+{
+    /* 인게임이 아닌 맵(호텔, 개발 맵)에는 인게임 GameState가 없다 → 기본 거리 */
+    const UWorld* World = GetWorld();
+    const AROPGSInGame* InGameGS = World ? World->GetGameState<AROPGSInGame>() : nullptr;
+    const bool bIsCurrentBoss = Target && InGameGS && Target == InGameGS->GetCurrentBoss();
+
+    return bIsCurrentBoss ? BossLockOnDistance : LockOnDistance;
+}
+
+float UROPTargetLockComponent::GetLoseDistanceFor(const AActor* Target) const
+{
+    const float LoseRatio = LockOnDistance > 0.f ? LoseDistance / LockOnDistance : 1.f;
+    return GetLockOnDistanceFor(Target) * FMath::Max(LoseRatio, 1.f);
+}
+
 void UROPTargetLockComponent::GatherCandidates(float Radius, TArray<AActor*>& OutCandidates) const
 {
     UWorld* World = GetWorld();
@@ -308,7 +326,7 @@ AActor* UROPTargetLockComponent::FindBestTarget(const AActor* ExcludeActor) cons
     const FVector ViewForward = ViewRotation.Vector();
 
     TArray<AActor*> Candidates;
-    GatherCandidates(LockOnDistance, Candidates);
+    GatherCandidates(FMath::Max(LockOnDistance, BossLockOnDistance), Candidates);
 
     AActor* BestTarget = nullptr;
     float BestScore = TNumericLimits<float>::Max();
@@ -324,7 +342,7 @@ AActor* UROPTargetLockComponent::FindBestTarget(const AActor* ExcludeActor) cons
 
         /* 거리는 카메라가 아니라 플레이어 기준 */
         const float Distance = FVector::Dist(OwnerLocation, TargetLocation);
-        if (Distance > LockOnDistance)
+        if (Distance > GetLockOnDistanceFor(Candidate))
         {
             continue;
         }
@@ -383,7 +401,7 @@ AActor* UROPTargetLockComponent::FindSwitchTarget(float Direction) const
     const float CurrentYaw = GetYawFromOwner(CurrentLocation);
 
     TArray<AActor*> Candidates;
-    GatherCandidates(LockOnDistance, Candidates);
+    GatherCandidates(FMath::Max(LockOnDistance, BossLockOnDistance), Candidates);
 
     AActor* BestTarget = nullptr;
     float BestScore = TNumericLimits<float>::Max();
@@ -398,7 +416,7 @@ AActor* UROPTargetLockComponent::FindSwitchTarget(float Direction) const
         const FVector TargetLocation = Cast<IROPTargetLockInterface>(Candidate)->GetTargetLockLocation();
 
         const float Distance = FVector::Dist(OwnerLocation, TargetLocation);
-        if (Distance > LockOnDistance)
+        if (Distance > GetLockOnDistanceFor(Candidate))
         {
             continue;
         }
@@ -524,7 +542,7 @@ void UROPTargetLockComponent::TickOwnerValidation(float DeltaTime)
     }
 
     /* 멀어짐 -> 해제 */
-    if (!IsTargetUsable(LockedTarget, LoseDistance))
+    if (!IsTargetUsable(LockedTarget, GetLoseDistanceFor(LockedTarget)))
     {
         SetLockedTarget(nullptr, true);
         return;
@@ -559,7 +577,7 @@ void UROPTargetLockComponent::TickServerValidation()
     }
 
     /* 서버는 회전 계산에만 쓰므로 죽음·거리만 본다. 조작 중인 클라이언트도 같은 검사로 스스로 해제하고 알려 온다 */
-    if (!IsTargetUsable(LockedTarget, LoseDistance * ServerDistanceTolerance))
+    if (!IsTargetUsable(LockedTarget, GetLoseDistanceFor(LockedTarget) * ServerDistanceTolerance))
     {
         AActor* OldTarget = LockedTarget;
         LockedTarget = nullptr;
@@ -584,7 +602,7 @@ void UROPTargetLockComponent::ServerSetLockedTarget_Implementation(AActor* NewTa
         return;
     }
 
-    if (!IsTargetUsable(NewTarget, LoseDistance * ServerDistanceTolerance))
+    if (!IsTargetUsable(NewTarget, GetLoseDistanceFor(NewTarget) * ServerDistanceTolerance))
     {
         ROP_SUBLOG(LogROPPlayer, Warning, TEXT("Rejected lock target [%s]"), *GetNameSafe(NewTarget));
         ClientRejectLockedTarget(LockedTarget);

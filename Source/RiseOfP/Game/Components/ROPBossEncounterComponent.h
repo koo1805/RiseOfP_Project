@@ -83,6 +83,19 @@ public:
     FROPOnBossPhaseSwapping OnPhaseSwapping;
 
 private:
+    /* 대사 묶음에서 줄 하나를 골라 모든 클라이언트에 알린다. 간격·횟수가 안 맞거나 다른 대사가 나오는 중이면 false.
+       bInterrupt면 나오던 대사를 끊는다 */
+    bool TryPlayMonologueRow(FName RowName, bool bInterrupt);
+
+    /* 예약한 대사(행의 Delay)를 말할 때가 됐다 */
+    void HandleDelayedMonologue(FName RowName);
+
+    /* 예약한 대사를 모두 취소한다 (보스가 죽거나 바뀔 때) */
+    void ClearDelayedMonologues();
+
+    /* 보스가 쫓는 플레이어가 모두 쓰러졌는지 (원작 필살기 대사의 조건 E_DEAD_CHECK) */
+    bool AreAllEngagedTargetsDown() const;
+
     /* 월드의 보스 스폰 포인트를 모아 페이즈 번호순으로 정리한다 */
     void CollectSpawnPoints();
 
@@ -152,6 +165,12 @@ private:
     /* 지금 나오는 대사가 끝나는 시각 (그 전에는 새 대사를 고르지 않는다) */
     double MonologueBusyUntil = 0.0;
 
+    /* 지금 보스가 스킬을 쓴 횟수 (스킬 이름별. 콤보로 이어진 스킬도 센다). 보스가 바뀌면 비운다 */
+    TMap<FName, int32> BossSkillUseCounts;
+
+    /* 예약한 대사의 타이머 */
+    TArray<FTimerHandle> DelayedMonologueTimers;
+
     /* 스킬 시작 알림을 구독 중인 보스의 스킬 컴포넌트와 연결 핸들 */
     TWeakObjectPtr<UROPMonsterSkillComponent> BoundBossSkillComponent;
     FDelegateHandle BossSkillStartedHandle;
@@ -171,6 +190,11 @@ protected:
 
     UPROPERTY(EditDefaultsOnly, Category = "Boss", meta = (ClampMin = "0.0"))
     float FloorTraceDown = 500.0f;
+
+    /* 경기장 가운데 자리(스폰 포인트의 ArenaCenterPoint)를 등록할 모션 워핑 목표 이름.
+       몽타주의 Motion Warping 구간에서 이 이름을 쓰면 그 자리로 이동한다 (예 : MT_ArlecchinoP2_Skill_17_New_1) */
+    UPROPERTY(EditDefaultsOnly, Category = "Boss")
+    FName ArenaCenterWarpTargetName = TEXT("ArenaCenter");
 
     /* 페이즈 전환 시간 (초). 보스 사망 → [Delay : 죽는 동작을 보여 줌] → 암전 시작 → [Fade : 화면이 어두워짐] → 보스 교체
        → [Hold : 검은 화면 유지] → 밝아짐.

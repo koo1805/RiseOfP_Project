@@ -94,7 +94,13 @@ private:
     /* 대상 값을 바꾸고 알린다. bSendToServer면 서버에도 알린다 (조작 중인 클라이언트) */
     void SetLockedTarget(AActor* NewTarget, bool bSendToServer);
 
-    /* 소유 폰 주변(LockOnDistance)의 잠금 가능한 후보 */
+    /* 이 대상을 잠글 수 있는 거리 (지금 싸우는 보스면 BossLockOnDistance, 아니면 LockOnDistance) */
+    float GetLockOnDistanceFor(const AActor* Target) const;
+
+    /* 이 대상의 잠금이 풀리는 거리 (잠글 수 있는 거리에 LoseDistance / LockOnDistance 비율을 곱한 값) */
+    float GetLoseDistanceFor(const AActor* Target) const;
+
+    /* 소유 폰 주변(Radius)의 잠금 가능한 후보 */
     void GatherCandidates(float Radius, TArray<AActor*>& OutCandidates) const;
 
     /* 처음 잠글 대상 (ExcludeActor는 후보에서 뺀다) */
@@ -147,6 +153,11 @@ private:
     /* 잠글 수 있는 최대 거리 (플레이어 기준) */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock|Search")
     float LockOnDistance = 2500.f;
+
+    /* 지금 싸우는 보스(인게임 GameState의 CurrentBoss)를 잠글 수 있는 최대 거리.
+       원작 보스 BP의 MonsterCameraModifier.CollectDistance (알레키노 등 보스 대부분 10000) */
+    UPROPERTY(EditDefaultsOnly, Category = "TargetLock|Search")
+    float BossLockOnDistance = 10000.f;
 
     /* 잠금이 풀리는 거리 (플레이어 기준). 서버는 이 값의 ServerDistanceTolerance배까지 허용한다 */
     UPROPERTY(EditDefaultsOnly, Category = "TargetLock|Search")

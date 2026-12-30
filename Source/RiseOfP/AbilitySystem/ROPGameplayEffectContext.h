@@ -61,7 +61,7 @@ public:
     float HitReactKnockbackScale = 1.0f;
 
     // 피격 때 따로 밀어내는 이동 (월드 방향 x 거리 cm)과 시간(초)
-    // 몬스터가 맞을 때만 써서 서버 안에서만 전달 -> 플레이어에게도 쓰려면 NetSerialize에 추가
+    // 몬스터 피격은 서버 안에서만 쓰고, 플레이어의 가드 밀림은 조작 중인 클라이언트에도 보낸다 (NetSerialize)
     UPROPERTY()
     FVector HitReactKnockback = FVector::ZeroVector;
 

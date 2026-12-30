@@ -268,7 +268,12 @@ public:
     void SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale);
     void ClearHitReactRootMotionScale();
 
-    /* 피격 몽타주가 재생되는 동안 Knockback(월드, cm)만큼 Duration 동안 밀어낸다. SetHitReactRootMotionScale 다음에 부른다 */
+    /**
+    * 피격 몽타주가 재생되는 동안 Knockback(월드, cm)만큼 Duration 동안 밀어낸다. SetHitReactRootMotionScale 다음에 부른다.
+    *  - 몬스터   : 서버가 몽타주의 루트 모션에 더한다 (TickCharacterPose)
+    *  - 플레이어 : 조작 중인 머신이 직접 민다 (ApplyPlayerKnockback). 기본 가드 피격은 루트 모션이 없어 위 방식으로는 밀리지 않는다
+    *               서버는 원격 플레이어를 밀지 않고, 이 거리만큼 클라이언트 위치를 더 받아들인다
+    */
     void SetHitReactKnockback(const FVector& Knockback, float Duration);
 
 private:
@@ -349,6 +354,26 @@ private:
      * 어빌리티(낙하 / 착지)가 이 이벤트로 발동한다. 이동 컴포넌트는 몽타주나 어빌리티를 직접 건드리지 않는다.
      */
     void UpdateFallTracking(const FVector& OldLocation);
+
+    /**
+     * 틈에 끼였을 때 스스로 빠져나오기 (이동 하나가 끝날 때마다, 조작 중인 클라이언트와 서버. 보정 후 재실행과 다른 클라이언트의 화면은 제외).
+     * 바위 사이처럼 바닥보다 좁은 틈에 캡슐이 걸치면 걷기와 낙하를 계속 오가며 제자리에 머문다. 낙하 중에는 턱을 오를 수 없어 스스로 못 나온다.
+     * 이동 입력이 있는데 UnstuckTime 동안 UnstuckRadius 안에 머물렀고, 발 중심 아래가 비어 있으면(IsOverGap) 끼인 것으로 본다.
+     * (벽에 대고 걷는 것은 발밑에 바닥이 있으므로 해당하지 않는다.
+     *  낙하 모드였는지로 판단하면 안 된다 : 모드가 바뀌는 순간이 들쭉날쭉해서 서버와 클라이언트의 판단이 갈렸다)
+     * 조작 중인 머신이 끼였다고 판단하면 다음 이동에 Unstuck 입력 플래그를 싣는다. 실제로 빠져나오는 것은 ExecuteUnstuck.
+     */
+    void UpdateUnstuck(float DeltaSeconds);
+
+    /* Unstuck 플래그가 실린 이동을 계산하기 직전에 가까운 바닥으로 옮긴다 (조작 중인 클라이언트, 보정 후 재실행, 서버가 같은 이동에서 한다).
+       서버는 자기 쪽에서도 끼여 있었는지 확인하고, 아니면 무시한다 */
+    void ExecuteUnstuck();
+
+    /* 캡슐 중심이 Location일 때 발 중심 아래가 깊게(UnstuckGapDepth) 비어 있는지. 캡슐 가장자리만 걸쳐 있다는 뜻이다 */
+    bool IsOverGap(const FVector& Location) const;
+
+    /* 끼인 자리에서 가장 가까운 안정된 바닥을 찾는다 (누른 방향부터). 없으면 false */
+    bool FindUnstuckLocation(FVector& OutLocation) const;
 
     /* 발밑 Distance(cm) 안에 바닥이 있는지 (캡슐 모양을 아래로 쓸어 봄, 캡슐의 충돌 설정 기준, 다른 캐릭터는 바닥으로 치지 않는다) */
     bool HasFloorWithin(float Distance) const;
@@ -486,6 +511,32 @@ private:
     double LastSafeGroundRecordTime = -1.0;
 
 private:
+    /* 이동 입력이 있는데 이 시간(초) 동안 제자리면 끼인 것으로 본다. 0이면 기능을 끈다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Unstuck", meta = (ClampMin = "0.0"))
+    float UnstuckTime = 0.3f;
+
+    /* 이 거리(cm) 안에 머물러 있으면 제자리로 친다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Unstuck", meta = (ClampMin = "1.0"))
+    float UnstuckRadius = 15.f;
+
+    /* 빠져나갈 바닥을 찾는 최대 수평 거리(cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Unstuck", meta = (ClampMin = "20.0"))
+    float UnstuckSearchDistance = 130.f;
+
+    /* 빠져나갈 바닥의 최대 높이 차(cm). 평소 오를 수 있는 턱(MaxStepHeight)보다 조금 높게 둔다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Unstuck", meta = (ClampMin = "0.0"))
+    float UnstuckMaxHeight = 60.f;
+
+    /* 발 중심 아래가 이보다 깊게 비어 있으면 틈 위에 걸쳐 있는 것으로 본다 (cm) */
+    UPROPERTY(EditDefaultsOnly, Category = "Locomotion | Unstuck", meta = (ClampMin = "1.0"))
+    float UnstuckGapDepth = 25.f;
+
+    /* 끼임 추적 상태 (UpdateUnstuck, 각 머신이 따로 가진다) */
+    FVector UnstuckAnchor = FVector::ZeroVector;    /* 제자리인지 재는 기준 위치 */
+    float UnstuckElapsed = 0.f;                     /* 기준 위치에 머문 시간 */
+    bool bUnstuckRequested = false;                 /* 조작 중인 머신 : 다음 이동에 Unstuck 플래그를 싣는다 */
+
+private:
     /**
      * 공격 / 회피 중 클라이언트 위치 허용 (서버). State.UseAbility.Attack 또는 State.UseAbility.Dodge 동안 서버가 계산한 위치와 클라이언트가 보낸 위치의 차이가
      * 이 거리(cm) 이내면 보정하지 않고 클라이언트 위치를 받아들인다. 0이면 끔.
@@ -547,11 +598,12 @@ private:
     double LastServerWireFlyTime = -1.0;
 
     /* 피격 중(State.Reaction.Hit) 한 번에 받아들이는 위치 차이(cm)
-    * 끌려가는 다운(Down_Drag)은 이동 한 번에 약 40cm를 움직여서 공격용 허용 거리(30)로는 거절된다 (2026-12-22 측정)
-    * 누적 상한은 AttackClientPositionBudget을 같이 쓴다
-    */
+     * 피격 몽타주와 넉백은 KnockbackPositionAllowance로 따로 받아들인다. 이 값은 그 밖의 차이에 쓴다
+     * 클라이언트는 피격 통보가 올 때까지 하던 공격으로 이동 한 번에 50cm 넘게 나아가기도 한다
+     * 누적 상한은 AttackClientPositionBudget을 같이 쓴다
+     */
     UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
-    float HitReactClientPositionTolerance = 50.f;
+    float HitReactClientPositionTolerance = 100.f;
 
     /* 서버 : 직전에 처리한 원격 플레이어 이동의 Reaction 입력 플래그 */
     bool bServerPrevReactionInput = false;
@@ -584,6 +636,26 @@ private:
     /* 피격 넉백 : 속도(월드, cm/s)와 남은 시간(초) */
     FVector HitReactKnockbackVelocity = FVector::ZeroVector;
     float HitReactKnockbackTimeRemaining = 0.f;
+
+    /* 플레이어를 조작 중인 머신에서 이번 이동 몫만큼 민다. 바닥에 있을 때만 */
+    void ApplyPlayerKnockback(float DeltaSeconds);
+
+    /* 서버에서 다른 머신이 조작하는 플레이어인지 */
+    bool IsServerRemotePlayer() const;
+
+    /* 서버 : 원격 플레이어의 클라이언트 위치를 Distance(cm)만큼 더 받아들인다. Duration은 움직이는 시간(초) */
+    void AddKnockbackAllowance(float Distance, float Duration);
+    
+    /* 서버 : 원격 플레이어가 밀려서 생기는 위치 차이를 받아들일 남은 거리(cm)와 끝나는 시각 */
+    float KnockbackPositionAllowance = 0.f;
+    double KnockbackPositionAllowanceEndTime = -1.0;
+
+    /* 이번 이동에서 밀림으로 받아들이기로 한 차이 (PendingAcceptedClientError와 함께 쓴다) */
+    float PendingAcceptedKnockback = 0.f;
+
+    /* 밀림 시간이 지난 뒤에도 클라이언트의 이동이 도착할 때까지 기다리는 시간(초). 왕복 지연보다 길게 둔다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Network | Attack Position Leniency", meta = (ClampMin = "0.0"))
+    float KnockbackPositionAllowanceTime = 1.f;
 
 private:
     /* 서버가 마지막으로 처리한 원격 플레이어 이동의 클라이언트 시각 (GetServerClientMoveTimeStamp) */

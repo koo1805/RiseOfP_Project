@@ -50,6 +50,10 @@ enum class EROPMovementInputFlags : uint16
     /* 점프 스매시로 떠 있는 중 (UROPGA_PuppetString). 켜져 있는 이동은 비행 모드로 계산한다 (몽타주 루트 모션의 높이 이동이 적용된다).
        서버는 이 플래그가 처음 실린 이동에서 같은 동작을 시작하고, 빠진 이동부터 떨어진다. */
     WireSmash = 1 << 11,
+
+    /* 틈에 끼인 자리에서 빠져나온다 (UROPCharacterMovementComponent::UpdateUnstuck). 빠져나오는 이동 하나에만 켜진다.
+       서버와 클라이언트가 따로 판단하면 몇 이동 어긋나 나왔다가 다시 끌려 들어간다 → 클라이언트가 정하고 서버는 검사한 뒤 같은 이동에서 한다. */
+    Unstuck = 1 << 12,
 };
 ENUM_CLASS_FLAGS(EROPMovementInputFlags);
 

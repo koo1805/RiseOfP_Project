@@ -24,6 +24,11 @@ static TAutoConsoleVariable<int32> CVarROPNetClientFacing(
     TEXT("ROP.Net.ClientFacing"), 1,
     TEXT("1 = server uses the client's facing (yaw) sent with each move for remote players, 0 = server computes facing itself"));
 
+/* 틈에 끼였을 때 스스로 빠져나오기 (UpdateUnstuck) : 0 = 끔, 1 = 켬 */
+static TAutoConsoleVariable<int32> CVarROPUnstuck(
+    TEXT("ROP.Unstuck"), 1,
+    TEXT("0 = off, 1 = the player steps out by itself when stuck in a gap between rocks"));
+
 /* 1 = 낙하 추적 로그 (FallStart / Landed / 이벤트 없이 끝난 짧은 낙하) */
 static TAutoConsoleVariable<int32> CVarROPDebugFalling(
     TEXT("ROP.Debug.Falling"), 0,
@@ -117,6 +122,7 @@ void UROPCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const
     if (CharacterOwner && !CharacterOwner->bClientUpdating && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy)
     {
         RecordSprintMove();
+        UpdateUnstuck(DeltaSeconds);
         UpdateFallTracking(OldLocation);
     }
 
@@ -160,6 +166,10 @@ bool UROPCharacterMovementComponent::ClientUpdatePositionAfterServerUpdate()
     const EROPMovementInputFlags InputFlagsBeforeReplay = MovementInputFlags;
     const EROPMovementStateFlags StateFlagsBeforeReplay = MovementStateFlags;
 
+    /* 밀림도 저장 : 재실행하는 이동마다 그 이동의 값으로 바뀐다 (FROPSavedMove_Character::PrepMoveFor) */
+    const FVector KnockbackVelocityBeforeReplay = HitReactKnockbackVelocity;
+    const float KnockbackTimeBeforeReplay = HitReactKnockbackTimeRemaining;
+
     /* 임시 측정용 (ROP.Debug.ComboNet) : 재실행 전후의 위치 / 방향 */
     const FNetworkPredictionData_Client_Character* DebugClientData = HasPredictionData_Client() ? GetPredictionData_Client_Character() : nullptr;
     const bool bDebugReplay = DebugClientData && DebugClientData->bUpdatePosition && UpdatedComponent && ROPComboNetDebug::IsEnabled();
@@ -181,6 +191,8 @@ bool UROPCharacterMovementComponent::ClientUpdatePositionAfterServerUpdate()
     /* SavedMove실행 직후 이전 이동 입력/상태 플래그 복원 */
     MovementInputFlags = InputFlagsBeforeReplay;
     MovementStateFlags = StateFlagsBeforeReplay;
+    HitReactKnockbackVelocity = KnockbackVelocityBeforeReplay;
+    HitReactKnockbackTimeRemaining = KnockbackTimeBeforeReplay;
 
     return Result;
 }
@@ -196,8 +208,15 @@ void UROPCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float De
 
         UpdateWireSmashMode(DeltaSeconds);
 
+        if (EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Unstuck))
+        {
+            ExecuteUnstuck();
+        }
+
         /* 이어서 엔진이 이번 이동의 루트 모션을 뽑는다. 그 전에 배율을 정해 둔다 */
         UpdateAnimRootMotionTranslationScale();
+
+        ApplyPlayerKnockback(DeltaSeconds);
     }
 }
 
@@ -247,6 +266,13 @@ void UROPCharacterMovementComponent::UpdateAnimRootMotionTranslationScale()
             if (HitReactScaleMontage.IsValid() && Montage == HitReactScaleMontage.Get())
             {
                 NewScale *= HitReactRootMotionScale;
+
+                /* 서버의 원격 플레이어 : 몽타주는 서버가 먼저 시작하지만, 이동은 클라이언트가 피격을 시작한 이동부터 한다.
+                   먼저 움직이면 지연만큼 앞서 나가 위치가 크게 벌어진다 (2026-12-31 지연 200ms : 식인곰 Skill_03 420cm) */
+                if (IsServerRemotePlayer() && !EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Reaction))
+                {
+                    NewScale = 0.f;
+                }
             }
         }
     }
@@ -691,6 +717,180 @@ void UROPCharacterMovementComponent::UpdateFallTracking(const FVector& OldLocati
     }
 }
 
+void UROPCharacterMovementComponent::UpdateUnstuck(float DeltaSeconds)
+{
+    if (!UpdatedComponent || !CharacterOwner || UnstuckTime <= 0.f || CVarROPUnstuck.GetValueOnGameThread() == 0)
+    {
+        return;
+    }
+
+    /* 플레이어가 직접 걸으려는 중일 때만 (루트 모션 동작, 피격 / 착지, 기절, 줄에 끌려가는 중은 제외).
+       HasAnimRootMotion은 이 시점에 이미 비워져 있어서 재생 중인 몽타주로 본다 */
+    const bool bTryingToWalk = CharacterOwner->IsPlayerControlled()
+        && (IsMovingOnGround() || IsFalling())
+        && !Acceleration.IsNearlyZero()
+        && !CharacterOwner->IsPlayingRootMotion()
+        && !IsReacting()
+        && !IsIncapacitated()
+        && GetMaxSpeed() > 0.f
+        && !EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::WireFly | EROPMovementInputFlags::WireSmash);
+
+    const FVector Location = UpdatedComponent->GetComponentLocation();
+    if (!bTryingToWalk || FVector::DistSquared(Location, UnstuckAnchor) > FMath::Square(UnstuckRadius))
+    {
+        UnstuckAnchor = Location;
+        UnstuckElapsed = 0.f;
+        return;
+    }
+
+    UnstuckElapsed += DeltaSeconds;
+
+    /* 조작 중인 머신이 정한다. 서버는 원격 플레이어의 끼인 시간만 재 두고 요청이 오면 확인에 쓴다 */
+    if (CharacterOwner->IsLocallyControlled() && UnstuckElapsed >= UnstuckTime)
+    {
+        UnstuckElapsed = 0.f;
+        bUnstuckRequested = IsOverGap(Location);
+    }
+}
+
+void UROPCharacterMovementComponent::ExecuteUnstuck()
+{
+    if (!UpdatedComponent || !CharacterOwner)
+    {
+        return;
+    }
+
+    const FVector Location = UpdatedComponent->GetComponentLocation();
+
+    /* 서버 : 원격 플레이어의 요청이면 서버에서도 끼여 있었는지 본다. 클라이언트는 이동을 합칠 때 다시 계산하면서
+       머문 시간이 더 빨리 쌓이므로 여유 있게 본다 */
+    if (CharacterOwner->HasAuthority() && !CharacterOwner->IsLocallyControlled()
+        && (UnstuckElapsed < UnstuckTime * 0.3f || !IsOverGap(Location)))
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Unstuck %s | REFUSED (not stuck on the server, elapsed %.2f)"), *ROPComboNetDebug::Describe(CharacterOwner), UnstuckElapsed);
+        return;
+    }
+
+    /* 못 찾았으면 UnstuckTime 뒤에 다시 요청한다 */
+    UnstuckElapsed = 0.f;
+
+    FVector NewLocation;
+    if (!FindUnstuckLocation(NewLocation))
+    {
+        UE_LOG(LogROPAbility, Verbose, TEXT("Unstuck %s | no floor found near %s"), *ROPComboNetDebug::Describe(CharacterOwner), *Location.ToCompactString());
+        return;
+    }
+
+    UE_LOG(LogROPAbility, Log, TEXT("Unstuck %s | %s -> %s (move %.0f, up %.0f)"), *ROPComboNetDebug::Describe(CharacterOwner),
+        *Location.ToCompactString(), *NewLocation.ToCompactString(), FVector::Dist2D(Location, NewLocation), NewLocation.Z - Location.Z);
+
+    UpdatedComponent->SetWorldLocation(NewLocation, false, nullptr, ETeleportType::TeleportPhysics);
+    bJustTeleported = true;
+    Velocity.Z = 0.f;
+    SetMovementMode(MOVE_Walking);
+    UnstuckAnchor = NewLocation;
+}
+
+bool UROPCharacterMovementComponent::IsOverGap(const FVector& Location) const
+{
+    const UWorld* World = GetWorld();
+    if (!World || !UpdatedComponent || !CharacterOwner)
+    {
+        return false;
+    }
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPUnstuckGap), false, CharacterOwner);
+    FCollisionResponseParams ResponseParams;
+    InitCollisionParams(QueryParams, ResponseParams);
+    ResponseParams.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+
+    const FVector End = Location - FVector(0.0, 0.0, CharacterOwner->GetSimpleCollisionHalfHeight() + UnstuckGapDepth);
+    return !World->LineTraceTestByChannel(Location, End, UpdatedComponent->GetCollisionObjectType(), QueryParams, ResponseParams);
+}
+
+bool UROPCharacterMovementComponent::FindUnstuckLocation(FVector& OutLocation) const
+{
+    const UWorld* World = GetWorld();
+    if (!World || !UpdatedComponent || !CharacterOwner)
+    {
+        return false;
+    }
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPUnstuck), false, CharacterOwner);
+    FCollisionResponseParams ResponseParams;
+    InitCollisionParams(QueryParams, ResponseParams);
+
+    /* 다른 캐릭터는 보지 않는다 (위치가 서버와 클라이언트에서 지연만큼 달라 결과가 갈린다) */
+    ResponseParams.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+
+    /* 지금 닿아 있는 바위가 걸리지 않게 캡슐을 조금 줄여서 쓸어 본다 */
+    constexpr float Shrink = 2.f;
+    const float Radius = CharacterOwner->GetSimpleCollisionRadius() - Shrink;
+    const float HalfHeight = CharacterOwner->GetSimpleCollisionHalfHeight() - Shrink;
+    const FCollisionShape Capsule = FCollisionShape::MakeCapsule(Radius, HalfHeight);
+    const ECollisionChannel Channel = UpdatedComponent->GetCollisionObjectType();
+
+    /* 1. 위로 올라갈 공간 */
+    const FVector Start = UpdatedComponent->GetComponentLocation();
+    FVector Raised = Start + FVector(0.0, 0.0, UnstuckMaxHeight);
+    FHitResult Hit;
+    if (World->SweepSingleByChannel(Hit, Start, Raised, FQuat::Identity, Channel, Capsule, QueryParams, ResponseParams))
+    {
+        if (Hit.bStartPenetrating)
+        {
+            return false;
+        }
+        Raised = Hit.Location;
+    }
+
+    /* 2. 가까운 거리부터, 같은 거리에서는 누른 방향부터 */
+    constexpr float DistanceStep = 10.f;
+    constexpr float MinDistance = 20.f;
+    const float Angles[] = { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f };
+    const FVector InputDirection = Acceleration.GetSafeNormal2D();
+
+    for (float Distance = MinDistance; Distance <= UnstuckSearchDistance; Distance += DistanceStep)
+    {
+        for (const float Angle : Angles)
+        {
+            const FVector Side = Raised + InputDirection.RotateAngleAxis(Angle, FVector::UpVector) * Distance;
+
+            /* 가는 길이 막혀 있으면 벽 너머다 */
+            if (World->SweepTestByChannel(Raised, Side, FQuat::Identity, Channel, Capsule, QueryParams, ResponseParams))
+            {
+                continue;
+            }
+
+            /* 내려놓을 바닥 */
+            const FVector Down(Side.X, Side.Y, Start.Z - UnstuckMaxHeight);
+            if (!World->SweepSingleByChannel(Hit, Side, Down, FQuat::Identity, Channel, Capsule, QueryParams, ResponseParams) || Hit.bStartPenetrating)
+            {
+                continue;
+            }
+
+            /* 줄인 만큼과 엔진이 띄우는 바닥 간격을 더해 놓는다 */
+            const FVector Candidate = Hit.Location + FVector(0.0, 0.0, Shrink + MIN_FLOOR_DIST);
+            FFindFloorResult Floor;
+            FindFloor(Candidate, Floor, false);
+            if (!Floor.IsWalkableFloor())
+            {
+                continue;
+            }
+
+            /* 틈의 반대쪽에 다시 걸치지 않게 */
+            if (IsOverGap(Candidate))
+            {
+                continue;
+            }
+
+            OutLocation = Candidate;
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool UROPCharacterMovementComponent::HasFloorWithin(float Distance) const
 {
     const UWorld* World = GetWorld();
@@ -817,10 +1017,53 @@ bool UROPCharacterMovementComponent::IsImmobile() const
     return EnumHasAnyFlags(MovementStateFlags, EROPMovementStateFlags::Immobile);
 }
 
+bool UROPCharacterMovementComponent::IsServerRemotePlayer() const
+{
+    return CharacterOwner && CharacterOwner->HasAuthority() && CharacterOwner->IsPlayerControlled() && !CharacterOwner->IsLocallyControlled();
+}
+
+void UROPCharacterMovementComponent::AddKnockbackAllowance(float Distance, float Duration)
+{
+    const UWorld* World = GetWorld();
+    if (nullptr == World || Distance <= 0.f)
+    {
+        return;
+    }
+
+    const double Now = World->GetTimeSeconds();
+    const bool bActive = Now <= KnockbackPositionAllowanceEndTime;
+    const float RemainingAllowance = bActive ? KnockbackPositionAllowance : 0.f;
+
+    /* 걷던 속도가 남거나 몬스터와 겹쳐 생기는 차이까지 받아들일 여유(cm). 연속으로 맞아도 쌓이지 않는다 */
+    constexpr float AllowanceMargin = 100.f;
+    KnockbackPositionAllowance = FMath::Max(RemainingAllowance, AllowanceMargin) + Distance;
+
+    const double NewEndTime = Now + Duration + KnockbackPositionAllowanceTime;
+    KnockbackPositionAllowanceEndTime = bActive ? FMath::Max(KnockbackPositionAllowanceEndTime, NewEndTime) : NewEndTime;
+}
+
 void UROPCharacterMovementComponent::SetHitReactRootMotionScale(const UAnimMontage* Montage, float Scale)
 {
     HitReactScaleMontage = Montage;
     HitReactRootMotionScale = FMath::Max(0.f, Scale);
+
+    /* 서버의 원격 플레이어 : 몽타주가 움직이는 거리만큼 클라이언트 위치를 받아들인다.
+       서버의 몽타주가 지연만큼 앞서 있어 이동마다 서로 다른 구간을 움직인다. 어긋남의 합은 많아야 두 배다 */
+    if (Montage && Montage->HasRootMotion() && IsServerRemotePlayer())
+    {
+        constexpr int32 NumSteps = 20;
+        const float StepLength = Montage->GetPlayLength() / NumSteps;
+        const FAnimExtractContext ExtractContext(0.0, true);
+
+        float MontageDistance = 0.f;
+        for (int32 Step = 0; Step < NumSteps; ++Step)
+        {
+            const FTransform StepMotion = Montage->ExtractRootMotionFromTrackRange(StepLength * Step, StepLength * (Step + 1), ExtractContext);
+            MontageDistance += StepMotion.GetTranslation().Size2D();
+        }
+
+        AddKnockbackAllowance(MontageDistance * HitReactRootMotionScale * 2.f, Montage->GetPlayLength());
+    }
 }
 
 void UROPCharacterMovementComponent::ClearHitReactRootMotionScale()
@@ -834,8 +1077,41 @@ void UROPCharacterMovementComponent::ClearHitReactRootMotionScale()
 
 void UROPCharacterMovementComponent::SetHitReactKnockback(const FVector& Knockback, float Duration)
 {
+    /* 서버의 원격 플레이어 : 직접 밀지 않는다. 클라이언트는 왕복 지연만큼 늦게 밀리므로 서버도 밀면 어긋남이 두 배가 된다.
+       대신 밀리는 거리만큼 클라이언트 위치를 받아들인다 (ServerExceedsAllowablePositionError) */
+    if (IsServerRemotePlayer())
+    {
+        HitReactKnockbackVelocity = FVector::ZeroVector;
+        HitReactKnockbackTimeRemaining = 0.f;
+
+        if (Duration > 0.f)
+        {
+            AddKnockbackAllowance(Knockback.Size2D(), Duration);
+        }
+        return;
+    }
+
     HitReactKnockbackVelocity = Duration > 0.f ? Knockback / Duration : FVector::ZeroVector;
     HitReactKnockbackTimeRemaining = Knockback.IsNearlyZero() ? 0.f : FMath::Max(0.f, Duration);
+}
+
+void UROPCharacterMovementComponent::ApplyPlayerKnockback(float DeltaSeconds)
+{
+    if (HitReactKnockbackTimeRemaining <= 0.f || DeltaSeconds < MIN_TICK_TIME || nullptr == CharacterOwner || !CharacterOwner->IsPlayerControlled())
+    {
+        return;
+    }
+
+    /* 남은 시간만큼만 밀어 거리가 프레임 시간에 따라 달라지지 않게 한다 */
+    const float StepTime = FMath::Min(DeltaSeconds, HitReactKnockbackTimeRemaining);
+    HitReactKnockbackTimeRemaining -= StepTime;
+
+    /* 걷기와 같은 방식(경사, 턱, 벽 미끄러짐)으로 움직인다. 공중에서는 밀지 않는다 */
+    if (IsMovingOnGround())
+    {
+        MoveAlongFloor(HitReactKnockbackVelocity, StepTime);
+        bForceNextFloorCheck = true;
+    }
 }
 
 void UROPCharacterMovementComponent::OnMoveAutonomous_MovementInputUpdate(const FROPCharacterNetworkMoveData& InNetworkMoveData)
@@ -911,6 +1187,10 @@ void UROPCharacterMovementComponent::ControlledCharacterMove(const FVector& Inpu
 {
     UpdateMoveCancelInput(InputVector);
     UpdateWireSmashInput();
+
+    /* 끼인 자리에서 빠져나오는 이동 하나에만 켠다 */
+    SetMovementInputFlag(EROPMovementInputFlags::Unstuck, bUnstuckRequested && !InputVector.IsNearlyZero());
+    bUnstuckRequested = false;
 
     /* 질주 입력은 이 머신이 보기에 질주가 막혀 있지 않을 때만 이동에 싣는다.
        탈진이 풀리는 순간은 서버가 먼저 안다 (태그가 복제로 온다). 입력을 그대로 실어 보내면 서버만 먼저 질주를 시작해
@@ -1361,7 +1641,7 @@ void UROPCharacterMovementComponent::TickCharacterPose(float DeltaTime)
 
     Super::TickCharacterPose(DeltaTime);
 
-    if (false == bHitReactMontage || HitReactKnockbackTimeRemaining <= 0.f || DeltaTime < MIN_TICK_TIME || nullptr == CharacterOwner || nullptr == CharacterOwner->GetMesh())
+    if (false == bHitReactMontage || HitReactKnockbackTimeRemaining <= 0.f || DeltaTime < MIN_TICK_TIME || nullptr == CharacterOwner || nullptr == CharacterOwner->GetMesh() || CharacterOwner->IsPlayerControlled())
     {
         return;
     }
@@ -1474,6 +1754,7 @@ static TAutoConsoleVariable<int32> CVarROPNetAttackClientPosition(
 bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float ClientTimeStamp, float DeltaTime, const FVector& Accel, const FVector& ClientWorldLocation, const FVector& RelativeClientLocation, FMovementBaseInterfaceData* ClientMovementBaseInterfaceData, FName ClientBaseBoneName, uint8 ClientMovementMode)
 {
     PendingAcceptedClientError = -1.f;
+    PendingAcceptedKnockback = 0.f;
 
     /* 누적은 시간이 지나면 줄어든다 */
     AttackClientPositionAccumulated = FMath::Max(0.f, AttackClientPositionAccumulated - AttackClientPositionBudgetRecoverRate * DeltaTime);
@@ -1525,7 +1806,13 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     const bool bServerDrivenMotionLeniency = bServerDrivenMotion
         || (World && LastServerDrivenMotionTime >= 0.0 && Now - LastServerDrivenMotionTime <= ServerDrivenMotionLeniencyTailTime);
 
+    /* 밀리는 중인 원격 플레이어 (SetHitReactKnockback).
+       클라이언트가 피격 동작을 시작한 이동부터 쓴다. 그 전에 걸은 거리가 섞이면 밀림 끝에서 한도가 모자란다 */
+    const bool bClientReacting = EnumHasAnyFlags(MovementInputFlags, EROPMovementInputFlags::Reaction);
+    const float KnockbackAllowance = (bClientReacting && Now <= KnockbackPositionAllowanceEndTime) ? KnockbackPositionAllowance : 0.f;
+
     if (!bAfterDelayedMoveCancel
+        && KnockbackAllowance <= 0.f
         && !bServerDrivenMotionLeniency
         && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Attack)
         && !HasOwnerGameplayTag(ROPGameplayTags::State_UseAbility_Dodge)
@@ -1549,8 +1836,12 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
         constexpr float LandingTolerance = 5.f;
         constexpr double LandingGraceTime = 0.2;
         const bool bWireFlyLanding = LastServerWireFlyTime >= 0.0 && Now - LastServerWireFlyTime <= LandingGraceTime;
-        if (!bLandingMove || !bWireFlyLanding
-            || FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation) > LandingTolerance)
+
+        /* 밀려서 턱 밖으로 나간 이동 : 서버는 밀지 않으므로 아직 바닥에 있다 */
+        const bool bKnockedOffLedge = KnockbackAllowance > 0.f && IsMovingOnGround() && ClientMode == MOVE_Falling;
+
+        if (!bKnockedOffLedge && (!bLandingMove || !bWireFlyLanding
+            || FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation) > LandingTolerance))
         {
             return true;
         }
@@ -1564,7 +1855,11 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     /* 한 번 허용 거리와 누적 상한 안일 때만 받아들인다 */
     const float Tolerance = bHitReactMotion ? FMath::Max(AttackClientPositionTolerance, HitReactClientPositionTolerance) : AttackClientPositionTolerance;
     const float Error = FVector::Dist(UpdatedComponent->GetComponentLocation(), ClientWorldLocation);
-    if (Error > Tolerance || AttackClientPositionAccumulated + Error > AttackClientPositionBudget)
+
+    /* 밀린 거리는 따로 받아들이고, 나머지만 평소 한도로 본다 */
+    const float KnockbackError = FMath::Min(Error, KnockbackAllowance);
+    const float RemainingError = Error - KnockbackError;
+    if (RemainingError > Tolerance || AttackClientPositionAccumulated + RemainingError > AttackClientPositionBudget)
     {
         if (ROPComboNetDebug::IsEnabled())
         {
@@ -1576,7 +1871,8 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     }
 
     /* 오류로 보지 않는다. 이어서 호출되는 ServerShouldUseAuthoritativePosition에서 클라이언트 위치를 채택한다 */
-    PendingAcceptedClientError = Error;
+    PendingAcceptedClientError = RemainingError;
+    PendingAcceptedKnockback = KnockbackError;
     bNetworkLargeClientCorrection = false;
 
     return false;
@@ -1587,6 +1883,7 @@ bool UROPCharacterMovementComponent::ServerShouldUseAuthoritativePosition(float 
     if (PendingAcceptedClientError >= 0.f)
     {
         AttackClientPositionAccumulated += PendingAcceptedClientError;
+        KnockbackPositionAllowance = FMath::Max(0.f, KnockbackPositionAllowance - PendingAcceptedKnockback);
 
         if (ROPComboNetDebug::IsEnabled())
         {

@@ -86,10 +86,14 @@ struct FROPMonsterComboLinkExtension : public FROPComboLinkExtension
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly)
     bool bConditionHitTarget = false;
 
-    /* 어떤 결과일 때 넘어가는지 (원작 HitDamageType).
-       아직 타격 결과를 받지 못해 PerfectGuard만 "넘어가지 않음"으로 처리하고 나머지는 통과시킨다 (UROPGA_MonsterComboAttack::CheckLinkHitCondition) */
+    /* 어떤 결과일 때 넘어가는지 (원작 HitDamageType) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bConditionHitTarget"))
     EROPMonsterLinkHitType HitType = EROPMonsterLinkHitType::OnlyHitAction;
+
+    /* 이 히트 데이터 행의 타격만 조건으로 본다 (원작 HitTargetActionEventAlias).
+       None이면 이 동작의 근접 타격 모두. 투사체는 행을 지정했을 때만 본다 */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, meta = (EditCondition = "bConditionHitTarget", GetOptions = "ROPSkillHitSettings.GetSkillHitRowNameOptions"))
+    FName HitRowName;
 
 public:
     /* 대상이 이 연결의 거리·각도 안에 있는지 (확률 제외) */

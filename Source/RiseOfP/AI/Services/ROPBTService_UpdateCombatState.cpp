@@ -2,6 +2,10 @@
 
 
 #include "AI/Services/ROPBTService_UpdateCombatState.h"
+#include <AbilitySystem/Subsystem/ROPDamageEventSubsystem.h>
+#include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
+#include <GameFramework/PlayerState.h>
 #include <BehaviorTree/BehaviorTreeComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
 
@@ -18,10 +22,120 @@ UROPBTService_UpdateCombatState::UROPBTService_UpdateCombatState(const FObjectIn
 {
     NodeName = TEXT("홈 위치와 몬스터 간 거리 체크");
 
+    bCreateNodeInstance = true;
+    bNotifyBecomeRelevant = true;
+    bNotifyCeaseRelevant = true;
     bNotifyTick = true;
 
     Interval = 0.5f;
     RandomDeviation = 0.1f;
+}
+
+void UROPBTService_UpdateCombatState::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+{
+    Super::OnBecomeRelevant(OwnerComp, NodeMemory);
+    const AAIController* AI = OwnerComp.GetAIOwner();
+    if (!bReactToPlayerDamage || DamageHandle.IsValid() || !AI || !AI->HasAuthority())
+    {
+        return;
+    }
+
+    if (auto* Events = AI->GetWorld()->GetSubsystem<UROPDamageEventSubsystem>())
+    {
+        DamageHandle = Events->OnDamageApplied.AddUObject(this,
+            &UROPBTService_UpdateCombatState::HandlePlayerDamage, TWeakObjectPtr<UBehaviorTreeComponent>(&OwnerComp));
+    }
+}
+
+void UROPBTService_UpdateCombatState::OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+{
+    if (DamageHandle.IsValid())
+    {
+        UWorld* World = OwnerComp.GetWorld();
+        if (auto* Events = World ? World->GetSubsystem<UROPDamageEventSubsystem>() : nullptr)
+        {
+            Events->OnDamageApplied.Remove(DamageHandle);
+        }
+        DamageHandle.Reset();
+    }
+    Super::OnCeaseRelevant(OwnerComp, NodeMemory);
+}
+
+void UROPBTService_UpdateCombatState::HandlePlayerDamage(
+    const FROPDamageEvent& Event, TWeakObjectPtr<UBehaviorTreeComponent> Tree)
+{
+    AAIController* AI = Tree.IsValid() ? Tree->GetAIOwner() : nullptr;
+    if (!AI || Event.Target != AI->GetPawn() || Event.Damage <= 0.f)
+    {
+        return;
+    }
+
+    AROPMonsterBase* Monster = Cast<AROPMonsterBase>(Event.Target);
+    UBlackboardComponent* BB = Tree->GetBlackboardComponent();
+    if (!IsValid(Monster) || Monster->GetHealth() <= 0.f || Monster->IsDownedOrDead() ||
+        !BB || !BB->IsVectorValueSet(BBKey::HomeLocationKey))
+    {
+        return;
+    }
+
+    const bool bReturning = BB->GetValueAsBool(BBKey::IsReturningKey);
+    const bool bHadTarget = IsValid(BB->GetValueAsObject(BBKey::TargetActorKey));
+    if (bHadTarget && !bReturning)
+    {
+        return;
+    }
+
+    const APlayerState* State = Cast<APlayerState>(Event.Instigator);
+    APawn* Attacker = IsValid(State) ? State->GetPawn() : Cast<APawn>(Event.Instigator);
+    if (!IsValid(Attacker))
+    {
+        Attacker = Cast<APawn>(Event.Causer);
+    }
+    if (!IsValid(Attacker) || !Attacker->IsPlayerControlled() ||
+        UROPGameplayFunctionLibrary::IsDownedOrDead(Attacker))
+    {
+        return;
+    }
+
+    const FVector Location = Monster->GetActorLocation();
+    const FVector Offset = Attacker->GetActorLocation() - Location;
+    const double HomeDistance = FVector::Dist2D(Location, BB->GetValueAsVector(BBKey::HomeLocationKey));
+    const float Limit = Monster->GetReturnDistance();
+    // 기본 복귀 거리 밖에서는 다음 서비스 틱에도 전투 유지가 가능한 경우에만 복귀를 중단한다.
+    if (HomeDistance >= Limit && (HomeDistance >= Limit + MaxReturnExtension ||
+        KeepCombatRadius <= 0.f || Offset.Size() > KeepCombatRadius || !AI->LineOfSightTo(Attacker)))
+    {
+        return;
+    }
+
+    const float Angle = FRotator::ClampAxis(Offset.Rotation().Yaw - Monster->GetActorRotation().Yaw);
+    BB->SetValueAsFloat(BBKey::TargetDistanceKey, static_cast<float>(Offset.Size2D()));
+    BB->SetValueAsFloat(BBKey::TargetAngleKey, Angle);
+    BB->SetValueAsObject(BBKey::TargetActorKey, Attacker);
+    if (bReturning)
+    {
+        BB->SetValueAsBool(BBKey::IsReturningKey, false);
+    }
+    if (!bHadTarget)
+    {
+        if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster))
+        {
+            FGameplayEventData Wake;
+            Wake.EventTag = ROPGameplayTags::Event_AI_Opening_Wake;
+            Wake.Instigator = Attacker;
+            Wake.Target = Attacker;
+            ASC->HandleGameplayEvent(Wake.EventTag, &Wake);
+        }
+        if (auto* Skills = UROPGameplayFunctionLibrary::GetMonsterSkillComponent(Monster))
+        {
+            Skills->BeginCombat();
+        }
+    }
+    if (UROPMonsterSkillComponent::IsDebugLogEnabled())
+    {
+        UE_LOG(LogROPCharacter, Log, TEXT("[MonsterReturn] %s hit by %s returning=%d angle=%.0f home=%.0f"),
+            *GetNameSafe(Monster), *GetNameSafe(Attacker), bReturning, Angle, HomeDistance);
+    }
 }
 
 void UROPBTService_UpdateCombatState::TickNode(
@@ -58,6 +172,24 @@ void UROPBTService_UpdateCombatState::TickNode(
     {
         if (HomeDistance >= ReturnDistance)
         {
+            AActor* Target = Cast<AActor>(BBComp->GetValueAsObject(BBKey::TargetActorKey));
+            const double Distance = IsValid(Target)
+                ? FVector::Dist(Monster->GetActorLocation(), Target->GetActorLocation()) : -1.0;
+            if (KeepCombatRadius > 0.f && HomeDistance < ReturnDistance + MaxReturnExtension
+                && Distance >= 0.0 && Distance <= KeepCombatRadius
+                && !UROPGameplayFunctionLibrary::IsDownedOrDead(Target)
+                && AIController->LineOfSightTo(Target))
+            {
+                return;
+            }
+
+            if (UROPMonsterSkillComponent::IsDebugLogEnabled())
+            {
+                UE_LOG(LogROPCharacter, Log,
+                    TEXT("[MonsterReturn] %s start Home=%s Position=%s HomeDistance=%.0f Limit=%.0f Extension=%.0f Target=%s Distance=%.0f"),
+                    *GetNameSafe(Monster), *HomeLocation.ToString(), *Monster->GetActorLocation().ToString(),
+                    HomeDistance, ReturnDistance, MaxReturnExtension, *GetNameSafe(Target), Distance);
+            }
             BBComp->SetValueAsBool(BBKey::IsReturningKey, true);
             return;
         }
@@ -181,7 +313,11 @@ void UROPBTService_UpdateCombatState::UpdateOpeningStandoff(
     }
 
     /* 타깃과의 거리가 특정 거리 미만이면 오프닝 키를 false로 변경. */
-    if (SkillComp->IsSkillGlobalReady() || bTargetClose)
+    if (SkillComp->IsSkillGlobalReady() 
+        || bTargetClose 
+        || (SkillComp->HasTimer(TEXT("CombatStart"))
+            && SkillComp->IsTimerElapsed(TEXT("CombatStart")))
+        )
     {
         BBComp->SetValueAsBool(
             BBKey::IsOpeningStandoffKey, false);

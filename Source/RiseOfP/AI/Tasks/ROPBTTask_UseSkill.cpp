@@ -1,4 +1,4 @@
-ï»¿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "AI/Tasks/ROPBTTask_UseSkill.h"
@@ -7,6 +7,7 @@
 #include <AbilitySystemGlobals.h>
 #include <BehaviorTree/BehaviorTreeComponent.h>
 #include <BehaviorTree/BlackboardComponent.h>
+#include <BehaviorTree/Blackboard/BlackboardKeyType_Bool.h>
 #include <BehaviorTree/Blackboard/BlackboardKeyType_Object.h>
 
 #include <AbilitySystem/Abilities/Monster/ROPGA_MonsterComboAttack.h>
@@ -26,7 +27,7 @@ UROPBTTask_UseSkill::UROPBTTask_UseSkill(const FObjectInitializer& ObjectInitial
 
     bNotifyTick = true;
 
-    /* ëŒ€ìƒ ì•¡í„° í‚¤, ê¸°ë³¸ TargetActor */
+    /* ´ë»ó ¾×ÅÍ Å°, ±âº» TargetActor */
     BlackboardKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UROPBTTask_UseSkill, BlackboardKey), AActor::StaticClass());
     BlackboardKey.SelectedKeyName = TEXT("TargetActor");
 
@@ -60,8 +61,8 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
         return EBTNodeResult::Failed;
     }
 
-    /* ê±°ë¦¬Â·ê°ë„ê°€ ë§žëŠ” í›„ë³´ê°€ ì—†ìœ¼ë©´ ì‹¤íŒ¨ -> íŠ¸ë¦¬ê°€ ë‹¤ë¥¸ ê°ˆëž˜(ì´ë™ ë“±)ë¡œ ê°„ë‹¤ */
-    /* ìŠ¤í‚¬ ê³ ë¥´ê¸° */
+    /* °Å¸®¡¤°¢µµ°¡ ¸Â´Â ÈÄº¸°¡ ¾øÀ¸¸é ½ÇÆÐ -> Æ®¸®°¡ ´Ù¸¥ °¥·¡(ÀÌµ¿ µî)·Î °£´Ù */
+    /* ½ºÅ³ °í¸£±â */
     const FROPSkillCandidate* Candidate = PickCandidate(OwnerComp);
 
     if (!Candidate)
@@ -76,12 +77,12 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
         return EBTNodeResult::Failed;
     }
 
-    /* ì‹œìž‘ ë™ìž‘ ì´ë¦„ê³¼ ëŒ€ìƒì„ ì´ë²¤íŠ¸ ë°ì´í„°ë¡œ ë„˜ê²¨ ë°œë™ */
+    /* ½ÃÀÛ µ¿ÀÛ ÀÌ¸§°ú ´ë»óÀ» ÀÌº¥Æ® µ¥ÀÌÅÍ·Î ³Ñ°Ü ¹ßµ¿ */
     FGameplayEventData EventData = UROPGA_MonsterComboAttack::MakeSkillEventData(Candidate->Skill, Target);
     EventData.Instigator = Monster;
     if (!ASC->TriggerAbilityFromGameplayEvent(Handle, ASC->AbilityActorInfo.Get(), ROPGameplayTags::Event_Ability_MonsterSkill, &EventData, *ASC))
     {
-        /* ì„ ì„ íƒ ìŠ¤í‚¬ ì´ˆê¸°í™”. */
+        /* ¼±¼±ÅÃ ½ºÅ³ ÃÊ±âÈ­. */
         if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
         {
             MonsterSkillComponent->ClearChosenSkill();
@@ -89,10 +90,10 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
         return EBTNodeResult::Failed;
     }
 
-    /* ë°œë™ ì§í›„ ë°”ë¡œ ëë‚¬ìœ¼ë©´(ëª½íƒ€ì£¼ ì—†ìŒ ë“±) ê·¸ëŒ€ë¡œ ê²°ê³¼ ë°˜í™˜ */
+    /* ¹ßµ¿ Á÷ÈÄ ¹Ù·Î ³¡³µÀ¸¸é(¸ùÅ¸ÁÖ ¾øÀ½ µî) ±×´ë·Î °á°ú ¹ÝÈ¯ */
     if (!IsAbilityActive(ASC, Handle))
     {
-        /* ì„ ì„ íƒ ìŠ¤í‚¬ ì´ˆê¸°í™”. */
+        /* ¼±¼±ÅÃ ½ºÅ³ ÃÊ±âÈ­. */
         if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
         {
             MonsterSkillComponent->ClearChosenSkill();
@@ -100,10 +101,10 @@ EBTNodeResult::Type UROPBTTask_UseSkill::ExecuteTask(UBehaviorTreeComponent& Own
         return EBTNodeResult::Failed;
     }
 
-    /* ì‹¤ì œë¡œ ì‹œìž‘í–ˆìœ¼ë‹ˆ ì“´ ìŠ¤í‚¬ì˜ ì¿¨íƒ€ìž„ì„ ê±¸ê³  (ìŠ¤í‚¬Â·ê·¸ë£¹Â·ì „ì—­ ì¤‘ CooldownOptionsì—ì„œ ì¼  ê²ƒ) ì‚¬ìš© íšŸìˆ˜ë¥¼ ì˜¬ë¦°ë‹¤ */
+    /* ½ÇÁ¦·Î ½ÃÀÛÇßÀ¸´Ï ¾´ ½ºÅ³ÀÇ ÄðÅ¸ÀÓÀ» °É°í (½ºÅ³¡¤±×·ì¡¤Àü¿ª Áß CooldownOptions¿¡¼­ ÄÒ °Í) »ç¿ë È½¼ö¸¦ ¿Ã¸°´Ù */
     MonsterSkillComponent->StartCooldown(Candidate->Skill, CooldownOptions);
     MonsterSkillComponent->AddSkillUseCount();
-    /* ì„ ì„ íƒ ìŠ¤í‚¬ ì´ˆê¸°í™”. */
+    /* ¼±¼±ÅÃ ½ºÅ³ ÃÊ±âÈ­. */
     if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
     {
         MonsterSkillComponent->ClearChosenSkill();
@@ -118,9 +119,19 @@ void UROPBTTask_UseSkill::TickTask(UBehaviorTreeComponent& OwnerComp, uint8* Nod
 {
     const FROPUseSkillMemory* Memory = CastInstanceNodeMemory<FROPUseSkillMemory>(NodeMemory);
 
-    /* ì–´ë¹Œë¦¬í‹°(ì½¤ë³´ í¬í•¨)ê°€ ëë‚˜ë©´ ì„±ê³µ */
+    /* ¾îºô¸®Æ¼(ÄÞº¸ Æ÷ÇÔ)°¡ ³¡³ª¸é ¼º°ø */
     if (!IsAbilityActive(Memory->ASC.Get(), Memory->AbilityHandle))
     {
+        // Á¾·á Ã³¸®¸¦ »ç¿ëÇÏ´Â ºí·¢º¸µå¿¡¸¸ ÄÞº¸ ÀüÃ¼ÀÇ Á¾·á¸¦ ¾Ë¸°´Ù.
+        if (UBlackboardComponent* BB = OwnerComp.GetBlackboardComponent())
+        {
+            const FBlackboard::FKey KeyID = BB->GetKeyID(BBKey::SkillFinishedKey);
+            if (BB->IsValidKey(KeyID) && BB->GetKeyType(KeyID) == UBlackboardKeyType_Bool::StaticClass())
+            {
+                BB->SetValueAsBool(BBKey::SkillFinishedKey, true);
+            }
+        }
+
         FinishLatentTask(OwnerComp, EBTNodeResult::Succeeded);
     }
 }
@@ -129,7 +140,7 @@ EBTNodeResult::Type UROPBTTask_UseSkill::AbortTask(UBehaviorTreeComponent& Owner
 {
     FROPUseSkillMemory* Memory = CastInstanceNodeMemory<FROPUseSkillMemory>(NodeMemory);
 
-    /* ì¤‘ë‹¨ë˜ë©´ ìŠ¤í‚¬ë„ ì·¨ì†Œí•œë‹¤ */
+    /* Áß´ÜµÇ¸é ½ºÅ³µµ Ãë¼ÒÇÑ´Ù */
     if (UAbilitySystemComponent* ASC = Memory->ASC.Get())
     {
         if (Memory->AbilityHandle.IsValid())
@@ -169,7 +180,7 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
             return FString::Printf(TEXT("No Skills"));
         }
 
-        /* ì§€ì • ìŠ¤í‚¬ì€ ì¿¨íƒ€ìž„ë§Œ ê²€ì‚¬í•œë‹¤. ìŠ¤í‚¬ ë°ì´í„°ì˜ ê±°ë¦¬Â·ê°ë„ëŠ” ê²€ì‚¬í•˜ì§€ ì•Šìœ¼ë¯€ë¡œ(ê°ˆëž˜ì˜ ë°ì½”ë ˆì´í„°ê°€ ë§¡ëŠ”ë‹¤) ì°¸ê³ ìš©ìœ¼ë¡œë§Œ ë³´ì¸ë‹¤ */
+        /* ÁöÁ¤ ½ºÅ³Àº ÄðÅ¸ÀÓ¸¸ °Ë»çÇÑ´Ù. ½ºÅ³ µ¥ÀÌÅÍÀÇ °Å¸®¡¤°¢µµ´Â °Ë»çÇÏÁö ¾ÊÀ¸¹Ç·Î(°¥·¡ÀÇ µ¥ÄÚ·¹ÀÌÅÍ°¡ ¸Ã´Â´Ù) Âü°í¿ëÀ¸·Î¸¸ º¸ÀÎ´Ù */
         const UROPMonsterSkillData* Skill = SpecifiedSkill.Skill;
         Desc += FString::Printf(TEXT("\nSkill : %s  cd %.0f~%.0f s"), *Skill->ActionName.ToString(), Skill->CooldownMin, Skill->CooldownMax);
         Desc += FString::Printf(TEXT("\n(skill range %.0f~%.0f cm  %.0f->%.0f deg : not checked)"),
@@ -178,15 +189,15 @@ FString UROPBTTask_UseSkill::GetStaticDescription() const
 
     else if (SelectionMode == EROPSkillSelectionMode::ChosenSkill)
     {
-        Desc += TEXT("\nì„ ì„ íƒ ìŠ¤í‚¬ ì‚¬ìš©");
+        Desc += TEXT("\n¼±¼±ÅÃ ½ºÅ³ »ç¿ë");
     }
     else
     {
-        /* í›„ë³´ëŠ” ì‹¤í–‰í•  ë•Œ ëª¬ìŠ¤í„°ì˜ ìŠ¤í‚¬ ì„¸íŠ¸ì—ì„œ ì°¾ìœ¼ë¯€ë¡œ ì—¬ê¸°ì„œëŠ” ëª©ë¡ ì´ë¦„ë§Œ ë³´ì¸ë‹¤ */
+        /* ÈÄº¸´Â ½ÇÇàÇÒ ¶§ ¸ó½ºÅÍÀÇ ½ºÅ³ ¼¼Æ®¿¡¼­ Ã£À¸¹Ç·Î ¿©±â¼­´Â ¸ñ·Ï ÀÌ¸§¸¸ º¸ÀÎ´Ù */
         Desc += FString::Printf(TEXT("\nList : %s"), *ListTag.ToString());
     }
 
-    /* ê¸°ë³¸ê°’(ì „ë¶€ ì¼œì§)ê³¼ ë‹¤ë¥¸ ì¿¨íƒ€ìž„ ì˜µì…˜ë§Œ ë³´ì¸ë‹¤ */
+    /* ±âº»°ª(ÀüºÎ ÄÑÁü)°ú ´Ù¸¥ ÄðÅ¸ÀÓ ¿É¼Ç¸¸ º¸ÀÎ´Ù */
     if (!CooldownOptions.bCheckCooldown)       { Desc += TEXT("\n- no cooldown check"); }
     if (!CooldownOptions.bApplyCooldown)       { Desc += TEXT("\n- no cooldown apply"); }
     if (!CooldownOptions.bCheckGlobalCooldown) { Desc += TEXT("\n- no global cooldown check"); }
@@ -209,7 +220,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
         return nullptr;
     }
 
-    /* ê±°ë¦¬Â·ê°ë„ê°€ ë§žëŠ” í›„ë³´ê°€ ì—†ìœ¼ë©´ ì‹¤íŒ¨ -> íŠ¸ë¦¬ê°€ ë‹¤ë¥¸ ê°ˆëž˜(ì´ë™ ë“±)ë¡œ ê°„ë‹¤ */
+    /* °Å¸®¡¤°¢µµ°¡ ¸Â´Â ÈÄº¸°¡ ¾øÀ¸¸é ½ÇÆÐ -> Æ®¸®°¡ ´Ù¸¥ °¥·¡(ÀÌµ¿ µî)·Î °£´Ù */
     AAIController* AIController = OwnerComp.GetAIOwner();
     AActor* Monster = AIController ? AIController->GetPawn() : nullptr;
 
@@ -221,7 +232,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
 
     switch (SelectionMode)
     {
-    /* ì„ ì„ íƒ ìŠ¤í‚¬*/
+    /* ¼±¼±ÅÃ ½ºÅ³*/
     case EROPSkillSelectionMode::ChosenSkill:
     {
         const FROPSkillCandidate* Chosen =
@@ -235,7 +246,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
 
         return Chosen;
     }
-    /* ì§€ì • ìŠ¤í‚¬ */
+    /* ÁöÁ¤ ½ºÅ³ */
     case EROPSkillSelectionMode::SpecifiedSkill:
     {
         if (!SpecifiedSkill.Skill ||
@@ -252,7 +263,7 @@ const FROPSkillCandidate* UROPBTTask_UseSkill::PickCandidate(UBehaviorTreeCompon
 
         return &SpecifiedSkill;
     }
-    /* ê°€ì¤‘ì¹˜ ìŠ¤í‚¬ */
+    /* °¡ÁßÄ¡ ½ºÅ³ */
     case EROPSkillSelectionMode::WeightedCandidates:
     {
         return MonsterSkillComponent->PickFromList(

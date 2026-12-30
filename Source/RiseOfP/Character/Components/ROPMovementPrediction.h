@@ -18,6 +18,10 @@ public:
     /* 이동 입력 상태 */
     EROPMovementInputFlags MovementInputFlags = EROPMovementInputFlags::None;
 
+    /* 이 이동을 시작할 때 남아 있던 밀림 : 속도(월드, cm/s)와 시간(초). 재실행 때 같은 만큼 다시 민다 */
+    FVector KnockbackVelocity = FVector::ZeroVector;
+    float KnockbackTimeRemaining = 0.f;
+
 public:
     virtual void Clear() override;
     virtual void SetMoveFor(ACharacter* InCharacter, float InDeltaTime, FVector const& NewAccel, class FNetworkPredictionData_Client_Character& ClientData) override;

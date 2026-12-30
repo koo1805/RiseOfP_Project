@@ -1,4 +1,4 @@
-ï»¿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -8,16 +8,16 @@
 #include "ROPMonsterSkillData.generated.h"
 
 /**
- * ëª¬ìŠ¤í„° ìŠ¤í‚¬ ë°ì´í„° (ìŠ¤í‚¬ í•˜ë‚˜ = ì—ì…‹ í•˜ë‚˜). ì›ì‘ ContentInfo/InfoAsset/SkillInfo.jsonì˜ í–‰ í•˜ë‚˜ì— ëŒ€ì‘í•œë‹¤.
+ * ¸ó½ºÅÍ ½ºÅ³ µ¥ÀÌÅÍ (½ºÅ³ ÇÏ³ª = ¿¡¼Â ÇÏ³ª). ¿øÀÛ ContentInfo/InfoAsset/SkillInfo.jsonÀÇ Çà ÇÏ³ª¿¡ ´ëÀÀÇÑ´Ù.
  *
- * AIê°€ "ì–¸ì œ, ì–´ë””ì„œ ì´ ìŠ¤í‚¬ì„ ì“¸ ìˆ˜ ìˆëŠ”ì§€"ë¥¼ íŒë‹¨í•˜ëŠ” ë°ì´í„°ë§Œ ê°–ëŠ”ë‹¤.
- * ëª½íƒ€ì£¼ì™€ ì½¤ë³´ ì—°ê²°ì€ ì•¡ì…˜ ê·¸ë£¹(UROPActionGroupData)ì´ ê°–ê³ , ActionNameìœ¼ë¡œ ì´ì–´ì§„ë‹¤.
+ * AI°¡ "¾ğÁ¦, ¾îµğ¼­ ÀÌ ½ºÅ³À» ¾µ ¼ö ÀÖ´ÂÁö"¸¦ ÆÇ´ÜÇÏ´Â µ¥ÀÌÅÍ¸¸ °®´Â´Ù.
+ * ¸ùÅ¸ÁÖ¿Í ÄŞº¸ ¿¬°áÀº ¾×¼Ç ±×·ì(UROPActionGroupData)ÀÌ °®°í, ActionNameÀ¸·Î ÀÌ¾îÁø´Ù.
  *
- *  - BT Use Skill ë…¸ë“œì˜ í›„ë³´ê°€ ì´ ì—ì…‹ì„ ê°€ë¦¬í‚¨ë‹¤ (ê°€ì¤‘ì¹˜ëŠ” ë…¸ë“œì—, ì›ì‘ BTask_SetSkillListì™€ ê°™ìŒ).
- *  - ëª¬ìŠ¤í„° ì½¤ë³´ ì–´ë¹Œë¦¬í‹° ë°œë™ ì´ë²¤íŠ¸ì˜ OptionalObjectë¡œ ë„˜ì–´ê°„ë‹¤.
- *  - ì¿¨íƒ€ì„ ì‹¤í–‰ ìƒíƒœëŠ” ëª¬ìŠ¤í„°ì˜ UROPMonsterSkillComponentê°€ ê°–ëŠ”ë‹¤.
+ *  - BT Use Skill ³ëµåÀÇ ÈÄº¸°¡ ÀÌ ¿¡¼ÂÀ» °¡¸®Å²´Ù (°¡ÁßÄ¡´Â ³ëµå¿¡, ¿øÀÛ BTask_SetSkillList¿Í °°À½).
+ *  - ¸ó½ºÅÍ ÄŞº¸ ¾îºô¸®Æ¼ ¹ßµ¿ ÀÌº¥Æ®ÀÇ OptionalObject·Î ³Ñ¾î°£´Ù.
+ *  - ÄğÅ¸ÀÓ ½ÇÇà »óÅÂ´Â ¸ó½ºÅÍÀÇ UROPMonsterSkillComponent°¡ °®´Â´Ù.
  *
- * ìœ„ì¹˜Â·ì´ë¦„ ê·œì¹™ : /Game/Data/MonsterSkill/<ì•¡ì…˜ ê·¸ë£¹>/DA_Skill_<ì›ì‘ ìŠ¤í‚¬ ì½”ë“œ> (Scripts/create_monster_skill_data.py)
+ * À§Ä¡¡¤ÀÌ¸§ ±ÔÄ¢ : /Game/Data/MonsterSkill/<¾×¼Ç ±×·ì>/DA_Skill_<¿øÀÛ ½ºÅ³ ÄÚµå> (Scripts/create_monster_skill_data.py)
  */
 UCLASS(BlueprintType)
 class RISEOFP_API UROPMonsterSkillData : public UPrimaryDataAsset
@@ -25,7 +25,7 @@ class RISEOFP_API UROPMonsterSkillData : public UPrimaryDataAsset
     GENERATED_BODY()
 
 public:
-    /* ëŒ€ìƒì´ ì´ ìŠ¤í‚¬ì˜ ì‚¬ìš© ê±°ë¦¬Â·ê°ë„ ì•ˆì— ìˆëŠ”ì§€ */
+    /* ´ë»óÀÌ ÀÌ ½ºÅ³ÀÇ »ç¿ë °Å¸®¡¤°¢µµ ¾È¿¡ ÀÖ´ÂÁö */
     bool IsTargetInRange(const FVector& SelfLocation, const FRotator& SelfRotation, const FVector& TargetLocation) const;
 
 #if WITH_EDITOR
@@ -33,29 +33,35 @@ public:
 #endif
 
 public:
-    /* ì›ì‘ ìŠ¤í‚¬ ì½”ë“œ ì´ë¦„ (ì°¸ê³ ìš©, ì˜ˆ: Carcass_Normal_M_RM_Skill_02_01) */
+    /* ¿øÀÛ ½ºÅ³ ÄÚµå ÀÌ¸§ (Âü°í¿ë, ¿¹: Carcass_Normal_M_RM_Skill_02_01) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
     FName OriginalCodeName;
 
-    /* ì‹œì‘ ë™ì‘ ì´ë¦„ (ì•¡ì…˜ ê·¸ë£¹ ActionMontagesì˜ í‚¤). ëª½íƒ€ì£¼Â·ì½¤ë³´ ì—°ê²°ì€ ì•¡ì…˜ ê·¸ë£¹ì—ì„œ ì°¾ëŠ”ë‹¤ */
+    /* ½ÃÀÛ µ¿ÀÛ ÀÌ¸§ (¾×¼Ç ±×·ì ActionMontagesÀÇ Å°). ¸ùÅ¸ÁÖ¡¤ÄŞº¸ ¿¬°áÀº ¾×¼Ç ±×·ì¿¡¼­ Ã£´Â´Ù */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
     FName ActionName;
 
-    /* ì‚¬ìš© ê°€ëŠ¥ ê±°ë¦¬(cm, ìˆ˜í‰) ìµœì†Œ / ìµœëŒ€ (ì›ì‘ _skill_dist_min / max). ìµœëŒ€ 0ì´ë©´ ì œí•œ ì—†ìŒ */
+    /* ½ÃÀÛ µ¿ÀÛ ¸ùÅ¸ÁÖ¸¦ ÀÌ ¼½¼ÇºÎÅÍ Àç»ıÇÑ´Ù (¿øÀÛ _start_section, ¿¹: Start). ºñ¿ì¸é Ã³À½ºÎÅÍ.
+       ¸ùÅ¸ÁÖ ¾ÕºÎºĞ¿¡ ¼Ò¸®¿Í FX°¡ ¾ø´Â ÁØºñ ÀÚ¼¼°¡ µé¾î ÀÖ´Â ½ºÅ³Àº ÀÌ °ªÀ¸·Î °Ç³Ê¶Ú´Ù.
+       ÄŞº¸ ¿¬°á·Î ³Ñ¾î¿Â µ¿ÀÛ¿¡´Â ¾²Áö ¾Ê´Â´Ù (¿¬°áÀÇ StartSectionÀ» ¾´´Ù) */
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill")
+    FName StartSection;
+
+    /* »ç¿ë °¡´É °Å¸®(cm, ¼öÆò) ÃÖ¼Ò / ÃÖ´ë (¿øÀÛ _skill_dist_min / max). ÃÖ´ë 0ÀÌ¸é Á¦ÇÑ ¾øÀ½ */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0"))
     float DistanceMin = 0.f;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0"))
     float DistanceMax = 0.f;
 
-    /* ì´ ê±°ë¦¬ê¹Œì§€ ë‹¤ê°€ê°€ì„œ ì“´ë‹¤ (ì›ì‘ _skill_approach_dist_max, ì•„ì§ ì‚¬ìš©í•˜ì§€ ì•ŠìŒ) */
+    /* ÀÌ °Å¸®±îÁö ´Ù°¡°¡¼­ ¾´´Ù (¿øÀÛ _skill_approach_dist_max, ¾ÆÁ÷ »ç¿ëÇÏÁö ¾ÊÀ½) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0"))
     float ApproachDistance = 0.f;
 
     /*
-     * ì‚¬ìš© ê°€ëŠ¥ ê°ë„ (ì›ì‘ _skill_range_angle_start / end). ëª¬ìŠ¤í„° ì •ë©´ 0ë„ì—ì„œ ì‹œê³„ ë°©í–¥ 0~360,
-     * Startì—ì„œ ì‹œê³„ ë°©í–¥ìœ¼ë¡œ Endê¹Œì§€ (300 -> 60 = ì •ë©´ ì¢Œìš° 60ë„). ê°™ìœ¼ë©´ ë°©í–¥ ì œí•œ ì—†ìŒ.
-     * ê·¸ë¦¼ì€ UROPGameplayFunctionLibrary::IsTargetInRange ì£¼ì„ ì°¸ê³ .
+     * »ç¿ë °¡´É °¢µµ (¿øÀÛ _skill_range_angle_start / end). ¸ó½ºÅÍ Á¤¸é 0µµ¿¡¼­ ½Ã°è ¹æÇâ 0~360,
+     * Start¿¡¼­ ½Ã°è ¹æÇâÀ¸·Î End±îÁö (300 -> 60 = Á¤¸é ÁÂ¿ì 60µµ). °°À¸¸é ¹æÇâ Á¦ÇÑ ¾øÀ½.
+     * ±×¸²Àº UROPGameplayFunctionLibrary::IsTargetInRange ÁÖ¼® Âü°í.
      */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0", ClampMax = "360"))
     float AngleStart = 0.f;
@@ -63,25 +69,25 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0", ClampMax = "360"))
     float AngleEnd = 0.f;
 
-    /* ì›ì‘ _skill_rotate_angle (ì˜ë¯¸ ì¶”ì • : ì´ ê°ë„ ë°–ì´ë©´ ë¨¼ì € ëˆë‹¤. ì•„ì§ ì‚¬ìš©í•˜ì§€ ì•ŠìŒ) */
+    /* ¿øÀÛ _skill_rotate_angle (ÀÇ¹Ì ÃßÁ¤ : ÀÌ °¢µµ ¹ÛÀÌ¸é ¸ÕÀú µ·´Ù. ¾ÆÁ÷ »ç¿ëÇÏÁö ¾ÊÀ½) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Range", meta = (ClampMin = "0", ClampMax = "360"))
     float RotateAngle = 0.f;
 
-    /* ì¿¨íƒ€ì„(ì´ˆ) ìµœì†Œ / ìµœëŒ€ : ì“¸ ë•Œë§ˆë‹¤ ì´ ë²”ìœ„ì—ì„œ ë¬´ì‘ìœ„ (ì›ì‘ _cooltime_min / max) */
+    /* ÄğÅ¸ÀÓ(ÃÊ) ÃÖ¼Ò / ÃÖ´ë : ¾µ ¶§¸¶´Ù ÀÌ ¹üÀ§¿¡¼­ ¹«ÀÛÀ§ (¿øÀÛ _cooltime_min / max) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0"))
     float CooldownMin = 0.f;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0"))
     float CooldownMax = 0.f;
 
-    /* ì²˜ìŒ ì“¸ ìˆ˜ ìˆì„ ë•Œê¹Œì§€ì˜ ì‹œê°„(ì´ˆ) ìµœì†Œ / ìµœëŒ€ (ì›ì‘ _init_cooltime_min / max). ëª¬ìŠ¤í„°ê°€ ì´ ìŠ¤í‚¬ì„ ì²˜ìŒ ê²€ì‚¬í•  ë•Œë¶€í„° ì°ë‹¤ */
+    /* Ã³À½ ¾µ ¼ö ÀÖÀ» ¶§±îÁöÀÇ ½Ã°£(ÃÊ) ÃÖ¼Ò / ÃÖ´ë (¿øÀÛ _init_cooltime_min / max). ¸ó½ºÅÍ°¡ ÀÌ ½ºÅ³À» Ã³À½ °Ë»çÇÒ ¶§ºÎÅÍ Àé´Ù */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0"))
     float InitialCooldownMin = 0.f;
 
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0"))
     float InitialCooldownMax = 0.f;
 
-    /* ê·¸ë£¹ ì¿¨íƒ€ì„ : ê°™ì€ ê·¸ë£¹ ìŠ¤í‚¬ì„ ì“°ë©´ ê·¸ë£¹ ì „ì²´ê°€ ì´ ì‹œê°„ ë™ì•ˆ ëª» ì“´ë‹¤ (ì›ì‘ _skill_group_code_name, _skill_group_cooltime_min / max) */
+    /* ±×·ì ÄğÅ¸ÀÓ : °°Àº ±×·ì ½ºÅ³À» ¾²¸é ±×·ì ÀüÃ¼°¡ ÀÌ ½Ã°£ µ¿¾È ¸ø ¾´´Ù (¿øÀÛ _skill_group_code_name, _skill_group_cooltime_min / max) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown")
     FName SkillGroup;
 
@@ -91,7 +97,7 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0"))
     float GroupCooldownMax = 0.f;
 
-    /* ì „ì—­ ì¿¨íƒ€ì„ ì‚¬ìš© (ì›ì‘ _use_global_cooltime, ì˜ë¯¸ ì¶”ì • : ì´ ìŠ¤í‚¬ì€ ì „ì—­ ì¿¨íƒ€ì„ì„ í™•ì¸í•˜ê³ , ì“°ë©´ ì „ì—­ ì¿¨íƒ€ì„ì„ ê±´ë‹¤) */
+    /* Àü¿ª ÄğÅ¸ÀÓ »ç¿ë (¿øÀÛ _use_global_cooltime, ÀÇ¹Ì ÃßÁ¤ : ÀÌ ½ºÅ³Àº Àü¿ª ÄğÅ¸ÀÓÀ» È®ÀÎÇÏ°í, ¾²¸é Àü¿ª ÄğÅ¸ÀÓÀ» °Ç´Ù) */
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown")
     bool bUseGlobalCooldown = false;
 
@@ -101,8 +107,8 @@ public:
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Cooldown", meta = (ClampMin = "0", EditCondition = "bUseGlobalCooldown"))
     float GlobalCooldownMax = 0.f;
 
-    // ì´ ìŠ¤í‚¬ì„ ì“°ëŠ” ë™ì•ˆ ë¶™ëŠ” ìƒíƒœ íƒœê·¸ (State.SuperArmor, State.Immune.* ë“±)
-    // ëª¬ìŠ¤í„° ì½¤ë³´ ì–´ë¹Œë¦¬í‹°ê°€ ìŠ¤í‚¬ ì‹œì‘/ì—°ê²°/ì¢…ë£Œ ë•Œ ë¶™ì´ê³  ì œê±° (ì„œë²„) -> ì£¼ë¡œ ë³´ìŠ¤ í˜ì´ì¦ˆ ì „í™˜/ëŒ€ê¸°ìˆ 
+    // ÀÌ ½ºÅ³À» ¾²´Â µ¿¾È ºÙ´Â »óÅÂ ÅÂ±× (State.SuperArmor, State.Immune.* µî)
+    // ¸ó½ºÅÍ ÄŞº¸ ¾îºô¸®Æ¼°¡ ½ºÅ³ ½ÃÀÛ/¿¬°á/Á¾·á ¶§ ºÙÀÌ°í Á¦°Å (¼­¹ö) -> ÁÖ·Î º¸½º ÆäÀÌÁî ÀüÈ¯/´ë±â¼ú
     UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReaction", meta = (Categories = "State"))
     FGameplayTagContainer ImmuneTags;
 };
