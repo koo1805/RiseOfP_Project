@@ -174,6 +174,10 @@ public:
     static FGameplayEffectContextHandle MakeHitReactContext(EROPHitMotionType HitMotion, ELOPDirection HitDirection, float Duration = 0.0f, float KnockbackScale = 1.0f);
 
 private:
+    // 들고 있는 무기의 튕김 저항 : 내구도 단계(정상 / 경고 / 파손)에 따라 낮아짐. 무기가 없으면 false
+    static bool GetWeaponRepulseLevel(const AActor* Attacker, int32& OutRepulseLevel);
+
+private:
     UPROPERTY()
     TObjectPtr<UROPAbilityTask_TrackInputWindow> InputWindowTask;
 

@@ -36,7 +36,13 @@ bool FROPPlayerSaveConverter::Capture(const AROPPlayerState& PlayerState, FROPPl
     TArray<TSharedPtr<FJsonValue>> EntryValues;
     for (const FROPInventoryEntry& Entry : InventoryManagerComponent->GetEntries())
     {
-        if (!Entry.States.IsEmpty())
+        /* 저장해야 하는 상태가 생기면 여기서 저장한다. 맵에서만 쓰는 상태(내구도)는 저장하지 않는다 */
+        const bool bHasPersistentState = Entry.States.ContainsByPredicate([](const TInstancedStruct<FROPItemState>& State)
+        {
+            const FROPItemState* ItemState = State.GetPtr();
+            return ItemState && EROPItemStateLifetime::Persistent == ItemState->GetLifetime();
+        });
+        if (bHasPersistentState)
         {
             UE_LOG(LogROPGame, Error, TEXT("[PlayerData] Item states are not saved yet : %s"), *Entry.ItemId.ToString());
         }

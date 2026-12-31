@@ -50,6 +50,12 @@ static FAutoConsoleCommandWithWorld GROPDumpInventoryCommand(
         }
     }));
 
+/* 내구도 로그 (서버) */
+static TAutoConsoleVariable<int32> CVarROPDebugDurability(
+    TEXT("ROP.Debug.Durability"),
+    0,
+    TEXT("1 : 무기 내구도가 바뀔 때 로그를 남긴다 (서버)"));
+
 UROPInventoryManagerComponent::UROPInventoryManagerComponent()
 {
     InventoryList.OwnerComponent = this;
@@ -582,6 +588,22 @@ bool UROPInventoryManagerComponent::SwitchQuickSlotGroup(const FGameplayTag& Gro
     return true;
 }
 
+void UROPInventoryManagerComponent::ConsumeActiveWeaponDurability(float Amount, const TCHAR* Reason)
+{
+    if (Amount > 0.f)
+    {
+        ChangeActiveWeaponDurability(-Amount, Reason);
+    }
+}
+
+void UROPInventoryManagerComponent::RepairActiveWeaponDurability(float Amount, const TCHAR* Reason)
+{
+    if (Amount > 0.f)
+    {
+        ChangeActiveWeaponDurability(Amount, Reason);
+    }
+}
+
 void UROPInventoryManagerComponent::CopyFrom(const UROPInventoryManagerComponent* Other)
 {
     /* 활성 슬롯이 없으면 이전 인벤토리가 구성되기 전이다 → 넘겨받을 것이 없다 (게임모드가 초기 아이템으로 구성한다) */
@@ -591,6 +613,10 @@ void UROPInventoryManagerComponent::CopyFrom(const UROPInventoryManagerComponent
     }
 
     TravelEntries = Other->InventoryList.Entries;
+    for (FROPInventoryEntry& Entry : TravelEntries)
+    {
+        Entry.RemoveMapStates();
+    }
     TravelActiveSlots = Other->ActiveSlots;
     bHasTravelInventory = true;
 
@@ -931,6 +957,30 @@ FPrimaryAssetId UROPInventoryManagerComponent::GetActiveItemId(const FGameplayTa
     return ActiveEntry ? ActiveEntry->ItemId : FPrimaryAssetId();
 }
 
+bool UROPInventoryManagerComponent::GetDurability(const FROPInventoryEntry& Entry, FROPDurabilityInfo& OutInfo) const
+{
+    const UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(this);
+    const UROPItemData* ItemData = ItemSubsystem ? ItemSubsystem->GetItemData(Entry.ItemId) : nullptr;
+    const FROPItemProperty_Weapon* WeaponProperty = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Weapon>() : nullptr;
+    if (!WeaponProperty || WeaponProperty->MaxDurability <= 0.f)
+    {
+        return false;
+    }
+
+    /* 상태가 없으면 아직 닳지 않은 무기 */
+    const FROPItemState_Durability* Durability = Entry.GetState<FROPItemState_Durability>();
+    OutInfo.Max = WeaponProperty->MaxDurability;
+    OutInfo.Current = Durability ? Durability->GetCurrent() : OutInfo.Max;
+    OutInfo.Stage = Durability ? Durability->GetStage(OutInfo.Max) : EROPDurabilityStage::Normal;
+    return true;
+}
+
+bool UROPInventoryManagerComponent::GetActiveWeaponDurability(FROPDurabilityInfo& OutInfo) const
+{
+    const FROPInventoryEntry* Entry = GetActiveEntry(ROPGameplayTags::Item_EquipmentSlots_Weapons);
+    return Entry && GetDurability(*Entry, OutInfo);
+}
+
 int32 UROPInventoryManagerComponent::GetTotalQuantity(const FPrimaryAssetId& ItemId) const
 {
     int32 Total = 0;
@@ -959,6 +1009,13 @@ void UROPInventoryManagerComponent::DumpInventory() const
     {
         ROP_SUBLOG(LogROPItem, Log, TEXT("  Item[%s] Quantity[%d] Storage[%d] Slot[%s] EntryId[%s]"),
             *Entry.ItemId.ToString(), Entry.Quantity, Entry.StorageQuantity, *Entry.EquippedSlotTag.ToString(), *Entry.EntryId.ToString());
+
+        FROPDurabilityInfo Durability;
+        if (GetDurability(Entry, Durability))
+        {
+            ROP_SUBLOG(LogROPItem, Log, TEXT("    Durability[%.0f / %.0f] Stage[%s]"),
+                Durability.Current, Durability.Max, *UEnum::GetDisplayValueAsText(Durability.Stage).ToString());
+        }
     }
     
     ROP_SUBLOG(LogROPItem, Log, TEXT("  QuickSlot Selected[%s] Request[%d/%d] Pending[%d]"),
@@ -1084,6 +1141,68 @@ void UROPInventoryManagerComponent::MarkEntryChanged(FROPInventoryEntry& Entry)
     HandleEntryChanged(Entry);
 }
 
+void UROPInventoryManagerComponent::ChangeActiveWeaponDurability(float Delta, const TCHAR* Reason)
+{
+    FROPInventoryEntry* Entry = GetEquippedEntryMutable(GetActiveSlot(ROPGameplayTags::Item_EquipmentSlots_Weapons));
+    FROPDurabilityInfo Previous;
+    if (!HasAuthority() || !Entry || !GetDurability(*Entry, Previous))
+    {
+        return;
+    }
+
+    /* 가득 찬 무기를 수리하면 바뀔 것이 없다 (상태도 만들지 않는다) */
+    if (Delta >= 0.f && Previous.Current >= Previous.Max)
+    {
+        return;
+    }
+
+    bool bAdded = false;
+    FROPItemState_Durability& Durability = Entry->FindOrAddState<FROPItemState_Durability>(bAdded);
+    if (!Durability.SetCurrent(Previous.Current + Delta, Previous.Max) && !bAdded)
+    {
+        return;
+    }
+
+    if (CVarROPDebugDurability.GetValueOnGameThread() >= 1)
+    {
+        UE_LOG(LogROPItem, Log, TEXT("Durability (%s) : %s %s %.0f -> %.0f / %.0f (%s -> %s)"),
+            Reason, *GetNameSafe(GetOwner()), *Entry->ItemId.PrimaryAssetName.ToString(), Previous.Current, Durability.GetCurrent(), Previous.Max,
+            *UEnum::GetDisplayValueAsText(Previous.Stage).ToString(), *UEnum::GetDisplayValueAsText(Durability.GetStage(Previous.Max)).ToString());
+    }
+
+    /* 복제만 표시한다. OnInventoryEntryChanged를 부르면 저장하지 않는 값 때문에 로비에서 저장 요청이 간다 */
+    InventoryList.MarkItemDirty(*Entry);
+    RefreshWeaponBrokenEffect();
+    OnItemDurabilityChanged.Broadcast(*Entry);
+}
+
+void UROPInventoryManagerComponent::RefreshWeaponBrokenEffect()
+{
+    UROPAbilitySystemComponent* AbilitySystemComponent = GetOwnerAbilitySystemComponent();
+    if (!HasAuthority() || !AbilitySystemComponent || !WeaponBrokenEffectClass)
+    {
+        return;
+    }
+
+    FROPDurabilityInfo Durability;
+    const bool bBroken = GetActiveWeaponDurability(Durability) && EROPDurabilityStage::Broken == Durability.Stage;
+    if (bBroken == WeaponBrokenEffectHandle.IsValid())
+    {
+        return;
+    }
+
+    if (bBroken)
+    {
+        WeaponBrokenEffectHandle = AbilitySystemComponent->ApplyGameplayEffectToSelf(
+            WeaponBrokenEffectClass->GetDefaultObject<UGameplayEffect>(), 1.f, AbilitySystemComponent->MakeEffectContext());
+    }
+    else
+    {
+        AbilitySystemComponent->RemoveActiveGameplayEffect(WeaponBrokenEffectHandle);
+        WeaponBrokenEffectHandle.Invalidate();
+    }
+}
+
 void UROPInventoryManagerComponent::HandleEquipped(const FROPInventoryEntry& Entry)
 {
     UROPAbilitySystemComponent* AbilitySystemComponent = GetOwnerAbilitySystemComponent();
@@ -1179,6 +1298,12 @@ void UROPInventoryManagerComponent::NotifyActiveItemChanged(const FGameplayTag& 
     }
     
     OnActiveEquipmentItemChanged.Broadcast(GroupTag, GetActiveItemId(GroupTag));
+
+    /* 무기를 바꾸면 새 무기의 파손 여부를 따른다 */
+    if (GroupTag.MatchesTagExact(ROPGameplayTags::Item_EquipmentSlots_Weapons))
+    {
+        RefreshWeaponBrokenEffect();
+    }
 }
 
 void UROPInventoryManagerComponent::HandleEntryAdded(const FROPInventoryEntry& Entry)
@@ -1203,6 +1328,12 @@ void UROPInventoryManagerComponent::HandleEntryRemoved(const FROPInventoryEntry&
 void UROPInventoryManagerComponent::HandleEntryChanged(const FROPInventoryEntry& Entry)
 {
     OnInventoryEntryChanged.Broadcast(Entry);
+
+    /* 클라이언트 : 복제는 항목 단위라 무엇이 바뀌었는지 모른다 → 내구도가 있는 항목이면 함께 알린다 */
+    if (!HasAuthority() && Entry.GetState<FROPItemState_Durability>())
+    {
+        OnItemDurabilityChanged.Broadcast(Entry);
+    }
 }
 
 void UROPInventoryManagerComponent::SetSelectedQuickSlotGroup(const FGameplayTag& GroupTag)

@@ -246,6 +246,10 @@ public:
     UFUNCTION(Exec)
     void ROPAddFable(float Amount = 0.f);
 
+    /* 든 무기의 내구도를 바꾼다. 단위는 최대치 대비 % (음수면 깎는다, 0 / 생략이면 가득 채운다) */
+    UFUNCTION(Exec)
+    void ROPAddDurability(float Percent = 0.f);
+
     /* 내 리전암 게이지에 더한다 (음수면 뺀다, 0 / 생략이면 가득 채운다). 0 ~ 최대로 잘린다 */
     UFUNCTION(Exec)
     void ROPAddLegionGauge(float Amount = 0.f);

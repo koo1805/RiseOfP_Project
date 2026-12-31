@@ -776,6 +776,35 @@ void AROPPlayerController::ROPAddFable(float Amount)
 #endif
 }
 
+void AROPPlayerController::ROPAddDurability(float Percent)
+{
+#if !UE_BUILD_SHIPPING
+    /* 콘솔에서 값을 빼고 입력하면 0으로 들어온다 -> 가득 */
+    Percent = FMath::IsNearlyZero(Percent) ? 100.f : Percent;
+
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddDurability %f"), Percent)))
+    {
+        return;
+    }
+
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState);
+    FROPDurabilityInfo Durability;
+    if (nullptr == Inventory || !Inventory->GetActiveWeaponDurability(Durability))
+    {
+        ClientMessage(TEXT("ROPAddDurability : the active weapon has no durability"));
+        return;
+    }
+
+    const float Amount = Durability.Max * Percent * 0.01f;
+    Inventory->ConsumeActiveWeaponDurability(-Amount, TEXT("Test"));
+    Inventory->RepairActiveWeaponDurability(Amount, TEXT("Test"));
+    Inventory->GetActiveWeaponDurability(Durability);
+
+    ClientMessage(FString::Printf(TEXT("ROPAddDurability : %+.1f%% -> %.0f / %.0f (%s)"),
+        Percent, Durability.Current, Durability.Max, *UEnum::GetDisplayValueAsText(Durability.Stage).ToString()));
+#endif
+}
+
 void AROPPlayerController::ROPEquipItem(const FString& ItemAssetName)
 {
 #if !UE_BUILD_SHIPPING

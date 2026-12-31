@@ -19,6 +19,7 @@
 #include <Data/SkillHit/ROPSkillHitSubsystem.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
+#include <Item/Components/ROPInventoryManagerComponent.h>
 #include <Item/Data/Property/ROPItemProperty.h>
 
 #include <Abilities/Tasks/AbilityTask_PlayMontageAndWait.h>
@@ -1224,6 +1225,31 @@ void UROPGA_HitReact::SendGuardReactEvent(const FROPHitResult& HitResult, const 
     UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Target, PayLoad.EventTag, PayLoad);
 }
 
+bool UROPGA_HitReact::GetWeaponRepulseLevel(const AActor* Attacker, int32& OutRepulseLevel)
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(Attacker);
+    if (nullptr == Weapon)
+    {
+        return false;
+    }
+
+    // 내구도가 없는 무기는 항상 정상
+    FROPDurabilityInfo Durability;
+    if (const UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(Attacker))
+    {
+        Inventory->GetActiveWeaponDurability(Durability);
+    }
+
+    switch (Durability.Stage)
+    {
+    case EROPDurabilityStage::Warning:  OutRepulseLevel = Weapon->WarningRepulseLevel;  break;
+    case EROPDurabilityStage::Broken:   OutRepulseLevel = Weapon->BrokenRepulseLevel;   break;
+    default:                            OutRepulseLevel = Weapon->RepulseLevel;         break;
+    }
+
+    return true;
+}
+
 void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow)
 {
     AActor* Attacker = HitResult.Attacker.Get();
@@ -1239,16 +1265,22 @@ void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FRO
         return;
     }
 
+    // 무기로 직접 때린 공격만 튕김 (리전암, 표식 폭발처럼 내구도가 닳지 않는 타격은 제외)
+    if (EROPHitSource::LegionArm == HitResult.HitSource || SkillHitRow->DurabilityCostRatio <= 0.f)
+    {
+        return;
+    }
+
     // 무기가 없으면(몬스터, 맨손) 튕기지 않음
-    const FROPItemProperty_WeaponInfo* WeaponInfo = UROPGameplayFunctionLibrary::GetEquippedWeaponInfo(Attacker);
+    int32 WeaponLevel = 0;
     const UROPHurtboxComponent* Hurtbox = Target->FindComponentByClass<UROPHurtboxComponent>();
-    if (nullptr == WeaponInfo || nullptr == Hurtbox)
+    if (nullptr == Hurtbox || false == GetWeaponRepulseLevel(Attacker, WeaponLevel))
     {
         return;
     }
 
     const int32 TargetLevel = Hurtbox->ResolveHitZone(HitResult.HitBone).RepulseLevel;
-    if (TargetLevel <= WeaponInfo->RepulseLevel)
+    if (TargetLevel <= WeaponLevel)
     {
         return;
     }
@@ -1264,7 +1296,7 @@ void UROPGA_HitReact::SendRepulseEvent(const FROPHitResult& HitResult, const FRO
     {
         UE_LOG(LogROPAbility, Log, TEXT("Repulse : %s -> %s (Row : %s, Bone : %s, Target : %d, Weapon : %d)"),
             *GetNameSafe(Attacker), *GetNameSafe(Target), *HitResult.SkillHitRowName.ToString(),
-            *HitResult.HitBone.ToString(), TargetLevel, WeaponInfo->RepulseLevel);
+            *HitResult.HitBone.ToString(), TargetLevel, WeaponLevel);
     }
 
     const ELOPDirection Direction = (EROPRepulseDirection::Left == SkillHitRow->RepulseDirection) ? ELOPDirection::Left : ELOPDirection::Right;

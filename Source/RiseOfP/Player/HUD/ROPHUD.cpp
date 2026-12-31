@@ -42,8 +42,10 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Input/ROPInputComponent.h>
 #include <Data/Coop/ROPCoopRules.h>
+#include <Engine/GameInstance.h>
 #include <UI/ViewModel/ROPViewModelInventory.h>
 #include <UI/ViewModel/ROPViewModelQuickSlot.h>
+#include <UI/ViewModel/ROPViewModelActiveWeapon.h>
 #include <UI/ViewModel/ROPViewModelEquipment.h>
 #include <UI/ViewModel/ROPViewModelInventoryItem.h>
 #include <UI/ViewModel/ROPViewModelCurrency.h>
@@ -614,6 +616,11 @@ void AROPHUD::CreateViewModels()
     QuickSlotViewModel = NewObject<UROPViewModelQuickSlot>(this);
     QuickSlotViewModel->Initialize(InventoryViewModel);
     Register(UROPViewModelQuickSlot::StaticClass(), QuickSlotViewModelName, QuickSlotViewModel);
+
+    /* 무기 칸 (퀵슬롯처럼 인벤토리 ViewModel을 따라간다) */
+    ActiveWeaponViewModel = NewObject<UROPViewModelActiveWeapon>(this);
+    ActiveWeaponViewModel->Initialize(InventoryViewModel);
+    Register(UROPViewModelActiveWeapon::StaticClass(), ActiveWeaponViewModelName, ActiveWeaponViewModel);
     
     /* 장비 창 (퀵슬롯처럼 인벤토리 ViewModel을 따라간다) */
     EquipmentViewModel = NewObject<UROPViewModelEquipment>(this);
@@ -699,6 +706,7 @@ void AROPHUD::ReleaseViewModels()
                                                         SettingViewModel,
                                                         InventoryViewModel,
                                                         QuickSlotViewModel,
+                                                        ActiveWeaponViewModel,
                                                         EquipmentViewModel,
                                                         CurrencyViewModel,
                                                         GrowthViewModel,
@@ -741,6 +749,12 @@ void AROPHUD::ReleaseViewModels()
         QuickSlotViewModel->Deinitialize();
     }
     QuickSlotViewModel = nullptr;
+
+    if (ActiveWeaponViewModel)
+    {
+        ActiveWeaponViewModel->Deinitialize();
+    }
+    ActiveWeaponViewModel = nullptr;
 
     if (EquipmentViewModel)
     {

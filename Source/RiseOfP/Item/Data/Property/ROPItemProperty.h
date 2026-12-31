@@ -80,6 +80,32 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Stamina", meta = (ClampMin = "0.0"))
     float BaseStaminaCost = 0.f;
 
+    /* 최대 내구도 (원작 날 _sharpness_fine_point + normal + bad. 장검, 변형 대검 모두 10000). 0이면 닳지 않는 무기 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Durability", meta = (ClampMin = "0.0"))
+    float MaxDurability = 0.f;
+
+    /* 공격이 맞았을 때 내구도 기준 소모량 (원작 Sharpness_reduce_value 100 x 날 _sharpness_reduce_value_ratio / 1000. 장검 102.9, 변형 대검 132)
+       실제 소모량 = 이 값 x 히트 데이터 DurabilityCostRatio. 원작 계산식은 C++에 있어 추정 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Durability", meta = (ClampMin = "0.0"))
+    float DurabilityCostOnAttack = 0.f;
+
+    /* 일반 가드로 막았을 때 내구도 기준 소모량 (원작 100 x 날 _sharpness_reduce_value_ratio_on_guard / 1000 = 250). 퍼펙트 가드는 닳지 않는다
+       실제 소모량 = 이 값 x 막은 공격의 히트 데이터 GuardDurabilityCostRatio (추정) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Durability", meta = (ClampMin = "0.0"))
+    float DurabilityCostOnGuard = 0.f;
+
+    /* 튕김 저항 : 이 값보다 단단한 부위(FROPHitZone::RepulseLevel)를 때리면 튕긴다. 내구도 정상일 때 (원작 _sharpness_repulse_level_fine) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Repulse", meta = (ClampMin = "0"))
+    int32 RepulseLevel = 0;
+
+    /* 내구도 경고 단계의 튕김 저항 (원작 _sharpness_repulse_level_bad) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Repulse", meta = (ClampMin = "0"))
+    int32 WarningRepulseLevel = 0;
+
+    /* 파손 상태의 튕김 저항 (원작 _sharpness_repulse_level_break) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Repulse", meta = (ClampMin = "0"))
+    int32 BrokenRepulseLevel = 0;
+
     /* 강인도 공격력 : 한 대 때릴 때 강인도를 깎는 양 (히트 데이터의 ToughDamageRatio를 곱한다) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Tough", meta = (ClampMin = "0.0"))
     float ToughPower = 1.f;
@@ -255,12 +281,16 @@ struct FROPItemProperty_WeaponInfo : public FROPItemProperty
     GENERATED_BODY()
 
 public:
-    /* 페이블 아츠 아이콘을 위한 날과 손잡이 아이콘 */
+    /* 날과 손잡이 아이콘 (페이블 아츠, 날 / 손잡이를 나눠 보이는 무기 칸) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|FableArtsIcon")
     TSoftObjectPtr<UTexture2D> BladeIcon;
 
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|FableArtsIcon")
     TSoftObjectPtr<UTexture2D> HandleIcon;
+
+    /* HUD 무기 칸에 날 / 손잡이 그림을 나눠 보일지. 끄면 일체형 무기로 보고 BasicInfo의 Icon 하나를 보인다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|FableArtsIcon")
+    bool bSeparatePartIcons = false;
     
     /* 무기 정보 */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Info")
@@ -303,10 +333,6 @@ public:
 
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0.0"))
     float FableCharge = 0.0f;
-
-    /* 이 값보다 단단한 부위를 때리면 튕김 */
-    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Attack", meta = (ClampMin = "0"))
-    int32 RepulseLevel = 0;
 
     /* 가드 능력 (감소율은 %) */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard", meta = (ClampMin = "0.0", ClampMax = "100.0"))

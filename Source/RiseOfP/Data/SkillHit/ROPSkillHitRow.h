@@ -176,6 +176,18 @@ public:
     float GuardRegainHealRatio = 0.0f;
 #pragma endregion
 
+#pragma region[Durability]
+public:
+    // 공격 적중 시 때린 무기의 내구도 소모 배율 (원작 _sharpness_reduce_value_ratio / 1000)
+    // 무기로 직접 때리는 타격(원작 E_WEAPON)만 값이 있음. 투사체, 폭발, 리전암은 0
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0.0"))
+    float DurabilityCostRatio = 0.0f;
+
+    // 일반 가드로 막혔을 때 막은 쪽 무기의 내구도 소모 배율 (원작 _guard_sharpness_durability_ratio / 1000)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Durability", meta = (ClampMin = "0.0"))
+    float GuardDurabilityCostRatio = 0.0f;
+#pragma endregion
+
 #pragma region[OnHit]
 public:
     // 이 타격이 맞은 대상에게 거는 GE (예: 장미검 페이블의 장미 표식). 비우면 걸지 않음

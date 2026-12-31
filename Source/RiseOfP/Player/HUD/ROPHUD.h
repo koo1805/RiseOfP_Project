@@ -25,6 +25,7 @@ class AROPMonsterBase;
 class UROPViewModelCurrency;
 class UROPViewModelEquipment;
 class UROPViewModelQuickSlot;
+class UROPViewModelActiveWeapon;
 class UROPInventoryUILayoutData;
 class UROPViewModelInventory;
 class UROPWidgetGameHUD;
@@ -531,6 +532,10 @@ private:
 
     UPROPERTY()
     TObjectPtr<UROPViewModelQuickSlot> QuickSlotViewModel;
+
+    /* HUD 무기 칸 (지금 든 무기의 그림과 내구도) */
+    UPROPERTY(Transient)
+    TObjectPtr<UROPViewModelActiveWeapon> ActiveWeaponViewModel;
     
     UPROPERTY()
     TObjectPtr<UROPViewModelEquipment> EquipmentViewModel;
@@ -722,6 +727,10 @@ protected:
     /* 위젯이 전역 컬렉션에서 퀵슬롯 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetQuickSlot::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Inventory")
     FName QuickSlotViewModelName = TEXT("QuickSlot");
+
+    /* 위젯이 전역 컬렉션에서 무기 칸 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetActiveWeapon::ViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")
+    FName ActiveWeaponViewModelName = TEXT("ActiveWeapon");
     
     /* 위젯이 전역 컬렉션에서 장비 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetEquipment의 이름과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")

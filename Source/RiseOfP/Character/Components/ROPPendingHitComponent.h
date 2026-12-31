@@ -107,6 +107,9 @@ private:
     // 퍼펙트 가드 성공 : 쌓인 가드 리게인으로 체력 회복 (든 무기의 GuardRegainPerfectGuardHeal x PerfectGuardRegainHealRatio)
     void RecoverGuardRegainOnPerfectGuard() const;
 
+    // 일반 가드 : 막은 플레이어(소유자)가 든 무기의 내구도를 깎음 (퍼펙트 가드는 닳지 않음)
+    void ConsumeWeaponDurabilityOnGuard(const FPendingHit& PendingHit) const;
+
     // 가드로 잃은 체력만큼 가드 리게인을 쌓고, 시간 감소를 다시 미룸
     void AddGuardRegainOnGuard(float LostHealth) const;
 

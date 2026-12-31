@@ -3,13 +3,16 @@
 #pragma once
 
 #include <CoreMinimal.h>
+#include <ActiveGameplayEffectHandle.h>
 #include <Components/ActorComponent.h>
 #include <GameplayTagContainer.h>
 #include <Item/Inventory/ROPInventoryContainer.h>
+#include <Item/Inventory/ROPItemState_Durability.h>
 #include <Item/Defines/ROPItemStructs.h>
 #include <Item/Effect/ROPItemEffectApplier.h>
 #include "ROPInventoryManagerComponent.generated.h"
 
+class UGameplayEffect;
 class UROPAbilitySystemComponent;
 class UROPItemData;
 
@@ -21,6 +24,9 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnInventoryEntryRemoved, const FROPInven
 
 /* 항목의 값(수량, 장착 슬롯, 고유 상태)이 바뀌었을 때 */
 DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnInventoryEntryChanged, const FROPInventoryEntry& /* Entry */);
+
+/* 항목의 내구도가 바뀌었을 때. 저장 대상이 아니므로 서버에서는 OnInventoryEntryChanged 대신 이것만 알린다 */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnItemDurabilityChanged, const FROPInventoryEntry& /* Entry */);
 
 /* 슬롯 묶음 하나의 활성 슬롯 정보 */
 USTRUCT()
@@ -128,6 +134,10 @@ public:
     /* 퀵슬롯 그룹을 전환 Upper와 Lower간 전환, 같은 그룹 내이면 다음 슬롯으로 전환(ex. Upper.1 -> Upper.2) */
     bool SwitchQuickSlotGroup(const FGameplayTag& GroupTag);
     
+    /* 활성 무기의 내구도를 깎는다 / 채운다. 내구도가 없는 무기(MaxDurability 0)와 맨손은 무시한다. Reason은 로그용 (ROP.Debug.Durability 1) */
+    void ConsumeActiveWeaponDurability(float Amount, const TCHAR* Reason);
+    void RepairActiveWeaponDurability(float Amount, const TCHAR* Reason);
+
     /* 맵 이동 : 이전 PlayerState의 인벤토리(보유 / 장착 / 활성 슬롯)를 이어받는다 */
     void CopyFrom(const UROPInventoryManagerComponent* Other);
 
@@ -200,6 +210,12 @@ public:
     /* 전체 항목 */
     const TArray<FROPInventoryEntry>& GetEntries() const { return InventoryList.Entries; }
 
+    /* 항목의 내구도. 내구도가 없는 아이템이거나 아이템 데이터가 아직 로드되지 않았으면 false */
+    bool GetDurability(const FROPInventoryEntry& Entry, FROPDurabilityInfo& OutInfo) const;
+
+    /* 활성 무기의 내구도 */
+    bool GetActiveWeaponDurability(FROPDurabilityInfo& OutInfo) const;
+
     /* 해당 아이템의 보유 수량 합계 */
     int32 GetTotalQuantity(const FPrimaryAssetId& ItemId) const;
 
@@ -237,6 +253,12 @@ private:
 
     /* 항목 값 변경 통지 (서버: 복제 표시 + 이벤트) */
     void MarkEntryChanged(FROPInventoryEntry& Entry);
+
+    /* 활성 무기의 내구도를 Delta만큼 바꾼다 (서버) */
+    void ChangeActiveWeaponDurability(float Delta, const TCHAR* Reason);
+
+    /* 활성 무기가 파손 상태면 WeaponBrokenEffectClass를 적용하고, 아니면 제거한다 (서버). 내구도나 활성 무기가 바뀔 때 부른다 */
+    void RefreshWeaponBrokenEffect();
 
     /* 장착 / 해제 직후 처리 (서버). 장착 효과 적용 / 제거, 활성 슬롯이면 활성 아이템 변경 통지 */
     void HandleEquipped(const FROPInventoryEntry& Entry);
@@ -303,6 +325,9 @@ public:
     /* 인벤토리에 특정 아이템의 속성이 변경될 때 */
     FROPOnInventoryEntryChanged OnInventoryEntryChanged;
     
+    /* 내구도가 바뀔 때 (서버, 소유 클라이언트) */
+    FROPOnItemDurabilityChanged OnItemDurabilityChanged;
+
     /* 드랍 지급, 픽업으로 아이템을 획득했을 때 (소유 클라이언트). 획득 팝업이 받는다 */
     FROPOnItemsAcquired OnItemsAcquired;
 
@@ -353,6 +378,14 @@ private:
     /* 시작 선택 묶음 */
     UPROPERTY(EditDefaultsOnly, Category = "Inventory|QuickSlot", meta = (Categories = "Item.EquipmentSlots"))
     FGameplayTag InitialQuickSlotGroup;
+
+    /* 활성 무기가 파손된 동안 유지되는 효과 (공격력 감소, 무한 지속) */
+    UPROPERTY(EditDefaultsOnly, Category = "Inventory|Durability")
+    TSubclassOf<UGameplayEffect> WeaponBrokenEffectClass;
+
+private:
+    /* 적용 중인 파손 효과 (서버) */
+    FActiveGameplayEffectHandle WeaponBrokenEffectHandle;
 
 private:
     /* 아이템 속성(Ability / GameplayEffect) 적용 헬퍼. 적용한 핸들을 항목별로 보관한다 (서버에서만 값이 있다) */

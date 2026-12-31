@@ -11,6 +11,17 @@
 
 class UROPInventoryManagerComponent;
 
+/* 아이템 상태를 언제까지 유지하는지 */
+UENUM()
+enum class EROPItemStateLifetime : uint8
+{
+    /* 저장한다. 맵을 옮기거나 다시 접속해도 유지된다 (예 : 강화 수치) */
+    Persistent,
+
+    /* 저장하지 않고, 맵을 옮기면 버린다 (예 : 내구도) */
+    Map,
+};
+
 /*
  * 아이템 인스턴스별 동적 상태 기반 구조체
  * 일부 아이템만 가지는 값(강화 수치, 내구도 등)은 이 구조체를 상속해 FROPInventoryEntry::States에 넣는다.
@@ -20,6 +31,12 @@ USTRUCT()
 struct FROPItemState
 {
     GENERATED_BODY()
+
+public:
+    virtual ~FROPItemState() = default;
+
+    /* 유지 기간. 정하지 않은 상태는 저장해야 하는 값으로 본다 (빠뜨리면 저장할 때 오류 로그로 드러난다) */
+    virtual EROPItemStateLifetime GetLifetime() const { return EROPItemStateLifetime::Persistent; }
 };
 
 /*
@@ -82,6 +99,35 @@ public:
         }
 
         return nullptr;
+    }
+
+    /* 고유 상태 반환 (수정용). 없으면 기본값으로 만든다. 서버에서 인벤토리 컴포넌트만 부른다 */
+    template<std::derived_from<FROPItemState> T>
+    T& FindOrAddState(bool& bOutAdded)
+    {
+        bOutAdded = false;
+        for (TInstancedStruct<FROPItemState>& State : States)
+        {
+            if (T* Found = State.GetMutablePtr<T>())
+            {
+                return *Found;
+            }
+        }
+
+        bOutAdded = true;
+        TInstancedStruct<FROPItemState>& NewState = States.AddDefaulted_GetRef();
+        NewState.InitializeAs<T>();
+        return NewState.GetMutable<T>();
+    }
+
+    /* 맵을 옮길 때 버리는 상태를 지운다 */
+    void RemoveMapStates()
+    {
+        States.RemoveAll([](const TInstancedStruct<FROPItemState>& State)
+        {
+            const FROPItemState* ItemState = State.GetPtr();
+            return !ItemState || EROPItemStateLifetime::Map == ItemState->GetLifetime();
+        });
     }
 
 #pragma region[FastArray Callbacks - Client]

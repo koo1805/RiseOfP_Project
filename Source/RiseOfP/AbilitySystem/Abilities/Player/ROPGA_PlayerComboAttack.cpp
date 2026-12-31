@@ -18,6 +18,7 @@
 #include <Character/Defines/ROPHitResult.h>
 #include <Data/SkillHit/ROPSkillHitRow.h>
 #include <Item/Data/Property/ROPItemProperty.h>
+#include <Item/Components/ROPInventoryManagerComponent.h>
 #include <GameplayEffect.h>
 
 /* 페이블 충전 로그 (서버) : ROP.Debug.Fable 1 -> 퍼펙트 가드 충전(UROPPendingHitComponent)도 이 변수를 이름으로 찾아 쓴다 */
@@ -426,6 +427,7 @@ void UROPGA_PlayerComboAttack::OnHitDamageApplied(const FROPHitResult& HitResult
     ApplyFableGainOnHit(HitResult, SkillHitRow);
     RecoverGuardRegainOnHit(SkillHitRow);
     ConsumeMeleeHitBuffs();
+    ConsumeWeaponDurabilityOnHit(SkillHitRow);
 }
 
 void UROPGA_PlayerComboAttack::ConsumeMeleeHitBuffs()
@@ -490,6 +492,18 @@ void UROPGA_PlayerComboAttack::RecoverGuardRegainOnHit(const FROPSkillHitRow* Sk
 
     UROPAttributeSetPlayer::RecoverHealthFromGuardRegain(GetAbilitySystemComponentFromActorInfo(),
         Weapon->GuardRegainAttackHeal * SkillHitRow->GuardRegainHealRatio, TEXT("Attack"));
+}
+
+void UROPGA_PlayerComboAttack::ConsumeWeaponDurabilityOnHit(const FROPSkillHitRow* SkillHitRow)
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetAvatarActorFromActorInfo());
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo());
+    if (nullptr == Weapon || nullptr == Inventory || nullptr == SkillHitRow)
+    {
+        return;
+    }
+
+    Inventory->ConsumeActiveWeaponDurability(Weapon->DurabilityCostOnAttack * SkillHitRow->DurabilityCostRatio, TEXT("Attack"));
 }
 
 float UROPGA_PlayerComboAttack::GetFableGainOnAttack() const

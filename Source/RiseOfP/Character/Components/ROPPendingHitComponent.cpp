@@ -12,6 +12,7 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Item/Data/Property/ROPItemProperty.h>
+#include <Item/Components/ROPInventoryManagerComponent.h>
 
 #include <Engine/World.h>
 #include <Engine/NetConnection.h>
@@ -305,6 +306,7 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
     else if (EROPPendingHitResult::Guarded == Result)
     {
         const bool bGuardBroken = ApplyGuardedHit(PendingHit);
+        ConsumeWeaponDurabilityOnGuard(PendingHit);
         if (bGuardBroken)
         {
             EndGuardHold();
@@ -396,6 +398,19 @@ void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& Pe
 
     SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Fable_Gain, Gain);
     ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+void UROPPendingHitComponent::ConsumeWeaponDurabilityOnGuard(const FPendingHit& PendingHit) const
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetOwner());
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwner());
+    if (nullptr == Weapon || nullptr == Inventory)
+    {
+        return;
+    }
+
+    const float Ratio = PendingHit.SkillHitRow ? PendingHit.SkillHitRow->GuardDurabilityCostRatio : 1.0f;
+    Inventory->ConsumeActiveWeaponDurability(Weapon->DurabilityCostOnGuard * Ratio, TEXT("Guard"));
 }
 
 void UROPPendingHitComponent::AddGuardRegainOnGuard(float LostHealth) const
