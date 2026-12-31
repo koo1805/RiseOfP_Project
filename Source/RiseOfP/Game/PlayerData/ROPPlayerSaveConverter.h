@@ -5,13 +5,15 @@
 #include <CoreMinimal.h>
 
 class AROPPlayerState;
+struct FROPGrowthStatEntry;
 struct FROPPlayerSaveData;
 
 /**
- * 플레이어 상태(인벤토리, 에르고) ↔ 저장용 데이터 변환 (서버)
+ * 플레이어 상태(인벤토리, 에르고, 강화) ↔ 저장용 데이터 변환 (서버)
  *
  * 저장 형식은 이 클래스만 안다. 형식을 바꿔 예전 데이터를 못 읽게 되면 SchemaVersion을 올리고 Apply에서 변환한다.
  *  inventory = { schema_version, entries : [{ entry_id, item_id, quantity, storage_quantity, equipped_slot }], active_slots : [{ group, slot }] }
+ *  growth    = { schema_version, upgrades : { 스탯 태그 : 강화 횟수 } }  레벨과 스탯은 시작 값에 횟수를 더해 구한다
  */
 class FROPPlayerSaveConverter
 {
@@ -24,5 +26,10 @@ public:
     static bool Apply(const FROPPlayerSaveData& SaveData, AROPPlayerState& PlayerState, bool bRefill);
 
 private:
+    /* 저장된 강화 횟수를 읽는다. Growth가 비어 있으면 빈 목록. 읽을 수 없으면 false */
+    static bool ReadUpgrades(const FROPPlayerSaveData& SaveData, TArray<FROPGrowthStatEntry>& OutUpgrades);
+
+private:
     static constexpr int32 SchemaVersion = 1;
+    static constexpr int32 GrowthSchemaVersion = 1;
 };

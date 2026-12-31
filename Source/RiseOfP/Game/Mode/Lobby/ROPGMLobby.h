@@ -19,7 +19,8 @@ struct FROPTravelDestinationId;
  *     - 카운트다운 중 누가 고리 밖으로 나가면 취소하고 Assembling으로 돌아간다 (다시 다 모이면 처음부터 센다)
  *     - 카운트다운 중 누가 접속을 끊어도 남은 전원이 고리 안이면 계속 센다
  *     - 카운트다운 중에는 새 접속을 받지 않는다
- *  3. 카운트다운이 끝나면 그 지역의 맵으로 이동한다 (Traveling)
+ *  3. 카운트다운이 끝나면 전원이 앉으며 사라지는 연출을 하고(Departing, DepartureMotionTime초) 그 지역의 맵으로 이동한다 (Traveling)
+ *     - 연출이 시작되면 취소할 수 없고 고리 안 인원도 더 보지 않는다
  *  4. 출발을 시작한 플레이어만 취소할 수 있다 (별바라기를 다시 사용 → CancelDeparture). 그 플레이어가 접속을 끊어도 취소된다
  *     - 시작한 플레이어가 고리 밖으로 나가는 것만으로는 취소되지 않는다
  *  최소 인원·시간 제한은 없다 (혼자여도 고리 안에 서면 출발한다).
@@ -40,7 +41,7 @@ public:
     /* 새 접속을 받는 중인지(GameSession이 확인). */
     virtual bool IsAcceptingNewPlayers() const override;
 
-    /* 서버 전용: 기본 인게임 맵(ExpeditionMap)으로 바로 출발 (시험용 콘솔 명령이 쓴다). 이미 출발 중이면 false. */
+    /* 서버 전용: 고리에 모이는 과정 없이 기본 인게임 맵(ExpeditionMap)으로 출발 (시험용 콘솔 명령이 쓴다). 이미 출발 중이면 false. */
     UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Lobby")
     bool StartExpedition();
 
@@ -68,6 +69,12 @@ private:
     /* 출발 준비를 접고 Gathering으로 돌아간다 */
     void StopDeparture();
 
+    /* 떠나는 연출을 시작하고 DepartureMotionTime 뒤에 Map으로 이동한다 (단계 Departing). 맵이 없으면 false */
+    bool BeginDepartureMotion(const TSoftObjectPtr<UWorld>& Map);
+
+    /* 떠나는 연출이 끝남 → 이동 */
+    void HandleDepartureMotionFinished();
+
     /* Map으로 이동을 시작한다 (단계 Traveling). 실패하면 false, 단계는 건드리지 않는다 */
     bool TravelToMap(const TSoftObjectPtr<UWorld>& Map);
 #pragma endregion
@@ -84,6 +91,10 @@ public:
 
 private:
     FTimerHandle DepartureTimerHandle;
+    FTimerHandle DepartureMotionTimerHandle;
+
+    /* 떠나는 연출이 끝나면 이동할 맵 */
+    TSoftObjectPtr<UWorld> PendingTravelMap;
 
 private:
     /* 기본 인게임 맵 (StartExpedition·시험용 콘솔 명령이 쓴다. 별바라기 출발은 고른 지역의 맵으로 간다) */

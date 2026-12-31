@@ -21,16 +21,19 @@
 
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
+#include <Components/AudioComponent.h>
 #include <Components/SceneComponent.h>
 #include <Engine/World.h>
 #include <EngineUtils.h>
 #include <GameplayEffect.h>
 #include <HAL/IConsoleManager.h>
+#include <Kismet/GameplayStatics.h>
 #include <TimerManager.h>
 #include <Net/UnrealNetwork.h>
 #include <NiagaraComponent.h>
 #include <NiagaraFunctionLibrary.h>
 #include <NiagaraSystem.h>
+#include <Sound/SoundBase.h>
 
 namespace
 {
@@ -107,6 +110,7 @@ void AROPProjectileBase::BeginPlay()
     }
 
     CreateEffect();
+    PlayMoveSound();
 
     if (false == HasAuthority() && ProjectileData->MoveInfo.IsMoving())
     {
@@ -141,6 +145,7 @@ void AROPProjectileBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
     DOREPLIFETIME_CONDITION(ThisClass, ProjectileData, COND_InitialOnly);
     DOREPLIFETIME(ThisClass, bExploded);
+    DOREPLIFETIME(ThisClass, bPlayExplodeEffect);
 }
 
 void AROPProjectileBase::PostNetReceiveLocationAndRotation()
@@ -197,12 +202,12 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
 
 void AROPProjectileBase::BeginServer()
 {
-    if (ProjectileData->Effect)
+    if (ProjectileData->HasPresentation())
     {
         SetReplicates(true);
     }
 
-    const float LifeTime = FMath::Max(ProjectileData->LifeTime, 0.01f);
+    const float LifeTime = FMath::Max(ResolveLifeTime(), 0.01f);
     GetWorldTimerManager().SetTimer(LifeTimerHandle, this, &ThisClass::OnLifeTimeEnd, LifeTime, false);
 
     PrevTransform = GetActorTransform();
@@ -225,6 +230,26 @@ void AROPProjectileBase::BeginServer()
         UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f)"),
             *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw);
     }
+}
+
+float AROPProjectileBase::ResolveLifeTime() const
+{
+    if (false == ProjectileData->bUseLifeTimeBySide)
+    {
+        return ProjectileData->LifeTime;
+    }
+
+    // 공격자나 대상이 없으면 정면으로 봄
+    const AActor* AttackerActor = Attacker.Get();
+    const AActor* Target = FindMoveTarget();
+    if (nullptr == AttackerActor || nullptr == Target)
+    {
+        return ProjectileData->LifeTimeBySide.Front;
+    }
+
+    const FVector ToTarget = Target->GetActorLocation() - AttackerActor->GetActorLocation();
+    const double TargetYaw = FMath::FindDeltaAngleDegrees(AttackerActor->GetActorRotation().Yaw, ToTarget.Rotation().Yaw);
+    return ProjectileData->LifeTimeBySide.Select(TargetYaw);
 }
 
 void AROPProjectileBase::CreateEffect()
@@ -288,15 +313,87 @@ void AROPProjectileBase::OnRep_Exploded()
     {
         MovementComponent->StopMove();
         RemoveEffect();
+        StopMoveSound();
+        PlayExplodeEffect();
+    }
+}
+
+void AROPProjectileBase::PlayExplodeEffect() const
+{
+    if (false == bPlayExplodeEffect || nullptr == ProjectileData || NM_DedicatedServer == GetNetMode())
+    {
+        return;
+    }
+
+    if (ProjectileData->ExplodeSound)
+    {
+        UGameplayStatics::PlaySoundAtLocation(this, ProjectileData->ExplodeSound, GetActorLocation());
+    }
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Explode Sound : %s (Data : %s)"), *GetNameSafe(ProjectileData->ExplodeSound), *GetNameSafe(ProjectileData));
+    }
+
+    if (nullptr == ProjectileData->ExplodeEffect)
+    {
+        return;
+    }
+
+    // User 값을 넣은 뒤에 켬
+    UNiagaraComponent* ExplodeComponent = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, ProjectileData->ExplodeEffect,
+        GetActorTransform().TransformPosition(ProjectileData->EffectOffset), GetActorRotation(), FVector::OneVector, true, false);
+    if (nullptr == ExplodeComponent)
+    {
+        return;
+    }
+
+    for (const TPair<FName, float>& Parameter : ProjectileData->ExplodeEffectFloatParameters)
+    {
+        ExplodeComponent->SetVariableFloat(Parameter.Key, Parameter.Value);
+    }
+    ExplodeComponent->Activate(true);
+
+    if (IsProjectileDebugEnabled())
+    {
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Explode Effect : %s (Data : %s, Location : %s)"),
+            HasAuthority() ? TEXT("Server") : TEXT("Client"), *GetNameSafe(ProjectileData), *GetActorLocation().ToCompactString());
+    }
+}
+
+void AROPProjectileBase::PlayMoveSound()
+{
+    if (nullptr == ProjectileData->MoveSound || NM_DedicatedServer == GetNetMode())
+    {
+        return;
+    }
+
+    MoveSoundComponent = UGameplayStatics::SpawnSoundAttached(ProjectileData->MoveSound, GetRootComponent(), NAME_None,
+        FVector::ZeroVector, EAttachLocation::KeepRelativeOffset, true);
+}
+
+void AROPProjectileBase::StopMoveSound()
+{
+    if (MoveSoundComponent)
+    {
+        // 뚝 끊기지 않게 짧게 줄임
+        constexpr float MoveSoundFadeOutTime = 0.1f;
+        MoveSoundComponent->FadeOut(MoveSoundFadeOutTime, 0.0f);
+        MoveSoundComponent = nullptr;
     }
 }
 
 void AROPProjectileBase::Explode(const TCHAR* Reason)
 {
-    if (false == FinishProjectile(Reason))
+    if (bExploded)
     {
         return;
     }
+
+    // 끝났다는 값과 함께 전달되도록 먼저 켬
+    bPlayExplodeEffect = true;
+    FinishProjectile(Reason);
+    PlayExplodeEffect();
 
     for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
     {
@@ -564,6 +661,7 @@ bool AROPProjectileBase::FinishProjectile(const TCHAR* Reason)
     // 클라이언트에 바로 알림
     ForceNetUpdate();
     RemoveEffect();
+    StopMoveSound();
 
     // 방어 유예로 늦게 확정되는 데미지가 이 액터를 가해 액터로 쓰므로 잠시 남겨 둠
     SetLifeSpan(1.0f);

@@ -84,6 +84,9 @@ public:
     /* 연출 구간 끝. bInterrupted : 몽타주가 끊겨서 끝났는지. 시작하지 않은 출처면 아무 일도 없다 */
     void Stop(int32 SourceId, const UObject* SourceObject, bool bInterrupted);
 
+    /* 구간이 끝난 뒤 남아 있는 마지막 값(다 흩어진 몸 등)을 원래 값으로 되돌린다. 재생 중인 연출은 그대로 둔다 */
+    void ClearRemainingValues();
+
 private:
     /* 대상 종류에 맞는 메시 컴포넌트들을 모은다 */
     void ResolveTargetMeshes(USkeletalMeshComponent* CalledMesh, EROPMaterialVaryingTarget Target, TArray<UMeshComponent*>& OutMeshes) const;
@@ -105,4 +108,8 @@ public:
 private:
     UPROPERTY(Transient)
     TArray<FROPMaterialVaryingPlayback> Playbacks;
+
+    /* 끝까지 재생하고 마지막 값을 남긴 항목 (노티파이마다 마지막 것 하나). ClearRemainingValues가 되돌린다 */
+    UPROPERTY(Transient)
+    TArray<FROPMaterialVaryingPlayback> FinishedPlaybacks;
 };

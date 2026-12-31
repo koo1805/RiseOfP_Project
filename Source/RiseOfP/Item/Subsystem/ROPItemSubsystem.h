@@ -62,6 +62,12 @@ private:
     /* 등록된 아이템 ID인지 확인 (Asset Manager가 스캔한 목록에 있는지) */
     bool IsRegisteredItemId(const FPrimaryAssetId& ItemId) const;
 
+    /*
+     * 이미 로드된 ItemData를 해제할 때까지 메모리에 남게 한다.
+     * 클라이언트는 서버가 준 Ability의 SourceObject 등으로 네트워크가 먼저 로드할 수 있는데, 이때는 Asset Manager가 잡고 있지 않아 맵 이동 때 내려간다.
+     */
+    void KeepItemDataLoaded(const FPrimaryAssetId& ItemId) const;
+
     /* 비동기 로드 완료 처리 */
     void OnItemDataLoadCompleted(FPrimaryAssetId ItemId);
 #pragma endregion

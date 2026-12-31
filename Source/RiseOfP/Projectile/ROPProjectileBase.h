@@ -15,6 +15,7 @@ class UGameplayEffect;
 class UROPProjectileData;
 class UROPProjectileMovementComponent;
 class UNiagaraComponent;
+class UAudioComponent;
 
 struct FROPHitResult;
 struct FROPProjectileHitInfo;
@@ -37,7 +38,7 @@ struct FROPProjectileLaunchParams
     - 대상 검사는 ROPHitTarget, 데미지 계산은 ROPHitDamage (근접과 공용)
     - 맞은 뒤 : 플레이어는 방어 유예, 몬스터는 바로 적용 + 피격 리액션
 
-    - 이펙트가 있는 투사체만 클라이언트에 복제 -> 클라이언트는 이동과 이펙트만, 판정은 서버만
+    - 이펙트나 소리가 있는 투사체만 클라이언트에 복제 -> 클라이언트는 이동과 연출만, 판정은 서버만
 */
 UCLASS(NotBlueprintable)
 class RISEOFP_API AROPProjectileBase : public AActor
@@ -72,10 +73,20 @@ private:
     // 서버 : 수명, 틱, 이동 시작
     void BeginServer();
 
+    // 서버 : 이 투사체의 수명 -> 방향별 수명을 쓰면 공격자 기준 대상 방향으로 고름
+    float ResolveLifeTime() const;
+
     // 이펙트 (데디케이티드 서버에는 없음)
     void CreateEffect();
     void RemoveEffect();
     void DestroyEffect();
+
+    // 터질 때 이펙트와 소리 (데디케이티드 서버에는 없음)
+    void PlayExplodeEffect() const;
+
+    // 날아가는 동안 소리 (데디케이티드 서버에는 없음)
+    void PlayMoveSound();
+    void StopMoveSound();
 
     UFUNCTION()
     void OnRep_Exploded();
@@ -157,8 +168,15 @@ private:
     UPROPERTY(Transient, ReplicatedUsing = OnRep_Exploded)
     uint8 bExploded : 1 = false;
 
+    // 제거가 아니라 실제로 터져서 끝났는지 -> bExploded와 함께 전달
+    UPROPERTY(Transient, Replicated)
+    uint8 bPlayExplodeEffect : 1 = false;
+
     UPROPERTY(Transient)
     TObjectPtr<UNiagaraComponent> EffectComponent;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UAudioComponent> MoveSoundComponent;
 
     FTimerHandle EffectTimerHandle;
 };

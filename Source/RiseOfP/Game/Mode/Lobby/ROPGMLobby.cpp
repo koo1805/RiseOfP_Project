@@ -18,6 +18,9 @@ AROPGMLobby::AROPGMLobby()
 
     /* 호텔에서는 장비를 바꾸거나 재화를 쓸 때마다 저장한다 */
     GetPlayerSaveComponent()->SetSaveOnChange(true);
+
+    /* 처음 접속해 호텔에 들어올 때도 도착 연출로 나타난다 */
+    bPlayArrivalOnLogin = true;
 }
 
 void AROPGMLobby::InitGameState()
@@ -61,24 +64,19 @@ bool AROPGMLobby::IsAcceptingNewPlayers() const
 
     /* 출발 카운트다운 중과 이동 중에는 받지 않는다 (출발 준비 단계까지는 받는다 → 들어온 사람은 고리로 오면 된다) */
     const EROPLobbyPhase Phase = LobbyGS->GetLobbyPhase();
-    return Phase != EROPLobbyPhase::AllReady && Phase != EROPLobbyPhase::Traveling;
+    return Phase != EROPLobbyPhase::AllReady && Phase != EROPLobbyPhase::Departing && Phase != EROPLobbyPhase::Traveling;
 }
 
 bool AROPGMLobby::StartExpedition()
 {
     const AROPGSLobby* LobbyGS = GetLobbyGameState();
-    if (!LobbyGS || LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Traveling)
+    if (!LobbyGS || LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Departing || LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Traveling)
     {
         return false;
     }
 
-    /* 출발 준비 중이었으면 접고 바로 이동한다 */
-    const bool bTraveling = TravelToMap(ExpeditionMap);
-    if (bTraveling)
-    {
-        GetWorldTimerManager().ClearTimer(DepartureTimerHandle);
-    }
-    return bTraveling;
+    /* 출발 준비 중이었으면 접고 바로 떠난다 */
+    return BeginDepartureMotion(ExpeditionMap);
 }
 
 #pragma region [Departure]
@@ -209,10 +207,47 @@ void AROPGMLobby::UpdateDeparture()
     const UROPTravelDestinationData* DestinationData = Departure.Stargazer ? Departure.Stargazer->GetTravelDestinations() : nullptr;
     const FROPTravelDestination* Destination = DestinationData ? DestinationData->FindDestination(Departure.DestinationId) : nullptr;
 
-    GetWorldTimerManager().ClearTimer(DepartureTimerHandle);
-    if (!Destination || !TravelToMap(Destination->Map))
+    if (!Destination || !BeginDepartureMotion(Destination->Map))
     {
-        /* 이동을 시작하지 못했다 → 평소 로비로 되돌린다 */
+        /* 출발하지 못했다 → 평소 로비로 되돌린다 */
+        StopDeparture();
+    }
+}
+
+bool AROPGMLobby::BeginDepartureMotion(const TSoftObjectPtr<UWorld>& Map)
+{
+    AROPGSLobby* LobbyGS = GetLobbyGameState();
+    if (!LobbyGS)
+    {
+        return false;
+    }
+
+    if (Map.IsNull())
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("Travel map is not set."));
+        return false;
+    }
+
+    GetWorldTimerManager().ClearTimer(DepartureTimerHandle);
+    PendingTravelMap = Map;
+    LobbyGS->SetLobbyPhase(EROPLobbyPhase::Departing);
+
+    if (DepartureMotionTime <= 0.f)
+    {
+        HandleDepartureMotionFinished();
+        return true;
+    }
+
+    StartTravelDeparture();
+    GetWorldTimerManager().SetTimer(DepartureMotionTimerHandle, this, &ThisClass::HandleDepartureMotionFinished, DepartureMotionTime, false);
+    return true;
+}
+
+void AROPGMLobby::HandleDepartureMotionFinished()
+{
+    /* 연출 중에 모두 나갔으면 이동하지 않는다. 이동하지 못하면 평소 로비로 (사라진 캐릭터는 출발 Ability가 스스로 되돌린다) */
+    if (GetNumPlayers() == 0 || !TravelToMap(PendingTravelMap))
+    {
         StopDeparture();
     }
 }
@@ -254,6 +289,8 @@ void AROPGMLobby::CountPlayersInDepartureRing(int32& OutGatheredCount, int32& Ou
 void AROPGMLobby::StopDeparture()
 {
     GetWorldTimerManager().ClearTimer(DepartureTimerHandle);
+    GetWorldTimerManager().ClearTimer(DepartureMotionTimerHandle);
+    PendingTravelMap.Reset();
 
     if (AROPGSLobby* LobbyGS = GetLobbyGameState())
     {

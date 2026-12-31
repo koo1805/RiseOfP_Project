@@ -69,6 +69,7 @@ void UROPItemSubsystem::RequestItemData(const FPrimaryAssetId& ItemId, FROPOnIte
     if (const UROPItemData* LoadedItemData = GetItemData(ItemId))
     {
         RequestedItemIds.Add(ItemId);
+        KeepItemDataLoaded(ItemId);
         OnLoaded.ExecuteIfBound(ItemId, LoadedItemData);
         return;
     }
@@ -100,6 +101,7 @@ const UROPItemData* UROPItemSubsystem::LoadItemDataSync(const FPrimaryAssetId& I
 
     if (const UROPItemData* LoadedItemData = GetItemData(ItemId))
     {
+        KeepItemDataLoaded(ItemId);
         return LoadedItemData;
     }
 
@@ -145,6 +147,19 @@ bool UROPItemSubsystem::IsRegisteredItemId(const FPrimaryAssetId& ItemId) const
 
     const UAssetManager* AssetManager = UAssetManager::GetIfInitialized();
     return AssetManager && AssetManager->GetPrimaryAssetPath(ItemId).IsValid();
+}
+
+void UROPItemSubsystem::KeepItemDataLoaded(const FPrimaryAssetId& ItemId) const
+{
+    /* 이미 잡고 있거나 로드 중 */
+    UAssetManager& AssetManager = UAssetManager::Get();
+    if (AssetManager.GetPrimaryAssetHandle(ItemId).IsValid())
+    {
+        return;
+    }
+
+    /* 메모리에 있으므로 디스크에서 다시 읽지 않고 핸들만 만든다 */
+    AssetManager.LoadPrimaryAsset(ItemId);
 }
 
 void UROPItemSubsystem::OnItemDataLoadCompleted(FPrimaryAssetId ItemId)

@@ -18,6 +18,9 @@ struct FROPPlayerSaveData
 
     /* 인벤토리 (보유 아이템, 장착 슬롯, 활성 슬롯). 내용은 인벤토리 쪽이 만들고 읽는다 */
     TSharedPtr<FJsonObject> Inventory;
+
+    /* 강화 (스탯별 강화 횟수). 비어 있으면 강화한 적 없는 플레이어. 저장할 때 비어 있으면 저장소의 값을 건드리지 않는다 */
+    TSharedPtr<FJsonObject> Growth;
 };
 
 /* 불러오기 결과. Failed를 NewPlayer로 다루면 기존 데이터를 시작 아이템으로 덮어쓰게 된다 */

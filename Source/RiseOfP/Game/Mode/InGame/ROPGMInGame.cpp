@@ -810,6 +810,19 @@ void AROPGMInGame::RevivePlayer(AROPPlayerState* PlayerState)
 
 void AROPGMInGame::OnClearReturnTimer()
 {
+    if (DepartureMotionTime <= 0.f || GetNumPlayers() == 0)
+    {
+        OnClearDepartureFinished();
+        return;
+    }
+
+    /* 이동하지 못하면 사라진 캐릭터는 출발 Ability가 스스로 되돌린다 */
+    StartTravelDeparture();
+    GetWorldTimerManager().SetTimer(ClearReturnTimerHandle, this, &ThisClass::OnClearDepartureFinished, DepartureMotionTime, false);
+}
+
+void AROPGMInGame::OnClearDepartureFinished()
+{
     if (!TravelToHotel())
     {
         ROP_LOG(LogROPGame, Error, TEXT("Clear : could not return to hotel."));

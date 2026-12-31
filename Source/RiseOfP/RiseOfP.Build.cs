@@ -22,7 +22,6 @@ public class RiseOfP : ModuleRules
             "DeveloperSettings",
             "Slate",
             "SlateCore",
-            "StructUtils",
             "AIModule",
             "MoviePlayer",
             "NavigationSystem",

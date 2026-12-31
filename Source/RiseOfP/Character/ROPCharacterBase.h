@@ -131,6 +131,9 @@ public:
     void PushHideMesh(int32 SourceId);
     void PopHideMesh(int32 SourceId);
 
+    /* 액터를 통째로 숨길 때 붙어 있는 장비 액터도 같이 숨긴다. 숨김 값은 엔진이 복제하고, 클라이언트에서도 이 함수가 불린다 */
+    virtual void SetActorHiddenInGame(bool bNewHidden) override;
+
     /**
      * 몸 메시를 복사한 분신을 만들어 몽타주를 재생한다 (원작 LAnimNotifyState_PlayCopyMeshAnimation).
      * 딸린 메시(머리카락·얼굴 등)는 분신을 따라가게 복사하고, 장비 액터의 메시도 같은 소켓에 복사해 붙인다.

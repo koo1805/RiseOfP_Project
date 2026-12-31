@@ -66,6 +66,15 @@ public:
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Fable", meta = (ClampMin = "0.0"))
     float FableGainOnPerfectGuard = 0.f;
 
+    /* 공격이 맞았을 때 가드 리게인으로 회복하는 비율 (원작 날 _guard_regain_attack_heal / 10000. 예: 장검 0.3807, 변형 대검 0.2230)
+       회복량 = 최대 가드 리게인 x 이 값 x 히트 데이터 GuardRegainHealRatio, 지금 쌓인 리게인까지만 */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard Regain", meta = (ClampMin = "0.0"))
+    float GuardRegainAttackHeal = 0.f;
+
+    /* 퍼펙트 가드에 성공했을 때 가드 리게인으로 회복하는 비율 (원작 날 _guard_regain_perfect_guard_heal / 1000. 예: 장검 0.247, 변형 대검 0.317) */
+    UPROPERTY(EditDefaultsOnly, Category = "Weapon|Guard Regain", meta = (ClampMin = "0.0"))
+    float GuardRegainPerfectGuardHeal = 0.f;
+
     /* 공격 스태미나 기준 소모량 (원작 날 _consume_stamina_point. 예: 장검 19, 변형 대검 23)
        타격의 소모량 = 히트 데이터 ConsumeStaminaPoint + 이 값 x 히트 데이터 ConsumeStaminaRatio */
     UPROPERTY(EditDefaultsOnly, Category = "Weapon|Stamina", meta = (ClampMin = "0.0"))

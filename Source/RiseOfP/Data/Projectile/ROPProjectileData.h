@@ -7,6 +7,7 @@
 
 // 전방 선언
 class UNiagaraSystem;
+class USoundBase;
 
 // 투사체 판정 시점 (직격/겹침/주기는 그 투사체를 만들 때 추가)
 UENUM(BlueprintType)
@@ -145,6 +146,39 @@ struct RISEOFP_API FROPProjectileMoveInfo
     bool IsMoving() const { return FinSpeed > 0.0f; }
 };
 
+// 대상이 공격자의 어느 쪽에 있는지에 따른 수명 (공격자 정면 기준, 한 방향 = 90도)
+USTRUCT(BlueprintType)
+struct RISEOFP_API FROPProjectileLifeTimeBySide
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
+    float Front = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
+    float Left = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
+    float Right = 1.0f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
+    float Back = 1.0f;
+
+    // 대상 쪽 각도 -> 수명 (0 = 정면, 양수 = 오른쪽, -180 ~ 180)
+    float Select(double TargetYaw) const
+    {
+        if (TargetYaw >= -45.0 && TargetYaw < 45.0)
+        {
+            return Front;
+        }
+        if (TargetYaw >= -135.0 && TargetYaw < -45.0)
+        {
+            return Left;
+        }
+        return (TargetYaw >= 45.0 && TargetYaw < 135.0) ? Right : Back;
+    }
+};
+
 //  투사체 데이터 (투사체 하나 = 에셋 하나)
 UCLASS(BlueprintType)
 class RISEOFP_API UROPProjectileData : public UDataAsset
@@ -159,6 +193,13 @@ public:
     // 수명 -> 끝나면 터짐
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
     float LifeTime = 1.0f;
+
+    // 켜면 LifeTime 대신 생성될 때 대상이 있는 방향의 수명을 사용
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life")
+    uint8 bUseLifeTimeBySide : 1 = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (EditCondition = "bUseLifeTimeBySide"))
+    FROPProjectileLifeTimeBySide LifeTimeBySide;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Move")
     FROPProjectileMoveInfo MoveInfo;
@@ -197,4 +238,23 @@ public:
     // 이펙트 User 값 (이름은 "User." 없이)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
     TMap<FName, float> EffectFloatParameters;
+
+    // 터질 때 그 자리에 한 번 재생하는 이펙트 (공격자가 죽어서 제거될 때는 재생하지 않음)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
+    TObjectPtr<UNiagaraSystem> ExplodeEffect;
+
+    // 터질 때 이펙트 User 값 (이름은 "User." 없이)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
+    TMap<FName, float> ExplodeEffectFloatParameters;
+
+    // 투사체에 붙어서 나는 소리 -> 터지거나 제거되면 꺼짐
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sound")
+    TObjectPtr<USoundBase> MoveSound;
+
+    // 터질 때 그 자리에서 한 번 나는 소리 (공격자가 죽어서 제거될 때는 재생하지 않음)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Sound")
+    TObjectPtr<USoundBase> ExplodeSound;
+
+    // 클라이언트에 보여 주거나 들려줄 것이 있는지 -> 있으면 복제
+    bool HasPresentation() const { return Effect || ExplodeEffect || MoveSound || ExplodeSound; }
 };

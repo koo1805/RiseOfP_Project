@@ -72,6 +72,9 @@ public:
 
     /* 맵 이동 시 이전 PlayerState의 레벨과 스탯을 그대로 가져온다 */
     void CopyFrom(const UROPGrowthManagerComponent* Other);
+
+    /* 저장된 강화 횟수로 레벨과 스탯을 되돌린다. Upgrades에 없는 스탯은 시작 값 */
+    void RestoreUpgrades(const TArray<FROPGrowthStatEntry>& Upgrades);
 #pragma endregion
 
 #pragma region[Query Functions]

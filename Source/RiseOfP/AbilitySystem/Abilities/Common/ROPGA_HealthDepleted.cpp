@@ -14,6 +14,7 @@
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Animation/AnimMontage.h>
 #include <AbilitySystem/Component/ROPAbilitySystemComponent.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <Player/Input/ROPInputComponent.h>
 #include <Player/Input/ROPInputConfig.h>
@@ -86,6 +87,12 @@ void UROPGA_HealthDepleted::ActivateAbility(const FGameplayAbilitySpecHandle Han
     }
 
     const bool bServer = HasAuthority(&ActivationInfo);
+
+    /* 쓰러지면 쌓인 가드 리게인을 잃는다 (몬스터는 해당 속성이 없어 아무 일도 없다) */
+    if (bServer)
+    {
+        UROPAttributeSetPlayer::ClearGuardRegain(ASC, TEXT("Downed"));
+    }
 
     /* 바로 사망 (몬스터 기본) */
     if (!bWaitForRevive)

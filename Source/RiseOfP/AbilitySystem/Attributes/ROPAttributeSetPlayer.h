@@ -66,6 +66,16 @@ public:
     UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_DodgeStaminaReduction, Category = "Attributes|Player")
     FGameplayAttributeData DodgeStaminaReduction;
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, DodgeStaminaReduction)
+
+    /* 현재 가드 리게인 (원작 GUARD_REGAIN_POINT_CURRENT). 가드로 깎인 체력만큼 쌓이고, 공격을 맞히면 이 안에서 체력을 회복한다 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_GuardRegain, Category = "Attributes|Player")
+    FGameplayAttributeData GuardRegain;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, GuardRegain)
+
+    /* 최대 가드 리게인 (원작 GUARD_REGAIN_POINT_MAX). 기본값은 DA_PlayerStats, 활력을 올리면 늘고, 회복량 계산의 기준이 된다 */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxGuardRegain, Category = "Attributes|Player")
+    FGameplayAttributeData MaxGuardRegain;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetPlayer, MaxGuardRegain)
 #pragma endregion
 
 #pragma region[Stamina]
@@ -99,6 +109,21 @@ public:
     static constexpr float DefaultMaxLegionGauge = 172.f;
 #pragma endregion
 
+#pragma region[Guard Regain]
+public:
+    /* 가드 리게인 처리 (서버). ASC에 플레이어 속성이 없으면(몬스터) 아무것도 하지 않는다. Reason은 로그용 (ROP.Debug.GuardRegain 1) */
+
+    /* 가드로 잃은 체력만큼 쌓는다. 최대 가드 리게인까지 */
+    static void AddGuardRegain(UAbilitySystemComponent* ASC, float LostHealth, const TCHAR* Reason);
+
+    /* 최대 가드 리게인 x HealRatio 만큼 체력을 회복하고, 회복한 만큼 리게인을 줄인다.
+       쌓인 리게인과 잃은 체력을 넘지 않는다. 회복한 양을 돌려준다 */
+    static float RecoverHealthFromGuardRegain(UAbilitySystemComponent* ASC, float HealRatio, const TCHAR* Reason);
+
+    /* 쌓인 리게인을 모두 버린다 (가드하지 못하고 맞음, 기절) */
+    static void ClearGuardRegain(UAbilitySystemComponent* ASC, const TCHAR* Reason);
+#pragma endregion
+
 #pragma region[Replication Notify]
 private:
     UFUNCTION()
@@ -124,5 +149,11 @@ private:
 
     UFUNCTION()
     void OnRep_DodgeStaminaReduction(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_GuardRegain(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_MaxGuardRegain(const FGameplayAttributeData& OldValue);
 #pragma endregion
 };

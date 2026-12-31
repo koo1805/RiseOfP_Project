@@ -2,6 +2,8 @@
 
 
 #include "ROPPlayerCharacter.h"
+#include <Character/Components/ROPMaterialVaryingComponent.h>
+#include <TimerManager.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <Components/CapsuleComponent.h>
 #include <Character/Components/ROPSpringArmComponent.h>
@@ -140,6 +142,59 @@ void AROPPlayerCharacter::PostInitializeComponents()
             InteractorComponent->OnInteractionTargetChanged.AddDynamic(this, &ThisClass::HandleInteractionTargetChanged);
         }
     }
+}
+
+void AROPPlayerCharacter::SetActorHiddenInGame(bool bNewHidden)
+{
+    Super::SetActorHiddenInGame(bNewHidden);
+
+    USkeletalMeshComponent* BodyMesh = GetMesh();
+    const UWorld* World = GetWorld();
+    if (!BodyMesh || !World || !World->IsGameWorld())
+    {
+        return;
+    }
+
+    /* 다시 보일 때 : 떠나는 연출이 남긴 값(다 흩어진 몸)을 되돌린다. 맵 이동에 실패해 제자리로 돌아올 때 투명한 채로 남지 않게 */
+    if (!bNewHidden)
+    {
+        if (UROPMaterialVaryingComponent* MaterialVarying = GetMaterialVaryingComponent())
+        {
+            MaterialVarying->ClearRemainingValues();
+        }
+    }
+
+    /* 서버는 ApplyServerBoneRefresh가 항상 갱신하게 해 둔다 → 바꾸지도, 되돌리지도 않는다 */
+    if (bServerBoneRefresh && GetNetMode() != NM_Client)
+    {
+        return;
+    }
+
+    if (bNewHidden)
+    {
+        World->GetTimerManager().ClearTimer(RestoreBodyAnimTickTimerHandle);
+
+        if (BodyMesh->VisibilityBasedAnimTickOption != EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones)
+        {
+            SavedBodyAnimTickOption = BodyMesh->VisibilityBasedAnimTickOption;
+            BodyMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+        }
+    }
+    else if (SavedBodyAnimTickOption.IsSet())
+    {
+        /* 다시 그려지기 시작한 뒤에 되돌린다 */
+        const float RestoreDelay = 0.5f;
+        World->GetTimerManager().SetTimer(RestoreBodyAnimTickTimerHandle, this, &ThisClass::RestoreBodyAnimTickOption, RestoreDelay, false);
+    }
+}
+
+void AROPPlayerCharacter::RestoreBodyAnimTickOption()
+{
+    if (SavedBodyAnimTickOption.IsSet() && GetMesh())
+    {
+        GetMesh()->VisibilityBasedAnimTickOption = SavedBodyAnimTickOption.GetValue();
+    }
+    SavedBodyAnimTickOption.Reset();
 }
 
 void AROPPlayerCharacter::FellOutOfWorld(const UDamageType& DmgType)

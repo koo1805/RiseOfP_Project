@@ -179,7 +179,8 @@ EROPLoadingStage UROPLoadingScreenSubsystem::EvaluateStage(float& OutWaitingRati
     if (bGameplayMap)
     {
         const APlayerController* PC = GI->GetFirstLocalPlayerController(World);
-        if (!PC || !PC->GetPawn())
+        /* 조종이 시작되기(AcknowledgePossession) 전에 닫으면 맵 도착 가림막이 깔리기 전에 맵이 보인다 */
+        if (!PC || !PC->GetPawn() || PC->AcknowledgedPawn != PC->GetPawn())
         {
             return EROPLoadingStage::Spawning;
         }
@@ -267,7 +268,8 @@ void UROPLoadingScreenSubsystem::ShowLoadingScreen()
 
 void UROPLoadingScreenSubsystem::HideLoadingScreen()
 {
-    if (LoadingSlateWidget.IsValid())
+    const bool bWasShown = LoadingSlateWidget.IsValid();
+    if (bWasShown)
     {
         UGameInstance* GI = GetGameInstance();
         if (UGameViewportClient* ViewportClient = GI ? GI->GetGameViewportClient() : nullptr)
@@ -285,6 +287,11 @@ void UROPLoadingScreenSubsystem::HideLoadingScreen()
     /* 첫 로딩 화면이 닫혔다 → 다음부터는 일반 로딩 위젯 */
     bFirstLoad = false;
     MoviePlayerWidget = nullptr;
+
+    if (bWasShown)
+    {
+        OnLoadingScreenHidden.Broadcast();
+    }
 }
 
 void UROPLoadingScreenSubsystem::HandlePreLoadMap(const FString& MapName)

@@ -3,6 +3,8 @@
 
 #include "ROPWidgetScreenFade.h"
 #include <Animation/WidgetAnimation.h>
+#include <Components/Image.h>
+#include <Materials/MaterialInstanceDynamic.h>
 #include <Engine/GameInstance.h>
 #include <MVVMGameSubsystem.h>
 #include <Types/MVVMViewModelCollection.h>
@@ -28,6 +30,13 @@ void UROPWidgetScreenFade::NativeConstruct()
         BindToAnimationFinished(Ani_Blackout_Out, FinishedEvent);
     }
 
+    if (Ani_Hide)
+    {
+        FWidgetAnimationDynamicEvent FinishedEvent;
+        FinishedEvent.BindDynamic(this, &ThisClass::HandleTravelRevealFinished);
+        BindToAnimationFinished(Ani_Hide, FinishedEvent);
+    }
+
     BindViewModel();
 }
 
@@ -42,6 +51,10 @@ void UROPWidgetScreenFade::NativeDestruct()
     if (Ani_Blackout_Out)
     {
         UnbindAllFromAnimationFinished(Ani_Blackout_Out);
+    }
+    if (Ani_Hide)
+    {
+        UnbindAllFromAnimationFinished(Ani_Hide);
     }
 
     Super::NativeDestruct();
@@ -76,9 +89,17 @@ void UROPWidgetScreenFade::BindViewModel()
             INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleMenuDimHiddenChanged));
         RefreshMenuDimHidden();
 
+        FadeViewModel->AddFieldValueChangedDelegate(UROPViewModelScreenFade::FFieldNotificationClassDescriptor::bTravelCover,
+            INotifyFieldValueChanged::FFieldValueChangedDelegate::CreateUObject(this, &ThisClass::HandleTravelCoverChanged));
+
         if (FadeViewModel->GetBlackout())
         {
             ApplyBlackout(true);
+        }
+
+        if (FadeViewModel->GetTravelCover())
+        {
+            ApplyTravelCover(true);
         }
     }
 
@@ -159,8 +180,8 @@ void UROPWidgetScreenFade::ApplyBackdrop(bool bActive)
             StopAnimation(Ani_MenuDim_Out);
         }
 
-        /* 화면 암전 중이면 그대로 둔다 */
-        if (!bBlackoutApplied)
+        /* 화면 암전 중이거나 맵 도착 가림막이 있으면 그대로 둔다 */
+        if (!bBlackoutApplied && !bTravelCoverApplied && !bTravelRevealPlaying)
         {
             SetVisibility(ESlateVisibility::Collapsed);
         }
@@ -248,11 +269,76 @@ void UROPWidgetScreenFade::HandleBlackoutOutFinished()
 {
     RefreshMenuDimHidden();
 
-    /* 다시 암전이 걸렸거나 메뉴 배경이 떠 있으면 숨기지 않는다 */
-    if (bBlackoutApplied || bBackdropApplied)
+    /* 다시 암전이 걸렸거나 메뉴 배경, 맵 도착 가림막이 있으면 숨기지 않는다 */
+    if (bBlackoutApplied || bBackdropApplied || bTravelCoverApplied || bTravelRevealPlaying)
     {
         return;
     }
 
     SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void UROPWidgetScreenFade::HandleTravelCoverChanged(UObject* Object, UE::FieldNotification::FFieldId FieldId)
+{
+    ApplyTravelCover(FadeViewModel && FadeViewModel->GetTravelCover());
+}
+
+void UROPWidgetScreenFade::ApplyTravelCover(bool bActive)
+{
+    if (bTravelCoverApplied == bActive)
+    {
+        return;
+    }
+    bTravelCoverApplied = bActive;
+
+    if (bActive)
+    {
+        /* 로딩 화면 뒤에 깔아 두는 검은 화면. 어두워지는 과정은 보이지 않으므로 빠르게 넘긴다 */
+        SetVisibility(ESlateVisibility::HitTestInvisible);
+        if (Ani_Blackout_In)
+        {
+            PlayAnimation(Ani_Blackout_In, 0.f, 1, EUMGSequencePlayMode::Forward, 20.f);
+        }
+        return;
+    }
+
+    if (Ani_Blackout_In)
+    {
+        StopAnimation(Ani_Blackout_In);
+    }
+
+    bTravelRevealPlaying = true;
+    SetBrushInverted(true);
+    if (Ani_Hide)
+    {
+        PlayAnimation(Ani_Hide, TravelRevealStartTime, 1, EUMGSequencePlayMode::Forward, TravelRevealSpeed);
+    }
+    else
+    {
+        HandleTravelRevealFinished();
+    }
+}
+
+void UROPWidgetScreenFade::HandleTravelRevealFinished()
+{
+    if (!bTravelRevealPlaying)
+    {
+        return;
+    }
+    bTravelRevealPlaying = false;
+    SetBrushInverted(false);
+
+    if (!bBlackoutApplied && !bBackdropApplied && !bTravelCoverApplied)
+    {
+        SetVisibility(ESlateVisibility::Collapsed);
+    }
+}
+
+void UROPWidgetScreenFade::SetBrushInverted(bool bInverted)
+{
+    /* 위젯 애니메이션이 움직이는 것과 같은 동적 머티리얼이다 (없으면 만들어 이미지에 넣는다) */
+    if (UMaterialInstanceDynamic* BrushMaterial = D_Black_Center ? D_Black_Center->GetDynamicMaterial() : nullptr)
+    {
+        BrushMaterial->SetScalarParameterValue(TEXT("Invert_Opacity (not original)"), bInverted ? 1.f : 0.f);
+    }
 }

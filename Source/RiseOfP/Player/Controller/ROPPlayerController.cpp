@@ -3,6 +3,8 @@
 
 #include "ROPPlayerController.h"
 #include <Game/Instance/ROPGameInstance.h>
+#include <Game/Instance/ROPLoadingScreenSubsystem.h>
+#include <TimerManager.h>
 #include <AbilitySystemInterface.h>
 #include <Camera/ROPPlayerCameraManager.h>
 #include <GameFramework/PlayerState.h>
@@ -209,6 +211,15 @@ void AROPPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
         DamageAppliedHandle.Reset();
     }
 
+    if (LoadingScreenHiddenHandle.IsValid())
+    {
+        if (UROPLoadingScreenSubsystem* LoadingScreen = UGameInstance::GetSubsystem<UROPLoadingScreenSubsystem>(GetGameInstance()))
+        {
+            LoadingScreen->OnLoadingScreenHidden.Remove(LoadingScreenHiddenHandle);
+        }
+        LoadingScreenHiddenHandle.Reset();
+    }
+
     Super::EndPlay(EndPlayReason);
 }
 
@@ -256,6 +267,149 @@ void AROPPlayerController::ClientNotifyDamageDealt_Implementation(AActor* Target
     {
         HeadTag->AddDealtDamage(Damage);
     }
+}
+#pragma endregion
+
+#pragma region [Travel Arrival]
+void AROPPlayerController::PrepareTravelArrival(APawn* ArrivingPawn)
+{
+    if (!HasAuthority() || !ArrivingPawn)
+    {
+        return;
+    }
+
+    /* 숨김 값은 엔진이 복제한다. 클라이언트는 숨겨진 캐릭터를 받으면 도착 중으로 본다 */
+    ArrivingPawn->SetActorHiddenInGame(true);
+    bAwaitingArrival = true;
+    GetWorldTimerManager().SetTimer(ArrivalTimerHandle, this, &ThisClass::StartArrivalMotion, FMath::Max(ArrivalTimeout, 0.1f), false);
+}
+
+void AROPPlayerController::AcknowledgePossession(APawn* P)
+{
+    Super::AcknowledgePossession(P);
+
+    if (IsLocalController() && P && P->IsHidden() && !bTravelArriving)
+    {
+        BeginTravelArrival();
+    }
+}
+
+void AROPPlayerController::BeginTravelArrival()
+{
+    ROP_LOG(LogROPPlayer, Log, TEXT("Travel arrival : begin (Pawn[%s])"), *GetNameSafe(GetPawn()));
+
+    bTravelArriving = true;
+    bTravelCovered = true;
+    DisableInput(this);
+    RefreshHUDTravelArrival();
+
+    UROPLoadingScreenSubsystem* LoadingScreen = UGameInstance::GetSubsystem<UROPLoadingScreenSubsystem>(GetGameInstance());
+    if (LoadingScreen && LoadingScreen->IsLoadingScreenShown())
+    {
+        LoadingScreenHiddenHandle = LoadingScreen->OnLoadingScreenHidden.AddUObject(this, &ThisClass::HandleLoadingScreenHidden);
+    }
+    else
+    {
+        HandleLoadingScreenHidden();
+    }
+}
+
+void AROPPlayerController::HandleLoadingScreenHidden()
+{
+    if (UROPLoadingScreenSubsystem* LoadingScreen = UGameInstance::GetSubsystem<UROPLoadingScreenSubsystem>(GetGameInstance()))
+    {
+        LoadingScreen->OnLoadingScreenHidden.Remove(LoadingScreenHiddenHandle);
+    }
+    LoadingScreenHiddenHandle.Reset();
+
+    if (!bTravelCovered)
+    {
+        return;
+    }
+
+    ROP_LOG(LogROPPlayer, Log, TEXT("Travel arrival : loading screen closed"));
+
+    /* 가림막을 걷는다. 캐릭터는 아직 없다 */
+    bTravelCovered = false;
+    RefreshHUDTravelArrival();
+
+    /* 이미 등장했으면(서버가 기다리다 먼저 시작한 경우) 알릴 필요가 없다 */
+    if (bTravelArriving)
+    {
+        FTimerHandle DelayHandle;
+        GetWorldTimerManager().SetTimer(DelayHandle, this, &ThisClass::RequestArrivalMotion, FMath::Max(ArrivalMotionDelay, 0.01f), false);
+    }
+}
+
+void AROPPlayerController::RequestArrivalMotion()
+{
+    if (bTravelArriving)
+    {
+        ServerNotifyArrivalReady();
+    }
+}
+
+void AROPPlayerController::FinishTravelArrival()
+{
+    if (!bTravelArriving)
+    {
+        return;
+    }
+
+    bTravelArriving = false;
+    EnableInput(this);
+    RefreshHUDTravelArrival();
+}
+
+void AROPPlayerController::RefreshHUDTravelArrival() const
+{
+    if (AROPHUD* ROPHUD = GetHUD<AROPHUD>())
+    {
+        ROPHUD->RefreshTravelArrival();
+    }
+}
+
+void AROPPlayerController::ServerNotifyArrivalReady_Implementation()
+{
+    StartArrivalMotion();
+}
+
+void AROPPlayerController::StartArrivalMotion()
+{
+    if (!bAwaitingArrival)
+    {
+        return;
+    }
+    bAwaitingArrival = false;
+    GetWorldTimerManager().ClearTimer(ArrivalTimerHandle);
+
+    APawn* ArrivingPawn = GetPawn();
+    if (!ArrivingPawn)
+    {
+        return;
+    }
+
+    FGameplayEventData EventData;
+    EventData.EventTag = ROPGameplayTags::Event_Character_Travel_Arrive;
+    EventData.Instigator = ArrivingPawn;
+    EventData.Target = ArrivingPawn;
+    UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(ArrivingPawn, EventData.EventTag, EventData);
+
+    const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(ArrivingPawn);
+    const bool bStarted = ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Travel);
+    ROP_LOG(LogROPPlayer, Log, TEXT("Travel arrival : motion %s (Pawn[%s])"), bStarted ? TEXT("started") : TEXT("NOT started, show directly"), *GetNameSafe(ArrivingPawn));
+
+    /* 도착 Ability가 없거나 발동하지 못했으면 숨은 채로 남지 않게 바로 보여 준다 */
+    if (!bStarted)
+    {
+        ArrivingPawn->SetActorHiddenInGame(false);
+        ClientCancelTravelArrival();
+    }
+}
+
+void AROPPlayerController::ClientCancelTravelArrival_Implementation()
+{
+    FinishTravelArrival();
 }
 #pragma endregion
 

@@ -87,7 +87,7 @@ FGameplayTag AROPStargazer::GetInteractionEventTag(const AActor* Interactor) con
     /* 호텔 로비 : 출발 준비·이동 중에는 평소처럼 쓸 수 없다 */
     if (const AROPGSLobby* LobbyGS = BoundLobbyGameState.Get())
     {
-        if (LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Traveling)
+        if (LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Departing || LobbyGS->GetLobbyPhase() == EROPLobbyPhase::Traveling)
         {
             return FGameplayTag::EmptyTag;
         }

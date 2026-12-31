@@ -64,7 +64,7 @@ protected:
     /* 입력 구간이 열림. 차지 구간이면 차지 취소를 검사하고, 기억해 둔 입력의 적용 구간이면 넘긴다 */
     virtual void OnInputWindowOpened(const FGameplayTag& WindowTag) override;
 
-    /* 데미지가 들어간 타격 (서버) : 페이블 충전 */
+    /* 데미지가 들어간 타격 (서버) : 페이블 충전, 가드 리게인 회복 */
     virtual void OnHitDamageApplied(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) override;
 
     /* 차지 구간에서 차지를 계속할지 (false면 차지 연결로 넘어간다). 기본 : 그 연결의 입력 키가 눌려 있으면 계속 */
@@ -77,6 +77,9 @@ private:
      *  - 적용 : 공격자 자신에게 FableGainEffectClass (SetByCaller Data.Fable.Gain)
      */
     void ApplyFableGainOnHit(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow);
+
+    /* 쌓인 가드 리게인으로 체력 회복 : 최대 가드 리게인 x 든 무기의 GuardRegainAttackHeal x 히트 데이터 GuardRegainHealRatio (0이면 회복 안 함) */
+    void RecoverGuardRegainOnHit(const FROPSkillHitRow* SkillHitRow);
 
 protected:
     /* 근접 타격 한 번으로 사라지는 버프 (State.Buff.ConsumeOnMeleeHit) 를 지운다. 타격 직후 서버에서 */

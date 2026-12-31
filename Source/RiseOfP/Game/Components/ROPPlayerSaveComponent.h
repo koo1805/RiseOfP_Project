@@ -15,7 +15,7 @@ class UROPPlayerDataSubsystem;
  * 시작 인벤토리는 여기서 한 번만 구성한다.
  *  - 접속   : PreLoginAsync에서 불러오기 → InitNewPlayer에서 저장된 데이터 또는 초기 아이템
  *  - 맵 이동 : 이전 PlayerState에서 넘어온 것을 그대로 쓴다 (비어 있으면 비정상 → 초기 아이템)
- * 저장 시점 : 맵을 떠날 때(출발, 호텔 복귀), 접속 종료, 서버 종료, 로비에서 인벤토리나 재화가 바뀐 뒤
+ * 저장 시점 : 맵을 떠날 때(출발, 호텔 복귀), 접속 종료, 서버 종료, 로비에서 인벤토리, 재화, 강화가 바뀐 뒤
  *
  * 저장할 수 있는 플레이어만 AROPPlayerState::GetSavePlayerId()가 있다. 불러오기에 실패하면 비워 두어 기존 데이터를 덮어쓰지 않는다.
  */
@@ -29,7 +29,7 @@ public:
 
 #pragma region[Member Functions]
 public:
-    /* 로비 : 플레이 중 인벤토리나 재화가 바뀌면 잠시 뒤 저장한다 (맵 안에서는 떠날 때만 저장) */
+    /* 로비 : 플레이 중 인벤토리, 재화, 강화가 바뀌면 잠시 뒤 저장한다 (맵 안에서는 떠날 때만 저장) */
     void SetSaveOnChange(bool bEnable) { bSaveOnChange = bEnable; }
 
     /*
@@ -66,7 +66,7 @@ private:
     /* 같은 ID로 접속해 있는 다른 PlayerState. 없으면 nullptr */
     AROPPlayerState* FindConnectedPlayer(const FString& SavePlayerId, const AROPPlayerState* Excluding) const;
 
-    /* 인벤토리와 재화 변경 구독 (로비) */
+    /* 인벤토리, 재화, 강화 변경 구독 (로비) */
     void WatchChanges(AROPPlayerState* PlayerState);
 
     /* 바뀐 플레이어로 표시하고, 모아서 저장할 타이머를 건다 */

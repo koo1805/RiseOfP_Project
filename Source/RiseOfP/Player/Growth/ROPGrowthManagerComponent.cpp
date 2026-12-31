@@ -218,6 +218,35 @@ void UROPGrowthManagerComponent::CopyFrom(const UROPGrowthManagerComponent* Othe
     NotifyGrowthChanged();
 }
 
+void UROPGrowthManagerComponent::RestoreUpgrades(const TArray<FROPGrowthStatEntry>& Upgrades)
+{
+    if (!HasServerAuthority() || !GrowthData)
+    {
+        ROP_SUBLOG(LogROPPlayer, Error, TEXT("Growth not restored : GrowthData is missing"));
+        return;
+    }
+
+    FROPGrowthState NewState;
+    NewState.Level = GrowthData->InitialLevel;
+    NewState.Stats = GrowthData->InitialStats;
+    for (FROPGrowthStatEntry& Stat : NewState.Stats)
+    {
+        const int32 MaxCount = FMath::Max(0, GrowthData->MaxStatValue - Stat.Value);
+        const int32 Count = FMath::Clamp(UROPGrowthData::FindStatValue(Upgrades, Stat.StatTag), 0, MaxCount);
+        Stat.Value += Count;
+        NewState.Level += Count;
+    }
+    GrowthState = MoveTemp(NewState);
+
+    /* CopyFrom과 같다 : 접속할 때는 아직 강화 GE가 없고, ApplyInitialAbilitySet에서 적용된다 */
+    if (GrowthEffectHandle.IsValid())
+    {
+        RefreshGrowthEffect();
+    }
+
+    NotifyGrowthChanged();
+}
+
 int32 UROPGrowthManagerComponent::GetStat(FGameplayTag StatTag) const
 {
     return UROPGrowthData::FindStatValue(GrowthState.Stats, StatTag);

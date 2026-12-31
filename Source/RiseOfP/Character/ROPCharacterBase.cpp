@@ -160,6 +160,16 @@ void AROPCharacterBase::PushHideMesh(int32 SourceId)
     RefreshMeshHidden();
 }
 
+void AROPCharacterBase::SetActorHiddenInGame(bool bNewHidden)
+{
+    Super::SetActorHiddenInGame(bNewHidden);
+
+    if (EquipmentActorComponent)
+    {
+        EquipmentActorComponent->RefreshEquipmentActorsHidden();
+    }
+}
+
 void AROPCharacterBase::PopHideMesh(int32 SourceId)
 {
     if (HideMeshSources.RemoveSingle(SourceId) > 0)

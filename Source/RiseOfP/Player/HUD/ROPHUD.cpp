@@ -37,6 +37,7 @@
 #include <Player/Controller/ROPPlayerController.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Input/ROPInputComponent.h>
@@ -132,6 +133,9 @@ void AROPHUD::BeginPlay()
         /* 파티원 : GameState의 플레이어 추가·제거를 구독 */
         BindPartyGameState(World->GetGameState());
     }
+
+    /* 맵에 도착하는 중이면 (컨트롤러가 HUD보다 먼저 안 경우) 가림막을 바로 깐다 */
+    RefreshTravelArrival();
 }
 
 void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -346,6 +350,8 @@ void AROPHUD::BindBoss(AROPMonsterBase* NewBoss)
                 .AddUObject(this, &ThisClass::HandleBossHealthChanged);
             BossMaxHealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute())
                 .AddUObject(this, &ThisClass::HandleBossHealthChanged);
+            BossHealthRegainChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetMonster::GetHealthRegainAttribute())
+                .AddUObject(this, &ThisClass::HandleBossHealthChanged);
         }
 
         RefreshBossHealth();
@@ -366,12 +372,14 @@ void AROPHUD::UnbindBoss()
     {
         ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute()).Remove(BossHealthChangedHandle);
         ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute()).Remove(BossMaxHealthChangedHandle);
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetMonster::GetHealthRegainAttribute()).Remove(BossHealthRegainChangedHandle);
     }
 
     BoundBoss.Reset();
     BoundBossAbilitySystemComponent.Reset();
     BossHealthChangedHandle.Reset();
     BossMaxHealthChangedHandle.Reset();
+    BossHealthRegainChangedHandle.Reset();
 }
 
 bool AROPHUD::NotifyBossDamageDealt(AActor* Target, float Damage)
@@ -417,6 +425,7 @@ void AROPHUD::RefreshBossHealth()
     /* Max 먼저 (비율이 잠깐 1을 넘지 않게) */
     BossStatusViewModel->SetMaxHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetMaxHealthAttribute()));
     BossStatusViewModel->SetHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()));
+    BossStatusViewModel->SetHealthRegain(ASC->GetNumericAttribute(UROPAttributeSetMonster::GetHealthRegainAttribute()));
 }
 
 void AROPHUD::RefreshBossStatusVisible()
@@ -1452,6 +1461,7 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
 
     Bind(UROPAttributeSetCommon::GetHealthAttribute(), &ThisClass::OnHealthChanged);
     Bind(UROPAttributeSetCommon::GetMaxHealthAttribute(), &ThisClass::OnMaxHealthChanged);
+    Bind(UROPAttributeSetPlayer::GetGuardRegainAttribute(), &ThisClass::OnGuardRegainChanged);
     Bind(UROPAttributeSetPlayer::GetStaminaAttribute(), &ThisClass::OnStaminaChanged);
     Bind(UROPAttributeSetPlayer::GetMaxStaminaAttribute(), &ThisClass::OnMaxStaminaChanged);
     Bind(UROPAttributeSetPlayer::GetFableAttribute(), &ThisClass::OnFableChanged);
@@ -1470,11 +1480,16 @@ void AROPHUD::BindAbilitySystem(UAbilitySystemComponent* ASC)
         .AddUObject(this, &ThisClass::OnDownedOrDeadTagChanged);
     DeadTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved)
         .AddUObject(this, &ThisClass::OnDownedOrDeadTagChanged);
+
+    /* 맵 이동 연출 중 HUD 숨김 */
+    TravelTagHandle = ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Travel, EGameplayTagEventType::NewOrRemoved)
+        .AddUObject(this, &ThisClass::OnTravelTagChanged);
     RefreshHUDHidden();
 
     /* 현재 값으로 한 번 채움 (Max 먼저) */
     PlayerStatusViewModel->SetMaxHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetMaxHealthAttribute()));
     PlayerStatusViewModel->SetHealth(ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()));
+    PlayerStatusViewModel->SetGuardRegain(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetGuardRegainAttribute()));
     PlayerStatusViewModel->SetMaxStamina(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxStaminaAttribute()));
     PlayerStatusViewModel->SetStamina(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()));
     PlayerStatusViewModel->SetMaxFable(ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetMaxFableAttribute()));
@@ -1496,12 +1511,14 @@ void AROPHUD::UnbindAbilitySystem()
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed_BeingRevived, EGameplayTagEventType::NewOrRemoved).Remove(BeingRevivedTagHandle);
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Downed, EGameplayTagEventType::NewOrRemoved).Remove(DownedTagHandle);
         ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved).Remove(DeadTagHandle);
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Reaction_Travel, EGameplayTagEventType::NewOrRemoved).Remove(TravelTagHandle);
     }
 
     DownedSettledTagHandle.Reset();
     BeingRevivedTagHandle.Reset();
     DownedTagHandle.Reset();
     DeadTagHandle.Reset();
+    TravelTagHandle.Reset();
     AttributeChangeHandles.Reset();
     BoundASC.Reset();
 }
@@ -1514,6 +1531,11 @@ void AROPHUD::OnHealthChanged(const FOnAttributeChangeData& Data)
 void AROPHUD::OnMaxHealthChanged(const FOnAttributeChangeData& Data)
 {
     PlayerStatusViewModel->SetMaxHealth(Data.NewValue);
+}
+
+void AROPHUD::OnGuardRegainChanged(const FOnAttributeChangeData& Data)
+{
+    PlayerStatusViewModel->SetGuardRegain(Data.NewValue);
 }
 
 void AROPHUD::OnStaminaChanged(const FOnAttributeChangeData& Data)
@@ -1562,6 +1584,30 @@ void AROPHUD::OnDownedOrDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
     RefreshHUDHidden();
 }
 
+void AROPHUD::OnTravelTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+    /* 출발이 시작됐는데 메뉴나 장비 창이 떠 있으면 전부 닫는다 (맨 아래 화면을 닫으면 그 위도 같이 닫힌다) */
+    if (NewCount > 0 && OpenUIScreens.Num() > 0)
+    {
+        PopUIScreen(OpenUIScreens[0]);
+    }
+
+    RefreshHUDHidden();
+    RefreshInteractionViewModel();
+}
+
+void AROPHUD::RefreshTravelArrival()
+{
+    const AROPPlayerController* ROPPC = Cast<AROPPlayerController>(GetOwningPlayerController());
+    if (ScreenFadeViewModel)
+    {
+        ScreenFadeViewModel->SetTravelCover(ROPPC && ROPPC->IsTravelCovered());
+    }
+
+    RefreshHUDHidden();
+    RefreshInteractionViewModel();
+}
+
 void AROPHUD::RefreshHUDHidden()
 {
     const UAbilitySystemComponent* ASC = BoundASC.Get();
@@ -1570,7 +1616,11 @@ void AROPHUD::RefreshHUDHidden()
     /* 처치 알림이 나오는 동안과 내 캐릭터를 크게 보여 주는 화면(장비 창, 리전 암)에서는 전부 숨긴다 (원작 화면).
        기절·사망·메뉴는 HUD 구역만 숨긴다 (파티원·소생 게이지는 남긴다) */
     const bool bKillAlertPlaying = AlertKillViewModel && AlertKillViewModel->GetPlaying();
-    const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen() || bKillAlertPlaying;
+    /* 맵 이동 연출 : 출발해서 이동할 때까지, 도착해서 일어설 때까지 전부 숨긴다 */
+    const AROPPlayerController* ROPPC = Cast<AROPPlayerController>(GetOwningPlayerController());
+    const bool bTraveling = (ROPPC && ROPPC->IsTravelArriving()) || (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Travel));
+
+    const bool bShouldHide = bDownedOrDead || IsAnyUIScreenOpen() || bKillAlertPlaying || bTraveling;
     bHUDHidden = bShouldHide;
 
     if (HUDVisibilityViewModel)
@@ -1581,7 +1631,7 @@ void AROPHUD::RefreshHUDHidden()
             HiddenFlags |= EROPHUDHiddenFlags::Regions;
         }
 
-        if (bKillAlertPlaying || GetWantedCharacterRoomView() != EROPCharacterRoomView::None)
+        if (bKillAlertPlaying || bTraveling || GetWantedCharacterRoomView() != EROPCharacterRoomView::None)
         {
             HiddenFlags |= EROPHUDHiddenFlags::Extra;
         }
@@ -1663,7 +1713,9 @@ void AROPHUD::RefreshInteractionViewModel()
 
     const UROPInteractorComponent* Interactor = BoundInteractor.Get();
     /* 화면을 덮는 UI(목록 메뉴, 이동 화면)가 떠 있는 동안에는 안내를 숨긴다 */
-    const bool bHasTarget = !IsAnyUIScreenOpen() && Interactor && Interactor->GetCurrentTarget();
+    const AROPPlayerController* ROPPC = Cast<AROPPlayerController>(GetOwningPlayerController());
+    const bool bTraveling = (ROPPC && ROPPC->IsTravelArriving()) || (ASC && ASC->HasMatchingGameplayTag(ROPGameplayTags::State_Reaction_Travel));
+    const bool bHasTarget = !IsAnyUIScreenOpen() && !bTraveling && Interactor && Interactor->GetCurrentTarget();
 
     /* 문구 : 이벤트 태그로 표에서 찾고 {Name}에 대상 이름을 넣은 뒤 스타일을 씌운다 */
     FText Text = FText::GetEmpty();

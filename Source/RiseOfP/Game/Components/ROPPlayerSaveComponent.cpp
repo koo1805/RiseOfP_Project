@@ -14,6 +14,7 @@
 #include <Game/Session/ROPEOSIdToken.h>
 #include <Item/Components/ROPInventoryManagerComponent.h>
 #include <Player/Currency/ROPCurrencyManagerComponent.h>
+#include <Player/Growth/ROPGrowthManagerComponent.h>
 #include <Player/State/ROPPlayerState.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
@@ -314,6 +315,11 @@ void UROPPlayerSaveComponent::WatchChanges(AROPPlayerState* PlayerState)
     {
         MarkChanged(WeakPlayerState);
     });
+
+    if (UROPGrowthManagerComponent* GrowthManagerComponent = PlayerState->GetGrowthManagerComponent())
+    {
+        GrowthManagerComponent->OnGrowthChanged.AddWeakLambda(this, [this, WeakPlayerState]() { MarkChanged(WeakPlayerState); });
+    }
 
     if (UROPCurrencyManagerComponent* CurrencyManagerComponent = PlayerState->GetCurrencyManagerComponent())
     {

@@ -45,4 +45,7 @@ public:
      * 안내 문구는 HUD가 이벤트 태그로 정하고(AROPHUD::InteractionTexts), 문구의 {Name} 자리에 이 이름을 넣는다.
      */
     virtual FText GetInteractionDisplayName() const { return FText::GetEmpty(); }
+    
+    /* 플레이어의 위치에 따라 가능 여부가 바뀌는 대상인지. true면 범위 안에 있는 동안 계속 다시 검사한다 */
+    virtual bool NeedsContinuousCheck() const { return false; }
 };

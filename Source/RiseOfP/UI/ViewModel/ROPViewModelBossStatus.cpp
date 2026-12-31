@@ -25,6 +25,11 @@ void UROPViewModelBossStatus::SetHealth(float NewValue)
     }
 }
 
+void UROPViewModelBossStatus::SetHealthRegain(float NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(HealthRegain, NewValue);
+}
+
 void UROPViewModelBossStatus::SetMaxHealth(float NewValue)
 {
     if (UE_MVVM_SET_PROPERTY_VALUE(MaxHealth, NewValue))

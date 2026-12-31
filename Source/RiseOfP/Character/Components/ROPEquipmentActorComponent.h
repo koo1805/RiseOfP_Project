@@ -129,6 +129,9 @@ public:
     /* 장비 종류의 액터가 이 머신에서 숨김 상태인지 */
     bool IsEquipmentActorHidden(const FGameplayTag& SlotTag) const;
 
+    /* 모든 장비 액터의 숨김 상태를 다시 맞춘다 (소유 캐릭터 액터가 통째로 숨겨지거나 다시 보일 때) */
+    void RefreshEquipmentActorsHidden() const;
+
     /*
      * 조작 중인 클라이언트 전용 : 곧 이 아이템으로 바뀔 것이라고 미리 알려 둔다 (복제하지 않는다).
      * 서버의 교체가 도착할 때까지, 그 종류에 붙어 있는 이전 장비 액터를 숨긴다.
@@ -162,7 +165,7 @@ private:
     /* 무기를 넣거나 꺼낸 상태를 붙어 있는 액터에 적용하고 알린다 */
     void HandleWeaponSheathedChanged();
 
-    /* 이 머신의 숨김 상태(무기를 넣은 상태 + 로컬 숨김 요청 + 서버의 보이기 대기 표시)를 장비 액터에 적용 */
+    /* 이 머신의 숨김 상태(소유 캐릭터 숨김 + 무기를 넣은 상태 + 로컬 숨김 요청 + 서버의 보이기 대기 표시)를 장비 액터에 적용 */
     void ApplyEquipmentActorHidden(const FROPEquipmentActorEntry& Entry) const;
 
     /* 소유 캐릭터가 이 머신에서 조작 중인지 */

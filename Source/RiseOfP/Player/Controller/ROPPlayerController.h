@@ -63,6 +63,64 @@ private:
     virtual void ClientWasKicked_Implementation(const FText& KickReason) override;
 #pragma endregion
 
+#pragma region [Travel Arrival]
+    /*
+     * 맵 이동으로 도착했을 때의 등장 순서
+     *  1. 서버 : 게임모드가 캐릭터를 숨긴 채로 스폰한다 (PrepareTravelArrival)
+     *  2. 클라이언트 : 숨겨진 캐릭터를 조종하게 되면 입력을 막고 로딩 화면 뒤에 검은 가림막을 깐다
+     *  3. 클라이언트 : 로딩 화면이 닫히면 가림막을 걷고(붓 자국), ArrivalMotionDelay 뒤에 서버에 알린다
+     *  4. 서버 : 도착 Ability를 발동한다 (나타나며 일어섬). 알림이 ArrivalTimeout 안에 오지 않아도 발동한다
+     *  5. 클라이언트 : Ability가 시작되면 입력 막기를 Ability에 넘긴다 (FinishTravelArrival)
+     */
+public:
+    /* 서버 : 이 캐릭터를 숨기고 도착 알림을 기다린다 (조종을 시작하기 전) */
+    void PrepareTravelArrival(APawn* ArrivingPawn);
+
+    /* 클라이언트 : 등장이 시작됐다 → 입력을 돌려준다 (이후의 이동·행동 막기는 Ability가 한다) */
+    void FinishTravelArrival();
+
+    /* 클라이언트 : 도착했지만 아직 등장하지 않았다 / 검은 가림막이 깔려 있다 */
+    bool IsTravelArriving() const { return bTravelArriving; }
+    bool IsTravelCovered() const { return bTravelCovered; }
+
+private:
+    virtual void AcknowledgePossession(APawn* P) override;
+
+    void BeginTravelArrival();
+    void HandleLoadingScreenHidden();
+    void RequestArrivalMotion();
+    void RefreshHUDTravelArrival() const;
+
+    UFUNCTION(Server, Reliable)
+    void ServerNotifyArrivalReady();
+
+    /* 도착 Ability를 발동하지 못했다 → 연출 없이 입력을 돌려준다 */
+    UFUNCTION(Client, Reliable)
+    void ClientCancelTravelArrival();
+
+    /* 서버 : 도착 Ability를 발동한다 (한 번만) */
+    void StartArrivalMotion();
+
+private:
+    /* 가림막이 걷히기 시작한 뒤 등장까지의 시간(초). 원작 영상에서 로딩 화면이 닫힌 뒤 약 2.5초 */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Travel", meta = (ClampMin = "0.0"))
+    float ArrivalMotionDelay = 2.f;
+
+    /* 서버가 클라이언트의 도착 알림을 기다리는 최대 시간(초) */
+    UPROPERTY(EditDefaultsOnly, Category = "ROP|Travel", meta = (ClampMin = "0.0"))
+    float ArrivalTimeout = 15.f;
+
+    FTimerHandle ArrivalTimerHandle;
+    FDelegateHandle LoadingScreenHiddenHandle;
+
+    /* 서버 */
+    bool bAwaitingArrival = false;
+
+    /* 클라이언트 */
+    bool bTravelArriving = false;
+    bool bTravelCovered = false;
+#pragma endregion
+
 #pragma region [Target Lock]
 private:
     /* 조종 중인 폰의 타겟잠금 컴포넌트 (없으면 nullptr) */

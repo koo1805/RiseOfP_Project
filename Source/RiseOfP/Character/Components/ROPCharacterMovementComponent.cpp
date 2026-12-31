@@ -1769,7 +1769,10 @@ bool UROPCharacterMovementComponent::ServerExceedsAllowablePositionError(float C
     /* 보스방 입장도 서버가 먼저 몽타주(통과 = 루트 모션)를 시작한다 (UROPGA_BossEntryWalk, ServerInitiated) */
     const bool bBossEntryMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_BossEntry);
 
-    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp) || bHitReactMotion || bBossEntryMotion;
+    /* 맵 이동 연출도 서버가 먼저 이동을 멈추고 몽타주를 시작한다 (UROPGA_TravelMotionBase, ServerInitiated) */
+    const bool bTravelMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_Travel);
+
+    const bool bServerDrivenMotion = HasOwnerGameplayTag(ROPGameplayTags::State_Downed) || HasOwnerGameplayTag(ROPGameplayTags::State_Reaction_GettingUp) || bHitReactMotion || bBossEntryMotion || bTravelMotion;
     if (bServerDrivenMotion)
     {
         LastServerDrivenMotionTime = Now;

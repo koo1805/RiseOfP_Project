@@ -62,6 +62,28 @@ private:
     virtual void PostSeamlessTravel() override;
     virtual void StartToLeaveMap() override;
 
+#pragma region [Travel Motion]
+protected:
+    /* 접속 중인 모든 플레이어의 캐릭터에게 맵을 떠나는 연출(앉으며 사라짐)을 시작시킨다. 맵 이동은 부른 쪽이 연출 시간 뒤에 한다 */
+    void StartTravelDeparture() const;
+
+    /* 떠나는 연출을 시작한 뒤 맵 이동까지의 시간(초). 원작 MT_Teleport_Start를 재생하는 실제 시간. 0이면 연출 없이 바로 이동 */
+    UPROPERTY(EditDefaultsOnly, Category = "Travel", meta = (ClampMin = "0.0"))
+    float DepartureMotionTime = 4.2f;
+
+    /* 새로 접속한 플레이어도 도착 연출로 나타나게 할지 (맵 이동으로 온 플레이어는 항상 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "Travel")
+    bool bPlayArrivalOnLogin = false;
+
+private:
+    /* 맵 이동으로 온 플레이어(bPlayArrivalOnLogin이면 새로 접속한 플레이어도)의 첫 캐릭터는 숨긴 채로 스폰한다 → 그 플레이어의 로딩 화면이 닫히면 도착 연출로 나타난다
+       (그 밖의 플레이어는 평소처럼 바로 보인다) */
+    virtual APawn* SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform) override;
+
+    /* 도착 연출로 나타날, 아직 캐릭터가 없는 플레이어 */
+    TSet<TWeakObjectPtr<AController>> ArrivingPlayers;
+#pragma endregion
+
 private:
     /* 플레이어 데이터 불러오기 / 저장 시점 관리 (서버) */
     UPROPERTY(VisibleAnywhere, Category = "PlayerData")

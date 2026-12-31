@@ -424,6 +424,7 @@ void UROPGA_PlayerComboAttack::OnHitDamageApplied(const FROPHitResult& HitResult
     Super::OnHitDamageApplied(HitResult, SkillHitRow);
 
     ApplyFableGainOnHit(HitResult, SkillHitRow);
+    RecoverGuardRegainOnHit(SkillHitRow);
     ConsumeMeleeHitBuffs();
 }
 
@@ -477,6 +478,18 @@ void UROPGA_PlayerComboAttack::ApplyFableGainOnHit(const FROPHitResult& HitResul
 
     SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Fable_Gain, Gain);
     ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+void UROPGA_PlayerComboAttack::RecoverGuardRegainOnHit(const FROPSkillHitRow* SkillHitRow)
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetAvatarActorFromActorInfo());
+    if (nullptr == Weapon || nullptr == SkillHitRow)
+    {
+        return;
+    }
+
+    UROPAttributeSetPlayer::RecoverHealthFromGuardRegain(GetAbilitySystemComponentFromActorInfo(),
+        Weapon->GuardRegainAttackHeal * SkillHitRow->GuardRegainHealRatio, TEXT("Attack"));
 }
 
 float UROPGA_PlayerComboAttack::GetFableGainOnAttack() const

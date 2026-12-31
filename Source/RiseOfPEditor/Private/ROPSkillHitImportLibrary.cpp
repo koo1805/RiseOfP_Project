@@ -267,6 +267,9 @@ namespace ROPSkillHitImport
             /* Fable */
             Row.FableGainRatio = GetFloat(Src, TEXT("_attack_gain_frenzy_point_ratio")) / RatioScale;
 
+            /* Guard Regain */
+            Row.GuardRegainHealRatio = GetFloat(Src, TEXT("_guard_regain_attack_heal_ratio")) / RatioScale;
+
             /* Hit FX (which hit effect to show : level, angle, off) */
             Row.HitFxLevel = ToHitFxLevel(GetString(Src, TEXT("_hit_fx_level")));
             Row.HitFxAngle = GetFloat(Src, TEXT("_hit_fx_angle"));

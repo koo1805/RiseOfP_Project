@@ -7,6 +7,8 @@
 #include <GenericTeamAgentInterface.h>
 #include <GameplayTagContainer.h>
 #include <Character/Interface/ROPInteractableInterface.h>
+#include <Components/SkinnedMeshComponent.h>
+#include <Engine/TimerHandle.h>
 #include "ROPPlayerCharacter.generated.h"
 
 /* 전방 선언 */
@@ -63,6 +65,13 @@ public:
      */
     virtual void FellOutOfWorld(const class UDamageType& DmgType) override;
 
+    /**
+     * 숨어 있는 동안에만 몸의 뼈 자세도 갱신한다 (맵 도착 연출. 클라이언트).
+     * 평소 설정은 그려지지 않으면 뼈가 멈춰 있어서, 다시 보이는 첫 프레임에 숨기 전 자세(선 자세)가 그려진다.
+     * 몬스터 등 다른 캐릭터에는 적용하지 않는다.
+     */
+    virtual void SetActorHiddenInGame(bool bNewHidden) override;
+
 private:
     /* Pawn과 연동되는 PlayerState가 변경될때 호출, 여기서 AbilitySystem 초기화 */
     virtual void OnPlayerStateChanged(APlayerState* NewPlayerState, APlayerState* OldPlayerState) override;
@@ -112,6 +121,14 @@ private:
     UFUNCTION()
     void HandleInteractionTargetChanged(AActor* OldTarget, AActor* NewTarget);
 #pragma endregion
+
+private:
+    /* 숨는 동안 바꿔 둔 몸 메시의 갱신 설정을 원래대로 되돌린다 */
+    void RestoreBodyAnimTickOption();
+
+    /* 바꾸기 전 설정. 값이 있으면 지금 바꿔 둔 상태 */
+    TOptional<EVisibilityBasedAnimTickOption> SavedBodyAnimTickOption;
+    FTimerHandle RestoreBodyAnimTickTimerHandle;
 
 private:
     TWeakObjectPtr<UAbilitySystemComponent> CachedAbilitySystemComponent;

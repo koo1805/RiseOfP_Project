@@ -59,6 +59,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_LegionArmMachine, "Ability.Action.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_NPC, "Ability.Action.Interact.NPC");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_ItemPickup, "Ability.Action.Interact.ItemPickup");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_TreasureChest, "Ability.Action.Interact.TreasureChest");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Interact_BossGate, "Ability.Action.Interact.BossGate");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_MonsterOpening, "Ability.Action.MonsterOpening");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Action_Item, "Ability.Action.Item");
@@ -81,6 +82,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Ability_Peace, "Ability.Peace");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_BossEntry, "Ability.Reaction.BossEntry");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_BossPhaseReset, "Ability.Reaction.BossPhaseReset");
+    UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_Travel, "Ability.Reaction.Travel");
     UE_DEFINE_GAMEPLAY_TAG(Ability_Reaction_FallDamage, "Ability.Reaction.FallDamage");
 #pragma endregion
 
@@ -94,6 +96,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Sprint_Recent, "State.Sprint.Recent");
     UE_DEFINE_GAMEPLAY_TAG(State_Stamina, "State.Stamina");
     UE_DEFINE_GAMEPLAY_TAG(State_Stamina_RegenBlock, "State.Stamina.RegenBlock");
+    UE_DEFINE_GAMEPLAY_TAG(State_GuardRegain, "State.GuardRegain");
+    UE_DEFINE_GAMEPLAY_TAG(State_GuardRegain_DecayDelay, "State.GuardRegain.DecayDelay");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard, "State.Guard");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard_InputPress, "State.Guard.InputPress");
     UE_DEFINE_GAMEPLAY_TAG(State_Guard_Guarding, "State.Guard.Guarding");
@@ -113,6 +117,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Landing, "State.Reaction.Landing");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_BossEntry, "State.Reaction.BossEntry");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_BossPhaseReset, "State.Reaction.BossPhaseReset");
+    UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Travel, "State.Reaction.Travel");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_GettingUp, "State.Reaction.GettingUp");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Hit, "State.Reaction.Hit");
     UE_DEFINE_GAMEPLAY_TAG(State_Reaction_Hit_WirePulled, "State.Reaction.Hit.WirePulled");
@@ -211,6 +216,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player, "Data.Stat.Player");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player_Stamina, "Data.Stat.Player.Stamina");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player_Fable, "Data.Stat.Player.Fable");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Player_GuardRegain, "Data.Stat.Player.GuardRegain");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Monster, "Data.Stat.Monster");
     UE_DEFINE_GAMEPLAY_TAG(Data_Stat_Monster_GroggyGauge, "Data.Stat.Monster.GroggyGauge");
     UE_DEFINE_GAMEPLAY_TAG(Data_Damage, "Data.Damage");
@@ -224,6 +230,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Data_Growth_MaxStamina, "Data.Growth.MaxStamina");
     UE_DEFINE_GAMEPLAY_TAG(Data_Growth_MaxLegionGauge, "Data.Growth.MaxLegionGauge");
     UE_DEFINE_GAMEPLAY_TAG(Data_Growth_Defense, "Data.Growth.Defense");
+    UE_DEFINE_GAMEPLAY_TAG(Data_Growth_MaxGuardRegain, "Data.Growth.MaxGuardRegain");
 #pragma endregion
 
 #pragma region [Event]
@@ -247,6 +254,9 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry_Walk, "Event.Character.BossEntry.Walk");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossEntry_Follow, "Event.Character.BossEntry.Follow");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_BossPhaseReset, "Event.Character.BossPhaseReset");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Travel, "Event.Character.Travel");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Travel_Depart, "Event.Character.Travel.Depart");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Character_Travel_Arrive, "Event.Character.Travel.Arrive");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Hit, "Event.Character.Hit");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_WirePulled, "Event.Character.WirePulled");
     UE_DEFINE_GAMEPLAY_TAG(Event_Character_Downed_Settled, "Event.Character.Downed.Settled");
@@ -259,6 +269,8 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Dodge_Chain, "Event.Ability.Dodge.Chain");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Close, "Event.Ability.Stargazer.Close");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArmMachine_Exchange, "Event.Ability.LegionArmMachine.Exchange");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_NPC_StartAction, "Event.Ability.NPC.StartAction");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_NPC_EndAction, "Event.Ability.NPC.EndAction");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry, "Event.Ability.BossEntry");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WallOpen, "Event.Ability.BossEntry.WallOpen");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_BossEntry_WalkerInside, "Event.Ability.BossEntry.WalkerInside");
@@ -266,6 +278,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Stargazer_Depart, "Event.Ability.Stargazer.Depart");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item, "Event.Ability.Item");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Item_UseItem, "Event.Ability.Item.UseItem");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Ability_TreasureChest_Open, "Event.Ability.TreasureChest.Open");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_Projectile_Fire, "Event.Ability.Projectile.Fire");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_LaunchWire, "Event.Ability.LegionArm.LaunchWire");
     UE_DEFINE_GAMEPLAY_TAG(Event_Ability_LegionArm_WireFly, "Event.Ability.LegionArm.WireFly");
@@ -282,6 +295,7 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer, "Event.Interact.Stargazer");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_Stargazer_CancelDeparture, "Event.Interact.Stargazer.CancelDeparture");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_ItemPickup, "Event.Interact.ItemPickup");
+    UE_DEFINE_GAMEPLAY_TAG(Event_Interact_TreasureChest, "Event.Interact.TreasureChest");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_LegionArmMachine, "Event.Interact.LegionArmMachine");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_NPC, "Event.Interact.NPC");
     UE_DEFINE_GAMEPLAY_TAG(Event_Interact_BossGate, "Event.Interact.BossGate");

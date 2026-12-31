@@ -23,6 +23,8 @@ class RISEOFP_API AROPAIController : public AAIController
 public:
     AROPAIController();
 
+    virtual void Tick(float DeltaTime) override;
+
     UFUNCTION(BlueprintCallable, Category = AI)
     virtual void RunAI();
 
@@ -74,6 +76,29 @@ private:
     void HandleReactionTagChanged(const FGameplayTag Tag, int32 NewCount);
     void RefreshReactionSuspend();
 
+
+private:
+    /**
+     * 내비메시 밖에 멈춘 몬스터를 되돌림 (서버).
+     * 공격의 루트 모션은 내비메시를 벗어난 구석까지 갈 수 있고, 그 자리에서는 길 찾기가 계속 실패해 멈춰 선다.
+     * 싸우는 중에 동작 없이 멈춰 있으면 가장 가까운 내비 지점까지 똑바로 걸어 나온다 (순간 이동 아님, 트리는 그대로 돎)
+     */
+    void UpdateNavReturn(float DeltaTime);
+
+    // 지금 되돌릴 수 있는 상태인지 : 대상이 있고, 바닥에 서 있고, 공격 / 피격 / 사망이 아님
+    bool CanReturnToNav() const;
+
+    // 내비 밖이면 true + 가장 가까운 내비 지점 (Tolerance : 이만큼 벗어난 것은 안쪽으로 봄)
+    bool FindNavReturnLocation(float Tolerance, FVector& OutLocation) const;
+
+private:
+    // 내비 밖에 멈춰 있던 시간 / 걸어 나온 시간 / 다음 검사까지 남은 시간
+    float NavStrandedTime = 0.f;
+    float NavReturnTime = 0.f;
+    float NavCheckCooldown = 0.f;
+
+    FVector NavReturnLocation = FVector::ZeroVector;
+    bool bReturningToNav = false;
 
 private:
     // 낙하 / 착지 / 피격 태그를 감시 중인 ASC와 연결 핸들

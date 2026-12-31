@@ -13,6 +13,7 @@
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <Player/Currency/ROPCurrencyManagerComponent.h>
 #include <Item/Components/ROPInventoryManagerComponent.h>
+#include <AbilitySystemBlueprintLibrary.h>
 
 AROPGameModeBase::AROPGameModeBase()
 {
@@ -122,7 +123,53 @@ void AROPGameModeBase::InitSeamlessTravelPlayer(AController* NewController)
     Super::InitSeamlessTravelPlayer(NewController);
 
     PlayerSaveComponent->SetupTravelPlayer(NewController ? NewController->GetPlayerState<AROPPlayerState>() : nullptr);
+
+    if (NewController)
+    {
+        ArrivingPlayers.Add(NewController);
+    }
 }
+
+#pragma region [Travel Motion]
+void AROPGameModeBase::StartTravelDeparture() const
+{
+    if (!GameState)
+    {
+        return;
+    }
+
+    for (const APlayerState* PlayerState : GameState->PlayerArray)
+    {
+        APawn* Pawn = PlayerState ? PlayerState->GetPawn() : nullptr;
+        if (!Pawn)
+        {
+            continue;
+        }
+
+        FGameplayEventData EventData;
+        EventData.EventTag = ROPGameplayTags::Event_Character_Travel_Depart;
+        EventData.Instigator = Pawn;
+        EventData.Target = Pawn;
+        UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(Pawn, EventData.EventTag, EventData);
+    }
+}
+
+APawn* AROPGameModeBase::SpawnDefaultPawnAtTransform_Implementation(AController* NewPlayer, const FTransform& SpawnTransform)
+{
+    APawn* NewPawn = Super::SpawnDefaultPawnAtTransform_Implementation(NewPlayer, SpawnTransform);
+
+    /* 조종을 시작하기 전에 숨겨야 클라이언트가 처음 받을 때부터 숨겨져 있다 */
+    if (NewPawn && ArrivingPlayers.Remove(NewPlayer) > 0)
+    {
+        if (AROPPlayerController* ROPPlayerController = Cast<AROPPlayerController>(NewPlayer))
+        {
+            ROPPlayerController->PrepareTravelArrival(NewPawn);
+        }
+    }
+
+    return NewPawn;
+}
+#pragma endregion
 
 void AROPGameModeBase::Logout(AController* Exiting)
 {
@@ -159,6 +206,12 @@ FString AROPGameModeBase::InitNewPlayer(APlayerController* NewPlayerController, 
 
     /* 시작 인벤토리 구성 : 저장된 데이터 또는 초기 아이템 */
     PlayerSaveComponent->SetupNewPlayer(NewPlayerController->GetPlayerState<AROPPlayerState>(), Options);
+
+    /* 에디터에서 맵을 바로 플레이할 때는 시험이 늦어지지 않게 건너뛴다 */
+    if (bPlayArrivalOnLogin && !GetWorld()->IsPlayInEditor())
+    {
+        ArrivingPlayers.Add(NewPlayerController);
+    }
 
     return ErrorMessage;
 }

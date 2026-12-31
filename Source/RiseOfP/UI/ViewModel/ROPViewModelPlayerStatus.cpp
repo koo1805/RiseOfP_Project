@@ -19,6 +19,11 @@ void UROPViewModelPlayerStatus::SetMaxHealth(float NewValue)
     }
 }
 
+void UROPViewModelPlayerStatus::SetGuardRegain(float NewValue)
+{
+    UE_MVVM_SET_PROPERTY_VALUE(GuardRegain, NewValue);
+}
+
 void UROPViewModelPlayerStatus::SetStamina(float NewValue)
 {
     if (UE_MVVM_SET_PROPERTY_VALUE(Stamina, NewValue))

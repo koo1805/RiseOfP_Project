@@ -145,7 +145,7 @@ void UROPPlayerDataSubsystem::LoadPlayerData(const FString& PlayerId, FROPOnPlay
 
     const TSharedRef<FQueuedRequest> Request = MakeShared<FQueuedRequest>();
     Request->Verb = TEXT("GET");
-    Request->Url = FString::Printf(TEXT("%s?select=ergo,inventory&player_id=eq.%s"), *TableUrl, *FGenericPlatformHttp::UrlEncode(PlayerId));
+    Request->Url = FString::Printf(TEXT("%s?select=ergo,inventory,growth&player_id=eq.%s"), *TableUrl, *FGenericPlatformHttp::UrlEncode(PlayerId));
     Request->OnFinished = [PlayerId, OnLoaded](const FHttpResponsePtr& Response, bool bConnected)
     {
         FROPPlayerSaveData SaveData;
@@ -180,6 +180,10 @@ void UROPPlayerDataSubsystem::SavePlayerData(const FString& PlayerId, const FROP
     Row->SetStringField(TEXT("player_id"), PlayerId);
     Row->SetNumberField(TEXT("ergo"), SaveData.Ergo);
     Row->SetObjectField(TEXT("inventory"), SaveData.Inventory);
+    if (SaveData.Growth.IsValid())
+    {
+        Row->SetObjectField(TEXT("growth"), SaveData.Growth);
+    }
 
     FString Body;
     FJsonSerializer::Serialize(Row, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Body));
@@ -451,6 +455,18 @@ EROPPlayerDataLoadResult UROPPlayerDataSubsystem::ParseLoadResponse(const FHttpR
         || !(*Row)->TryGetObjectField(TEXT("inventory"), Inventory))
     {
         return EROPPlayerDataLoadResult::Failed;
+    }
+
+    /* null은 강화한 적 없는 플레이어. 객체가 아닌 값까지 그렇게 다루면 다음 저장 때 기존 강화를 덮어쓴다 */
+    const TSharedPtr<FJsonValue> GrowthValue = (*Row)->TryGetField(TEXT("growth"));
+    if (GrowthValue.IsValid() && !GrowthValue->IsNull())
+    {
+        const TSharedPtr<FJsonObject>* Growth = nullptr;
+        if (!GrowthValue->TryGetObject(Growth))
+        {
+            return EROPPlayerDataLoadResult::Failed;
+        }
+        OutSaveData.Growth = *Growth;
     }
 
     OutSaveData.Ergo = Ergo;

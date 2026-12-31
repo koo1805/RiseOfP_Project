@@ -35,7 +35,7 @@ enum class EROPPlayerLifeState : uint8;
  *
  * 클리어 (보스 처치, 서버) :
  *  - NotifyBossDefeated → Cleared 단계(여유 구간 ClearCelebrateTime. 쓰러진 플레이어를 모두 일으킨다, 게이지 차감 없음)
- *    → Returning 단계(귀환 카운트다운 ClearReturnDelay) → 호텔로 이동
+ *    → Returning 단계(귀환 카운트다운 ClearReturnDelay) → 떠나는 연출 → 호텔로 이동
  *  - 클리어 중에 다시 쓰러진 플레이어도 바로 일으킨다
  *
  * 전원 퇴장 (서버) :
@@ -254,12 +254,16 @@ private:
     /* 기절한 플레이어 한 명을 일으킨다 */
     void RevivePlayer(AROPPlayerState* PlayerState);
 
+    /* 귀환 카운트다운이 끝났다 → 전원이 떠나는 연출을 하고 DepartureMotionTime 뒤 호텔로 */
     void OnClearReturnTimer();
+
+    void OnClearDepartureFinished();
 
 private:
     /* 클리어 직후 여유 시간 타이머 (Cleared 단계) */
     FTimerHandle ClearCelebrateTimerHandle;
 
+    /* 귀환 카운트다운, 이어서 떠나는 연출이 끝나기를 기다리는 타이머 (Returning 단계) */
     FTimerHandle ClearReturnTimerHandle;
 #pragma endregion
 

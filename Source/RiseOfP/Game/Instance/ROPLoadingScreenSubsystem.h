@@ -52,6 +52,9 @@ public:
     UFUNCTION(BlueprintPure, Category = "LoadingScreen")
     EROPLoadingStage GetLoadingStage() const { return CurrentStage; }
 
+    /* 뷰포트 로딩 화면이 닫힌 직후 (게임 화면이 보이기 시작함). 도착 연출이 이때 시작한다 */
+    FSimpleMulticastDelegate OnLoadingScreenHidden;
+
 private:
     void HandlePreLoadMap(const FString& MapName);
     void HandlePostLoadMap(UWorld* LoadedWorld);

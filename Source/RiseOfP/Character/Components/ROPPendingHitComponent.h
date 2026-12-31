@@ -104,6 +104,15 @@ private:
     // 퍼펙트 가드 성공 : 막은 플레이어(소유자)에게 든 무기의 FableGainOnPerfectGuard만큼 페이블을 채움
     void ApplyFableGainOnPerfectGuard(const FPendingHit& PendingHit) const;
 
+    // 퍼펙트 가드 성공 : 쌓인 가드 리게인으로 체력 회복 (든 무기의 GuardRegainPerfectGuardHeal x PerfectGuardRegainHealRatio)
+    void RecoverGuardRegainOnPerfectGuard() const;
+
+    // 가드로 잃은 체력만큼 가드 리게인을 쌓고, 시간 감소를 다시 미룸
+    void AddGuardRegainOnGuard(float LostHealth) const;
+
+    // 가드하지 못하고 데미지를 받음 : 쌓인 가드 리게인을 모두 잃음
+    void ClearGuardRegainOnHit(const FPendingHit& PendingHit) const;
+
     // 공격자가 가드 각도 안(정면)에 있는지
     bool IsAttackerInGuardAngle(const FPendingHit& PendingHit) const;
 
@@ -162,6 +171,10 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Fable")
     TSubclassOf<UGameplayEffect> FableGainEffectClass;
 
+    // 가드 리게인이 쌓일 때마다 거는 감소 대기 GE (지속 시간 = 줄어들기 시작할 때까지의 시간, 다시 걸면 처음부터) -> 비워 두면 바로 줄어들기 시작
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard Regain")
+    TSubclassOf<UGameplayEffect> GuardRegainDecayDelayEffectClass;
+
     // 가드 각도 : 정면 기준 한쪽 각도 (원작 값은 못 찾음 -> 90도로 시작)
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Guard", meta = (ClampMin = "0.0", ClampMax = "180.0", Units = "deg"))
     float GuardHalfAngle = 90.0f;
@@ -192,4 +205,8 @@ private:
     // 퍼펙트 가드의 스태미나 데미지 배율 : 원작 PerfectGuard_Stamina_ReduceRate (계산식은 추정)
     UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Perfect Guard", meta = (ClampMin = "0.0", ClampMax = "1.0"))
     float PerfectGuardStaminaRatio = 0.5f;
+
+    // 퍼펙트 가드의 가드 리게인 회복 배율 : 원작 PCInfo _guard_regain_perfect_guard_heal_ratio / 10000
+    UPROPERTY(EditDefaultsOnly, Category = "Pending Hit|Perfect Guard", meta = (ClampMin = "0.0"))
+    float PerfectGuardRegainHealRatio = 0.75f;
 };

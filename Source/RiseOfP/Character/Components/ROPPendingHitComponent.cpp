@@ -4,6 +4,7 @@
 #include "Character/Components/ROPPendingHitComponent.h"
 #include <AbilitySystem/Abilities/Common/ROPGA_ComboAttackBase.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetPlayer.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
 #include <Character/Components/ROPDefenseWindowComponent.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
@@ -299,6 +300,7 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
     {
         EndGuardHold();
         UROPGA_ComboAttackBase::ApplyHitDamageSpec(PendingHit.SpecHandle, GetOwner());
+        ClearGuardRegainOnHit(PendingHit);
     }
     else if (EROPPendingHitResult::Guarded == Result)
     {
@@ -331,6 +333,7 @@ void UROPPendingHitComponent::ConfirmPendingHit(const FPendingHit& PendingHit, b
 
         ExecutePerfectGuardCue(PendingHit);
         ApplyFableGainOnPerfectGuard(PendingHit);
+        RecoverGuardRegainOnPerfectGuard();
     }
 
     OnPendingHitResolved.Broadcast(PendingHit.HitResult, PendingHit.SkillHitRow, Result);
@@ -393,6 +396,47 @@ void UROPPendingHitComponent::ApplyFableGainOnPerfectGuard(const FPendingHit& Pe
 
     SpecHandle.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Fable_Gain, Gain);
     ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+void UROPPendingHitComponent::AddGuardRegainOnGuard(float LostHealth) const
+{
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    if (nullptr == ASC || LostHealth <= 0.0f || nullptr == ASC->GetSet<UROPAttributeSetPlayer>())
+    {
+        return;
+    }
+
+    UROPAttributeSetPlayer::AddGuardRegain(ASC, LostHealth, TEXT("Guard"));
+
+    if (GuardRegainDecayDelayEffectClass)
+    {
+        ASC->ApplyGameplayEffectToSelf(GuardRegainDecayDelayEffectClass.GetDefaultObject(), 1.0f, ASC->MakeEffectContext());
+    }
+}
+
+void UROPPendingHitComponent::RecoverGuardRegainOnPerfectGuard() const
+{
+    const FROPItemProperty_Weapon* Weapon = UROPGameplayFunctionLibrary::GetEquippedWeaponProperty(GetOwner());
+    if (nullptr == Weapon)
+    {
+        return;
+    }
+
+    UROPAttributeSetPlayer::RecoverHealthFromGuardRegain(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()),
+        Weapon->GuardRegainPerfectGuardHeal * PerfectGuardRegainHealRatio, TEXT("PerfectGuard"));
+}
+
+void UROPPendingHitComponent::ClearGuardRegainOnHit(const FPendingHit& PendingHit) const
+{
+    // 데미지가 0인 타격(밀쳐내기, 당기기 등)으로는 잃지 않음 (빈 스펙 = 데미지 없음)
+    const bool bHasDamage = PendingHit.SpecHandle.IsValid()
+        && PendingHit.SpecHandle.Data->GetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, false, 0.0f) > 0.0f;
+    if (false == bHasDamage)
+    {
+        return;
+    }
+
+    UROPAttributeSetPlayer::ClearGuardRegain(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()), TEXT("Hit"));
 }
 
 bool UROPPendingHitComponent::IsAttackerInGuardAngle(const FPendingHit& PendingHit) const
@@ -508,7 +552,7 @@ bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) con
     const float StaminaDamage = ApplyGuardStaminaDamage(PendingHit, StaminaReduction);
 
     // 가드 브레이크 : 가드를 깨는 공격 | 이번 가드로 스태미나가 0 (조건은 추정)
-    const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+    UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
     const float Stamina = ASC ? ASC->GetNumericAttribute(UROPAttributeSetPlayer::GetStaminaAttribute()) : 0.0f;
     const bool bGuardBreakAttack = (nullptr != PendingHit.SkillHitRow) && PendingHit.SkillHitRow->bGuardBreakAttack;
     const bool bGuardBroken = bGuardBreakAttack || (StaminaDamage > 0.0f && Stamina <= 0.0f);
@@ -527,7 +571,12 @@ bool UROPPendingHitComponent::ApplyGuardedHit(const FPendingHit& PendingHit) con
         if (Damage > 0.0f)
         {
             GuardSpec.Data->SetSetByCallerMagnitude(ROPGameplayTags::Data_Damage, Damage);
+
+            // 실제로 줄어든 체력만큼 가드 리게인으로 쌓음
+            const float OldHealth = ASC ? ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()) : 0.0f;
             UROPGA_ComboAttackBase::ApplyHitDamageSpec(GuardSpec, GetOwner());
+            const float NewHealth = ASC ? ASC->GetNumericAttribute(UROPAttributeSetCommon::GetHealthAttribute()) : 0.0f;
+            AddGuardRegainOnGuard(OldHealth - NewHealth);
         }
     }
 

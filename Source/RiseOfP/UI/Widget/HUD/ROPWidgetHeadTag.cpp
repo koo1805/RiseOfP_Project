@@ -4,6 +4,8 @@
 #include "ROPWidgetHeadTag.h"
 #include <AbilitySystemComponent.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetCommon.h>
+#include <AbilitySystem/Attributes/ROPAttributeSetMonster.h>
+#include <UI/Widget/HUD/ROPWidgetGauge.h>
 #include <Components/CanvasPanelSlot.h>
 #include <Components/Image.h>
 #include <Components/SizeBox.h>
@@ -203,6 +205,8 @@ void UROPWidgetHeadTag::BindAttributeDelegates()
         .AddUObject(this, &ThisClass::HandleHealthChanged);
     MaxHealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute())
         .AddUObject(this, &ThisClass::HandleHealthChanged);
+    HealthRegainChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetMonster::GetHealthRegainAttribute())
+        .AddUObject(this, &ThisClass::HandleHealthChanged);
 }
 
 void UROPWidgetHeadTag::UnbindAttributeDelegates()
@@ -211,10 +215,12 @@ void UROPWidgetHeadTag::UnbindAttributeDelegates()
     {
         ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetHealthAttribute()).Remove(HealthChangedHandle);
         ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetCommon::GetMaxHealthAttribute()).Remove(MaxHealthChangedHandle);
+        ASC->GetGameplayAttributeValueChangeDelegate(UROPAttributeSetMonster::GetHealthRegainAttribute()).Remove(HealthRegainChangedHandle);
     }
 
     HealthChangedHandle.Reset();
     MaxHealthChangedHandle.Reset();
+    HealthRegainChangedHandle.Reset();
 }
 
 void UROPWidgetHeadTag::HandleHealthChanged(const FOnAttributeChangeData& Data)
@@ -230,6 +236,7 @@ void UROPWidgetHeadTag::RefreshGauge()
     }
 
     float Ratio = 0.f;
+    float RegainEnd = 0.f;
     if (UAbilitySystemComponent* ASC = AbilitySystem.Get())
     {
         bool bFoundHealth = false;
@@ -239,6 +246,11 @@ void UROPWidgetHeadTag::RefreshGauge()
         if (bFoundHealth && bFoundMax && MaxHealth > 0.f)
         {
             Ratio = FMath::Clamp(Health / MaxHealth, 0.f, 1.f);
+
+            /* 리게인은 몬스터만 갖는다 (다른 플레이어 이름표도 이 위젯을 쓴다) */
+            bool bFoundRegain = false;
+            const float Regain = ASC->GetGameplayAttributeValue(UROPAttributeSetMonster::GetHealthRegainAttribute(), bFoundRegain);
+            RegainEnd = bFoundRegain && Regain > 0.f ? (Health + Regain) / MaxHealth : 0.f;
         }
     }
 
@@ -251,5 +263,10 @@ void UROPWidgetHeadTag::RefreshGauge()
             Size.X = GaugeWidth * Ratio;
             FillSlot->SetSize(Size);
         }
+    }
+
+    if (UROPWidgetGauge* RegainGauge = Cast<UROPWidgetGauge>(Gauge))
+    {
+        RegainGauge->DrawRegain(RegainEnd);
     }
 }

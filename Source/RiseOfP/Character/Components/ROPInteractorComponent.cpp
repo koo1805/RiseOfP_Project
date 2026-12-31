@@ -80,11 +80,16 @@ void UROPInteractorComponent::RefreshTarget()
     AActor* BestTarget = nullptr;
     float BestScore = TNumericLimits<float>::Max();
     int32 AvailableCount = 0;
+    bool bNeedsContinuousCheck = false;
 
     for (const FCandidate& Candidate : Candidates)
     {
         AActor* CandidateActor = Candidate.Interactable->GetOwner();
         const IROPInteractableInterface* Interactable = Cast<IROPInteractableInterface>(CandidateActor);
+        
+        /* 추가 : 지금 불가능한 대상도 확인해야 하므로 아래 continue보다 먼저 본다 */
+        bNeedsContinuousCheck |= Interactable && Interactable->NeedsContinuousCheck();
+        
         if (!Interactable || !Interactable->GetInteractionEventTag(GetOwner()).IsValid())
         {
             continue;
@@ -100,8 +105,8 @@ void UROPInteractorComponent::RefreshTarget()
         }
     }
 
-    // 가능한 후보가 둘 이상일 때만 틱 (하나 이하면 겹침·상태 변경 이벤트만으로 충분)
-    SetComponentTickEnabled(bDetectionEnabled && AvailableCount >= 2);
+    // 가능한 후보가 둘 이상이거나, 위치에 따라 가능 여부가 바뀌는 후보가 있을 때만 틱
+    SetComponentTickEnabled(bDetectionEnabled && (AvailableCount >= 2 || bNeedsContinuousCheck));
 
     SetCurrentTarget(BestTarget);
 }

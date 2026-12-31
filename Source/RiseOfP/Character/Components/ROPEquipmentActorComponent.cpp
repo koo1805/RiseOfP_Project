@@ -382,12 +382,17 @@ void UROPEquipmentActorComponent::OnRep_WeaponSheathed()
     HandleWeaponSheathedChanged();
 }
 
-void UROPEquipmentActorComponent::HandleWeaponSheathedChanged()
+void UROPEquipmentActorComponent::RefreshEquipmentActorsHidden() const
 {
     for (const FROPEquipmentActorEntry& Entry : EquipmentActors)
     {
         ApplyEquipmentActorHidden(Entry);
     }
+}
+
+void UROPEquipmentActorComponent::HandleWeaponSheathedChanged()
+{
+    RefreshEquipmentActorsHidden();
 
     OnWeaponSheathedChanged.Broadcast(bWeaponSheathed);
 }
@@ -413,7 +418,10 @@ void UROPEquipmentActorComponent::ApplyEquipmentActorHidden(const FROPEquipmentA
     const bool bWeaponSlot = Entry.SlotTag == ROPGameplayTags::Item_EquipmentSlots_Weapons || Entry.SlotTag == ROPGameplayTags::Item_EquipmentSlots_WeaponSub;
     const bool bHiddenBySheath = bWeaponSheathed && bWeaponSlot;
 
-    Entry.Actor->SetActorHiddenInGame(bHiddenBySheath || IsEquipmentActorHidden(Entry.SlotTag) || bHiddenByServer || bStaleByPrediction);
+    /* 캐릭터 액터가 통째로 숨겨져 있으면 같이 숨긴다 (맵 이동 연출. 붙어 있는 액터는 엔진이 숨기지 않는다) */
+    const bool bOwnerHidden = GetOwner() && GetOwner()->IsHidden();
+
+    Entry.Actor->SetActorHiddenInGame(bOwnerHidden || bHiddenBySheath || IsEquipmentActorHidden(Entry.SlotTag) || bHiddenByServer || bStaleByPrediction);
 }
 
 bool UROPEquipmentActorComponent::IsOwnerLocallyControlled() const

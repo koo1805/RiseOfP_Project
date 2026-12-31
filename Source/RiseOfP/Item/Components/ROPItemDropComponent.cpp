@@ -16,6 +16,17 @@ UROPItemDropComponent::UROPItemDropComponent()
 void UROPItemDropComponent::DropItems()
 {
     const AActor* Owner = GetOwner();
+    if (!Owner || !Owner->HasAuthority())
+    {
+        return;
+    }
+
+    DropItemsAt(FindGroundLocation());
+}
+
+void UROPItemDropComponent::DropItemsAt(const FVector& SpawnLocation)
+{
+    const AActor* Owner = GetOwner();
     if (!Owner || !Owner->HasAuthority() || !DropTable)
     {
         return;
@@ -45,14 +56,35 @@ void UROPItemDropComponent::DropItems()
             GameMode->GrantItemsToAllPlayers(DirectItems);
         }
     }
-    
+
     if (!PickupItems.IsEmpty())
     {
-        SpawnPickup(PickupItems);
+        SpawnPickup(PickupItems, SpawnLocation);
     }
 }
 
-void UROPItemDropComponent::SpawnPickup(const TArray<FROPDropItem>& Items) const
+FVector UROPItemDropComponent::FindGroundLocation() const
+{
+    const AActor* Owner = GetOwner();
+    const UWorld* World = GetWorld();
+    if (!Owner || !World)
+    {
+        return FVector::ZeroVector;
+    }
+
+    /* 발 IK 채널로 바닥을 찾는다 (캐릭터·트리거·보이지 않는 벽은 무시된다) */
+    constexpr float TraceDistance = 1000.f;
+    const FVector Start = Owner->GetActorLocation();
+    const FVector End = Start - FVector(0.f, 0.f, TraceDistance);
+
+    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPItemDrop), false, Owner);
+    FHitResult Hit;
+    const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ROPCollision::LIK, QueryParams);
+    return bHit ? FVector(Hit.ImpactPoint) : Start;
+}
+
+
+void UROPItemDropComponent::SpawnPickup(const TArray<FROPDropItem>& Items, const FVector& SpawnLocation) const
 {
     const AActor* Owner = GetOwner();
     UWorld* World = GetWorld();
@@ -66,16 +98,6 @@ void UROPItemDropComponent::SpawnPickup(const TArray<FROPDropItem>& Items) const
         UE_LOG(LogROPItem, Warning, TEXT("[Drop] %s : PickupClass가 없어 픽업을 떨어뜨리지 못했다"), *Owner->GetName());
         return;
     }
-
-    /* 발 IK 채널로 바닥을 찾는다 (캐릭터·트리거·보이지 않는 벽은 무시된다) */
-    constexpr float TraceDistance = 1000.f;
-    const FVector Start = Owner->GetActorLocation();
-    const FVector End = Start - FVector(0.f, 0.f, TraceDistance);
-
-    FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(ROPItemDrop), false, Owner);
-    FHitResult Hit;
-    const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ROPCollision::LIK, QueryParams);
-    const FVector SpawnLocation = bHit ? Hit.ImpactPoint : Start;
 
     /* 몬스터가 사라져도 남도록 Owner는 지정하지 않는다 */
     FActorSpawnParameters SpawnParams;

@@ -4,7 +4,11 @@
 
 #include <CoreMinimal.h>
 #include <AbilitySystem/Attributes/ROPAttributeSetBase.h>
+#include <Data/Stat/ROPMonsterStatData.h>
+#include <Engine/TimerHandle.h>
 #include "ROPAttributeSetMonster.generated.h"
+
+struct FOnAttributeChangeData;
 
 /**
  * 몬스터 전용 Attribute. ROPMonsterBase에 둔다.
@@ -36,6 +40,11 @@ public:
     UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxGroggyGauge, Category = "Attributes|Monster")
     FGameplayAttributeData MaxGroggyGauge;
     ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetMonster, MaxGroggyGauge)
+
+    /* 리게인 : 한동안 맞지 않으면 되찾는 체력 (단위는 체력과 같다) */
+    UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_HealthRegain, Category = "Attributes|Monster")
+    FGameplayAttributeData HealthRegain;
+    ROP_ATTRIBUTE_ACCESSORS(UROPAttributeSetMonster, HealthRegain)
 #pragma endregion
 
 #pragma region[Replication Notify]
@@ -45,5 +54,30 @@ private:
 
     UFUNCTION()
     void OnRep_MaxGroggyGauge(const FGameplayAttributeData& OldValue);
+
+    UFUNCTION()
+    void OnRep_HealthRegain(const FGameplayAttributeData& OldValue);
+#pragma endregion
+
+#pragma region[Health Regain]
+public:
+    /* 리게인 규칙을 정하고 체력 변화를 구독한다 (서버. 초기 스탯을 넣은 뒤에 부른다) */
+    void SetupHealthRegain(const FROPMonsterRegainData& InRegainData);
+
+private:
+    /* 체력이 줄면 리게인을 쌓고 회복을 미룬다 */
+    void HandleHealthChanged(const FOnAttributeChangeData& Data);
+
+    void BeginRegainRecovery();
+    void TickRegainRecovery();
+    void StopRegainRecovery();
+
+    /* 회복 주기 (초) */
+    static constexpr float RegainRecoveryInterval = 0.1f;
+
+    FROPMonsterRegainData RegainData;
+    FDelegateHandle HealthChangedHandle;
+    FTimerHandle RegainRecoveryDelayHandle;
+    FTimerHandle RegainRecoveryTickHandle;
 #pragma endregion
 };

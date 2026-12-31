@@ -16,6 +16,8 @@
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <AbilitySystemComponent.h>
 #include <AbilitySystemGlobals.h>
+#include <GameFramework/CharacterMovementComponent.h>
+#include <NavigationSystem.h>
 #include <TimerManager.h>
 #include <Engine/World.h>
 #include <GlobalDefines/ROPGameplayTags.h>
@@ -110,6 +112,111 @@ void AROPAIController::StopAI()
     {
         BTComponent->StopTree();
     }
+}
+
+void AROPAIController::Tick(float DeltaTime)
+{
+    Super::Tick(DeltaTime);
+
+    UpdateNavReturn(DeltaTime);
+}
+
+void AROPAIController::UpdateNavReturn(float DeltaTime)
+{
+    constexpr float CheckInterval = 0.25f;      // 내비 검사 간격
+    constexpr float StrandedDelay = 0.5f;       // 이만큼 멈춰 있으면 되돌림
+    constexpr float MaxReturnTime = 3.f;        // 못 나오면 포기하고 다시 검사
+    constexpr float StrandedTolerance = 30.f;   // 이보다 많이 벗어나야 내비 밖
+    constexpr float ArriveTolerance = 5.f;
+    constexpr float ReturnInputScale = 0.5f;    // 걷는 속도 배율
+
+    if (!CanReturnToNav())
+    {
+        bReturningToNav = false;
+        NavStrandedTime = 0.f;
+        return;
+    }
+
+    if (bReturningToNav)
+    {
+        NavReturnTime += DeltaTime;
+
+        FVector Unused;
+        const bool bArrived = !FindNavReturnLocation(ArriveTolerance, Unused);
+        if (bArrived || NavReturnTime >= MaxReturnTime)
+        {
+            UE_LOG(LogROPCharacter, Log, TEXT("Nav return [%s] : %s (%.2fs)"), *GetNameSafe(GetPawn()), bArrived ? TEXT("back on nav") : TEXT("gave up"), NavReturnTime);
+            bReturningToNav = false;
+            NavStrandedTime = 0.f;
+            return;
+        }
+
+        GetPawn()->AddMovementInput((NavReturnLocation - GetPawn()->GetActorLocation()).GetSafeNormal2D(), ReturnInputScale);
+        return;
+    }
+
+    /* 걷고 있으면 막힌 것이 아니다 */
+    constexpr float StoppedSpeed = 10.f;
+    if (GetPawn()->GetVelocity().SizeSquared2D() > FMath::Square(StoppedSpeed))
+    {
+        NavStrandedTime = 0.f;
+        return;
+    }
+
+    NavCheckCooldown -= DeltaTime;
+    if (NavCheckCooldown > 0.f)
+    {
+        return;
+    }
+    NavCheckCooldown = CheckInterval;
+
+    if (!FindNavReturnLocation(StrandedTolerance, NavReturnLocation))
+    {
+        NavStrandedTime = 0.f;
+        return;
+    }
+
+    NavStrandedTime += CheckInterval;
+    if (NavStrandedTime >= StrandedDelay)
+    {
+        bReturningToNav = true;
+        NavReturnTime = 0.f;
+        UE_LOG(LogROPCharacter, Log, TEXT("Nav return [%s] : off nav at %s -> %s"), *GetNameSafe(GetPawn()),
+            *GetPawn()->GetActorLocation().ToCompactString(), *NavReturnLocation.ToCompactString());
+    }
+}
+
+bool AROPAIController::CanReturnToNav() const
+{
+    const AROPCharacterBase* PawnCharacter = Cast<AROPCharacterBase>(GetPawn());
+    if (!PawnCharacter || bTreeSuspendedByReaction || PawnCharacter->IsDownedOrDead() || PawnCharacter->IsPlayingRootMotion())
+    {
+        return false;
+    }
+
+    const UCharacterMovementComponent* Movement = PawnCharacter->GetCharacterMovement();
+    const UBlackboardComponent* BB = GetBlackboardComponent();
+    return Movement && Movement->IsMovingOnGround() && BB && IsValid(BB->GetValueAsObject(BBKey::TargetActorKey));
+}
+
+bool AROPAIController::FindNavReturnLocation(float Tolerance, FVector& OutLocation) const
+{
+    UNavigationSystemV1* NavSystem = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+    if (!NavSystem || !GetPawn())
+    {
+        return false;
+    }
+
+    /* 찾는 범위 : 옆으로 3m, 위아래 1.5m (다른 층을 잡지 않게) */
+    const FVector FeetLocation = GetPawn()->GetNavAgentLocation();
+    FNavLocation NavLocation;
+    if (!NavSystem->ProjectPointToNavigation(FeetLocation, NavLocation, FVector(300.0, 300.0, 150.0), &GetPawn()->GetNavAgentPropertiesRef()))
+    {
+        return false;
+    }
+
+    OutLocation = NavLocation.Location;
+    return FVector::DistSquared2D(FeetLocation, NavLocation.Location) > FMath::Square(Tolerance);
 }
 
 void AROPAIController::BindReactionTags(APawn* InPawn)

@@ -74,6 +74,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_NPC);
     /* 아이템 줍기 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_ItemPickup);
+    /* 보물 상자 열기 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_TreasureChest);
     /* 보스방 입구의 막에 상호작용 (UROPGA_EnterBossGate) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Action_Interact_BossGate);
     /* 몬스터 등장(UROPGA_MonsterOpening) */
@@ -107,6 +109,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_BossEntry);
     /* 보스 페이즈 전환 때 플레이어를 정해진 자리에 다시 세움 (UROPGA_BossPhaseReset. 서버가 발동시킨다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_BossPhaseReset);
+    /* 맵 이동 연출 : 앉으며 사라짐 / 나타나며 일어섬 (UROPGA_TravelDeparture / UROPGA_TravelArrival. 서버가 발동시킨다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_Travel);
     /* 낙하 피해 : 착지·낙사 때 서버가 피해를 계산해 적용 (UROPGA_FallDamage, 서버 전용) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Reaction_FallDamage);
 #pragma endregion
@@ -124,6 +128,9 @@ namespace ROPGameplayTags
     /* 스태미나 자연 회복 정지 (몽타주의 "Stamina Regen Block (ROP)" 구간 동안 콤보 어빌리티가 적용하는 GE_StaminaRegenBlock이 부여한다. GE_StaminaRegen이 이 태그가 있으면 멈춘다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Stamina_RegenBlock);
+    /* 가드 리게인 감소 대기 (가드로 쌓일 때마다 GE_GuardRegainDecayDelay가 부여한다. GE_GuardRegainDecay가 이 태그가 있으면 멈춘다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_GuardRegain);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_GuardRegain_DecayDelay);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard_InputPress);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Guard_Guarding);
@@ -153,6 +160,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_BossEntry);
     /* 보스 페이즈 전환으로 자리에 다시 서는 중 (화면이 검은 동안. 이동·행동 불가) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_BossPhaseReset);
+    /* 맵 이동 연출 중 (출발·도착). HUD가 숨는다 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_Travel);
     /* 일어나는 중 : 소생되어 일어나는 몽타주 동안 (UROPGA_Revived) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Reaction_GettingUp);
     /* 피격 반응 동작 중 */
@@ -300,6 +309,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Player);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Player_Stamina);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Player_Fable);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Player_GuardRegain);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Monster);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Stat_Monster_GroggyGauge);
     /* 피해량 (피해 GE의 SetByCaller) */
@@ -319,6 +329,7 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxStamina);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxLegionGauge);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_Defense);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Data_Growth_MaxGuardRegain);
 #pragma endregion
 
 #pragma region [Event]
@@ -349,6 +360,10 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossEntry_Follow);
     /* 보스 페이즈 전환 : 이 자리에 다시 서라 (서버 게임모드 → 각 플레이어. OptionalObject = 설 자리 컴포넌트) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_BossPhaseReset);
+    /* 맵 이동 연출 시작 (서버 → 각 플레이어). Depart = 떠나기 전 앉으며 사라짐, Arrive = 도착해서 나타나며 일어섬 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Travel);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Travel_Depart);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Travel_Arrive);
     /* 공격이 맞고 데미지가 확정됨 (서버) → 피격 리액션 Ability 발동. ContextHandle = 피격 모션·방향·시간 (FROPGameplayEffectContext) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Character_Hit);
     /* 퍼펫 스트링에 맞아 끌려온다 (서버). Instigator = 당기는 캐릭터, OptionalObject = 퍼펫 스트링 액터. UROPGA_WirePulled가 받는다 */
@@ -370,6 +385,9 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Close);
     /* 리전 암 교체 요청 (조작 중인 클라이언트 → 서버의 UROPGA_UseLegionArmMachine. Payload = FROPLegionArmExchangePayload) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_LegionArmMachine_Exchange);
+    /* NPC 상호작용에 대한 연출을 위한 태그 (플레이어 몽타주 재생용) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_NPC_StartAction);
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_NPC_EndAction);
     /* 보스방 입장 : 통과 몽타주의 노티파이(Gameplay Event (ROP))가 보낸다 → 서버의 통과 Ability가 받아 막에 알린다.
        WallOpen = 손이 막에 닿는 순간, WalkerInside = 안쪽에 들어선 순간 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_BossEntry);
@@ -381,6 +399,8 @@ namespace ROPGameplayTags
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Stargazer_Depart);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Item_UseItem);
+    /* 보물 상자 : 여는 몽타주에서 뚜껑이 열리는 시점 (노티파이가 보낸다) */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_TreasureChest_Open);
     /* 투사체 발사 (UROPAnimNotify_FireProjectile, 서버) : OptionalObject = 보낸 노티파이, OptionalObject2 = 메시 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Ability_Projectile_Fire);
     /* 퍼펫 스트링이 줄을 쏘는 순간 (발사 몽타주의 Gameplay Event 노티파이). UROPGA_PuppetString이 받는다 */
@@ -407,6 +427,8 @@ namespace ROPGameplayTags
     /* 출발 준비 중 : 시작한 플레이어가 별바라기를 다시 사용하면 출발을 취소한다 (하위 태그라 같은 사용 Ability가 발동한다) */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_Stargazer_CancelDeparture);
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_ItemPickup);
+    /* 보물 상자 */
+    RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_TreasureChest);
     /* 리전 암 공작 기계(AROPLegionArmMachine)를 사용한다 */
     RISEOFP_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Event_Interact_LegionArmMachine);
     /* NPC에게 말을 건다 */

@@ -49,6 +49,12 @@ void UROPMaterialVaryingComponent::TickComponent(float DeltaTime, ELevelTick Tic
 
             /* 구간이 끝난 항목은 커브를 끝까지 재생하면 마지막 값을 남기고 사라진다 */
             bFinished = Playback.bReleased && Playback.Elapsed * Playback.Data->TimeScale >= Playback.CurveLength;
+            if (bFinished)
+            {
+                const UObject* FinishedSource = Playback.SourceObject;
+                FinishedPlaybacks.RemoveAll([FinishedSource](const FROPMaterialVaryingPlayback& Finished) { return Finished.SourceObject == FinishedSource; });
+                FinishedPlaybacks.Add(Playback);
+            }
         }
 
         if (bFinished)
@@ -124,6 +130,24 @@ void UROPMaterialVaryingComponent::Stop(int32 SourceId, const UObject* SourceObj
     {
         /* 커브를 끝까지 재생하고 사라진다 */
         Playback.bReleased = true;
+    }
+}
+
+void UROPMaterialVaryingComponent::ClearRemainingValues()
+{
+    for (const FROPMaterialVaryingPlayback& Finished : FinishedPlaybacks)
+    {
+        ApplyPlayback(Finished, 1.f);
+    }
+    FinishedPlaybacks.Reset();
+
+    /* 같은 파라미터를 쓰는 재생 중인 연출의 값은 다시 넣는다 (다음 틱까지 원래 값이 보이지 않게) */
+    for (const FROPMaterialVaryingPlayback& Playback : Playbacks)
+    {
+        if (!Playback.bFadingOut)
+        {
+            ApplyPlayback(Playback, 0.f);
+        }
     }
 }
 

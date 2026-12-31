@@ -32,12 +32,14 @@ public:
     void SetBossName(const FText& NewValue);
     void SetHealth(float NewValue);
     void SetMaxHealth(float NewValue);
+    void SetHealthRegain(float NewValue);
     void SetDealtDamage(float NewValue);
 
     bool GetIsVisible() const { return bIsVisible; }
     const FText& GetBossName() const { return BossName; }
     float GetHealth() const { return Health; }
     float GetMaxHealth() const { return MaxHealth; }
+    float GetHealthRegain() const { return HealthRegain; }
     float GetDealtDamage() const { return DealtDamage; }
 
 private:
@@ -52,6 +54,10 @@ private:
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetMaxHealth, meta = (AllowPrivateAccess = "true"))
     float MaxHealth = 0.f;
+
+    /* 한동안 맞지 않으면 되찾는 체력 (체력 뒤의 갈색 구간) */
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetHealthRegain, meta = (AllowPrivateAccess = "true"))
+    float HealthRegain = 0.f;
 
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetDealtDamage, meta = (AllowPrivateAccess = "true"))
     float DealtDamage = 0.f;

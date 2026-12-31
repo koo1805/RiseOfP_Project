@@ -17,6 +17,7 @@
 #include <Item/Data/ROPItemData.h>
 #include <Item/Subsystem/ROPItemSubsystem.h>
 #include <Player/Currency/ROPCurrencyManagerComponent.h>
+#include <Player/Growth/ROPGrowthManagerComponent.h>
 #include <Player/State/ROPPlayerState.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -66,6 +67,27 @@ bool FROPPlayerSaveConverter::Capture(const AROPPlayerState& PlayerState, FROPPl
     OutSaveData.Inventory->SetNumberField(TEXT("schema_version"), SchemaVersion);
     OutSaveData.Inventory->SetArrayField(TEXT("entries"), EntryValues);
     OutSaveData.Inventory->SetArrayField(TEXT("active_slots"), ActiveSlotValues);
+
+    /* 강화 설정이 없으면 횟수를 알 수 없다 → 비워 두어 저장소의 값을 그대로 둔다 */
+    OutSaveData.Growth.Reset();
+    const UROPGrowthManagerComponent* GrowthManagerComponent = PlayerState.GetGrowthManagerComponent();
+    if (GrowthManagerComponent && GrowthManagerComponent->GetGrowthData())
+    {
+        const TSharedRef<FJsonObject> Upgrades = MakeShared<FJsonObject>();
+        for (const FROPGrowthStatEntry& Stat : GrowthManagerComponent->GetStats())
+        {
+            Upgrades->SetNumberField(Stat.StatTag.ToString(), Stat.Value - GrowthManagerComponent->GetInitialStat(Stat.StatTag));
+        }
+
+        OutSaveData.Growth = MakeShared<FJsonObject>();
+        OutSaveData.Growth->SetNumberField(TEXT("schema_version"), GrowthSchemaVersion);
+        OutSaveData.Growth->SetObjectField(TEXT("upgrades"), Upgrades);
+    }
+    else
+    {
+        UE_LOG(LogROPGame, Error, TEXT("[PlayerData] Growth is not saved : GrowthData is missing, Player[%s]"), *PlayerState.GetPlayerName());
+    }
+
     return true;
 }
 
@@ -76,6 +98,14 @@ bool FROPPlayerSaveConverter::Apply(const FROPPlayerSaveData& SaveData, AROPPlay
     UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(&PlayerState);
     if (!PlayerState.HasAuthority() || !InventoryManagerComponent || !CurrencyManagerComponent || !ItemSubsystem || !SaveData.Inventory.IsValid())
     {
+        return false;
+    }
+
+    /* 인벤토리를 되돌린 뒤에 잘못된 것을 알면 안 되므로 강화도 먼저 읽어 둔다 */
+    TArray<FROPGrowthStatEntry> Upgrades;
+    if (!ReadUpgrades(SaveData, Upgrades))
+    {
+        UE_LOG(LogROPGame, Error, TEXT("[PlayerData] Unreadable growth data : Player[%s]"), *PlayerState.GetPlayerName());
         return false;
     }
 
@@ -158,6 +188,48 @@ bool FROPPlayerSaveConverter::Apply(const FROPPlayerSaveData& SaveData, AROPPlay
     }
 
     CurrencyManagerComponent->RestoreCurrency(ROPGameplayTags::Currency_Ergo, SaveData.Ergo);
+    if (UROPGrowthManagerComponent* GrowthManagerComponent = PlayerState.GetGrowthManagerComponent())
+    {
+        GrowthManagerComponent->RestoreUpgrades(Upgrades);
+    }
+    return true;
+}
+
+bool FROPPlayerSaveConverter::ReadUpgrades(const FROPPlayerSaveData& SaveData, TArray<FROPGrowthStatEntry>& OutUpgrades)
+{
+    if (!SaveData.Growth.IsValid())
+    {
+        return true;
+    }
+
+    int32 SavedVersion = 0;
+    const TSharedPtr<FJsonObject>* UpgradeObject = nullptr;
+    if (!SaveData.Growth->TryGetNumberField(TEXT("schema_version"), SavedVersion) || SavedVersion != GrowthSchemaVersion
+        || !SaveData.Growth->TryGetObjectField(TEXT("upgrades"), UpgradeObject))
+    {
+        return false;
+    }
+
+    for (const auto& Field : (*UpgradeObject)->Values)
+    {
+        const FString StatName(Field.Key);
+        FROPGrowthStatEntry Upgrade;
+        /* TryGetNumber는 숫자가 아닌 글자도 0으로 읽으므로 종류부터 확인한다 */
+        if (!Field.Value.IsValid() || Field.Value->Type != EJson::Number || !Field.Value->TryGetNumber(Upgrade.Value))
+        {
+            return false;
+        }
+
+        Upgrade.StatTag = FGameplayTag::RequestGameplayTag(FName(*StatName), false);
+        if (!Upgrade.StatTag.IsValid())
+        {
+            UE_LOG(LogROPGame, Error, TEXT("[PlayerData] Skipped unknown stat : %s, Count[%d]"), *StatName, Upgrade.Value);
+            continue;
+        }
+
+        OutUpgrades.Add(Upgrade);
+    }
+
     return true;
 }
 
@@ -227,6 +299,21 @@ private:
             && PartialEntries[1].Quantity == 0 && PartialEntries[1].StorageQuantity == 4
             && PlayerState.GetCurrencyManagerComponent()->GetCurrency(ROPGameplayTags::Currency_Ergo) == 1234, FString());
 
+        /* 강화 횟수가 시작 값에 더해지고, 없는 스탯은 건너뛰어야 한다 */
+        const UROPGrowthManagerComponent* Growth = PlayerState.GetGrowthManagerComponent();
+        const int32 InitialLevel = Growth->GetGrowthData() ? Growth->GetGrowthData()->InitialLevel : 0;
+        const FGameplayTag Vitality = FGameplayTag::RequestGameplayTag(TEXT("Growth.Stat.Vitality"));
+        const TCHAR* GrowthFormat = TEXT("{\"ergo\":7,\"inventory\":{\"schema_version\":1,\"entries\":[],\"active_slots\":[]},\"growth\":%s}");
+        const bool bGrowth = ApplyFromString(FString(GrowthFormat).Replace(TEXT("%s"),
+            TEXT("{\"schema_version\":1,\"upgrades\":{\"Growth.Stat.Vitality\":3,\"Growth.Stat.Technique\":2,\"Growth.Stat.NoSuch\":4}}")), PlayerState);
+        Report(TEXT("Restore growth"), bGrowth && Growth->GetLevel() == InitialLevel + 5 && Growth->GetStat(Vitality) == Growth->GetInitialStat(Vitality) + 3,
+            FString::Printf(TEXT("Level[%d]"), Growth->GetLevel()));
+
+        const FString BeforeReject = CaptureToString(PlayerState);
+        const bool bRejectedVersion = !ApplyFromString(FString(GrowthFormat).Replace(TEXT("%s"), TEXT("{\"schema_version\":99,\"upgrades\":{}}")), PlayerState);
+        const bool bRejectedValue = !ApplyFromString(FString(GrowthFormat).Replace(TEXT("%s"), TEXT("{\"schema_version\":1,\"upgrades\":{\"Growth.Stat.Vitality\":\"x\"}}")), PlayerState);
+        Report(TEXT("Reject growth"), bRejectedVersion && bRejectedValue && CaptureToString(PlayerState) == BeforeReject, FString());
+
         const bool bRestoredAgain = ApplyFromString(Original, PlayerState);
         Report(TEXT("Final state"), bRestoredAgain && CaptureToString(PlayerState) == Original && DescribeState(PlayerState) == OriginalState, FString());
     }
@@ -247,6 +334,10 @@ private:
         const TSharedRef<FJsonObject> Row = MakeShared<FJsonObject>();
         Row->SetNumberField(TEXT("ergo"), SaveData.Ergo);
         Row->SetObjectField(TEXT("inventory"), SaveData.Inventory);
+        if (SaveData.Growth.IsValid())
+        {
+            Row->SetObjectField(TEXT("growth"), SaveData.Growth);
+        }
 
         FString Text;
         FJsonSerializer::Serialize(Row, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text));
@@ -263,6 +354,12 @@ private:
             || !Row->TryGetObjectField(TEXT("inventory"), Inventory))
         {
             return false;
+        }
+
+        const TSharedPtr<FJsonObject>* Growth = nullptr;
+        if (Row->TryGetObjectField(TEXT("growth"), Growth))
+        {
+            SaveData.Growth = *Growth;
         }
 
         SaveData.Inventory = *Inventory;
@@ -296,6 +393,6 @@ private:
 
 static FAutoConsoleCommandWithWorld GROPPlayerDataTestRoundTripCommand(
     TEXT("ROP.PlayerData.TestRoundTrip"),
-    TEXT("접속한 플레이어의 인벤토리와 에르고를 저장용 데이터로 꺼냈다가 되돌려 원래와 같은지 확인 (서버, 저장소는 쓰지 않음)"),
+    TEXT("접속한 플레이어의 인벤토리, 에르고, 강화를 저장용 데이터로 꺼냈다가 되돌려 원래와 같은지 확인 (서버, 저장소는 쓰지 않음)"),
     FConsoleCommandWithWorldDelegate::CreateStatic(&FROPPlayerSaveConverterTest::Run));
 #endif

@@ -11,6 +11,7 @@
 #include <Types/MVVMViewModelCollection.h>
 #include <Types/MVVMViewModelContext.h>
 #include <UI/ViewModel/ROPViewModelBossStatus.h>
+#include <UI/Widget/HUD/ROPWidgetGauge.h>
 #include <GlobalDefines/ROPLogDefines.h>
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(ROPWidgetBossBar)
@@ -59,6 +60,7 @@ void UROPWidgetBossBar::BindViewModel()
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::bIsVisible, Delegate);
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::BossName, Delegate);
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::GetHealthPercent, Delegate);
+    ViewModel->AddFieldValueChangedDelegate(FDescriptor::HealthRegain, Delegate);
     ViewModel->AddFieldValueChangedDelegate(FDescriptor::DealtDamage, Delegate);
 
     /* 지금 값으로 맞춘다 (평소에는 꺼져 있으므로 연출 없이 숨긴다. 이미 켜져 있으면 연출 없이 보인다) */
@@ -91,7 +93,7 @@ void UROPWidgetBossBar::HandleViewModelFieldChanged(UObject* Object, UE::FieldNo
     {
         RefreshName();
     }
-    else if (FieldId == FDescriptor::GetHealthPercent)
+    else if (FieldId == FDescriptor::GetHealthPercent || FieldId == FDescriptor::HealthRegain)
     {
         RefreshGauge();
     }
@@ -159,6 +161,14 @@ void UROPWidgetBossBar::RefreshGauge()
             Size.X = GaugeWidth * ViewModel->GetHealthPercent();
             FillSlot->SetSize(Size);
         }
+    }
+
+    /* 한동안 맞지 않으면 되찾는 구간 */
+    if (UROPWidgetGauge* RegainGauge = Cast<UROPWidgetGauge>(Gauge))
+    {
+        const float Regain = ViewModel->GetHealthRegain();
+        const float MaxHealth = ViewModel->GetMaxHealth();
+        RegainGauge->DrawRegain(Regain > 0.f && MaxHealth > 0.f ? (ViewModel->GetHealth() + Regain) / MaxHealth : 0.f);
     }
 }
 

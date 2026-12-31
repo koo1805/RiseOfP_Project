@@ -16,6 +16,8 @@
  *
  *  - bMenuDimHidden : 메뉴 배경의 반투명 검은 막을 잠시 걷는다. 메뉴 위에 캐릭터 방을 쓰는 화면이 떠 있는 동안 (막이 방까지 어둡게 덮는다)
  *
+ *  - bTravelCover : 맵에 도착했을 때 로딩 화면 뒤를 가리는 검은 화면. 켜지면 바로 검게, 꺼지면 붓 자국 모양으로 걷힌다
+ *
  * 메뉴 배경을 켜고 끄는 것은 목록 메뉴 ViewModel(bBackdropActive)이 한다.
  */
 UCLASS(BlueprintType)
@@ -32,7 +34,14 @@ public:
 
     bool GetMenuDimHidden() const { return bMenuDimHidden; }
 
+    void SetTravelCover(bool bNewValue);
+
+    bool GetTravelCover() const { return bTravelCover; }
+
 private:
+    UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetTravelCover, meta = (AllowPrivateAccess = "true"))
+    bool bTravelCover = false;
+
     UPROPERTY(BlueprintReadOnly, FieldNotify, Getter = GetBlackout, meta = (AllowPrivateAccess = "true"))
     bool bBlackout = false;
 

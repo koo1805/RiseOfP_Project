@@ -123,6 +123,7 @@ private:
     TWeakObjectPtr<UAbilitySystemComponent> AbilitySystem;
     FDelegateHandle HealthChangedHandle;
     FDelegateHandle MaxHealthChangedHandle;
+    FDelegateHandle HealthRegainChangedHandle;
 
     /* 보이는 중인지 (원작 UIW_HeadTag 기본값 = 숨김) */
     bool bShown = false;

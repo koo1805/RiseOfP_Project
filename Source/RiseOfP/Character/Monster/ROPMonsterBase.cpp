@@ -375,6 +375,9 @@ void AROPMonsterBase::GiveInitialAbilitySet()
     SpecHandle.Data->MergeSetByCallerMagnitudes(StatData->StatValues);
     FGameplayEffectSpec* Spec = SpecHandle.Data.Get();
     AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec);
+
+    /* 초기 체력이 들어간 뒤부터 잃은 체력을 센다 */
+    AttributeSetMonster->SetupHealthRegain(StatData->Regain);
     
     for (const FROPAbilityGrantInfo& AbilityGrantInfo : InitialAbilitySet->GrantAbilities)
     {
