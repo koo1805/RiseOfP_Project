@@ -355,6 +355,15 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
     // 공격이 날아온 위치 (폭발은 지금 위치와 같음)
     const FVector AttackOrigin = FromTransform.GetLocation();
 
+    // 가드 / 피격 / 넉백 방향의 기준 : 날아가는 투사체는 날아온 쪽으로 멀리 둠
+    // -> 방어 유예 중에 대상이 조금 움직여도 앞뒤가 뒤집히지 않음 (벽 검사는 AttackOrigin 그대로)
+    constexpr float DirectionOriginDistance = 1000.0f;
+    FVector DirectionOrigin = AttackOrigin;
+    if (ProjectileData->MoveInfo.IsMoving())
+    {
+        DirectionOrigin -= (GetActorLocation() - AttackOrigin).GetSafeNormal() * DirectionOriginDistance;
+    }
+
     // 1. 판정 도형 (겹침 판정은 지난 틱 도형에서 Sweep -> 빠르게 날아도 건너뛰지 않음, Box는 Sweep 없음)
     TArray<FROPHitCheckWorldShape> WorldShapes;
     TArray<FROPHitCheckWorldShape> FromShapes;
@@ -429,7 +438,7 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
         HitResult.Target = Target;
         HitResult.Attacker = Attacker;
         HitResult.bMonsterProjectile = bMonsterAttacker;
-        HitResult.ProjectileOrigin = AttackOrigin;
+        HitResult.ProjectileOrigin = DirectionOrigin;
         HitResult.TargetTransform = Target->GetActorTransform();
         HitResult.HitServerTime = Now;
         HitResult.SkillHitRowName = HitInfo.SkillHitRowName;
@@ -440,7 +449,7 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
         const FVector DirectionToAttack = (EROPHitDirectionBasis::HitPosition == SkillHitRow->HitDirectionBasis)
             ? HitResult.ImpactPoint - HitResult.TargetTransform.GetLocation()
             : FVector::ZeroVector;
-        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, AttackOrigin);
+        ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, DirectionOrigin);
 
         if (bOverlap)
         {
@@ -604,6 +613,8 @@ void AROPProjectileBase::CheckMoveEnd()
     const FVector CheckEnd = GetActorLocation() + Move.GetSafeNormal() * ProjectileData->MoveInfo.WallCheckDistance;
     if (ROPHitTarget::IsBlockedByWall(GetWorld(), PrevLocation, CheckEnd, Attacker.Get(), this, BlockHit))
     {
+        // 빠르면 벽 안쪽까지 들어가 있음 -> 닿은 자리에서 터짐
+        SetActorLocation(BlockHit.ImpactPoint);
         Explode(TEXT("Wall"));
         return;
     }

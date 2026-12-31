@@ -6,6 +6,8 @@
 #include <GlobalDefines/ROPLogDefines.h>
 
 #include <GameFramework/Actor.h>
+#include <GameFramework/Character.h>
+#include <Components/SkeletalMeshComponent.h>
 #include <HAL/IConsoleManager.h>
 
 UROPProjectileMovementComponent::UROPProjectileMovementComponent()
@@ -95,6 +97,12 @@ void UROPProjectileMovementComponent::StartClientMove(USceneComponent* InterpCom
 
 float UROPProjectileMovementComponent::CalculateSpeed() const
 {
+    // 추적이 끝나면 정해진 속도로 직진
+    if (bChaseEnded && MoveInfo.ChaseEndSpeed > 0.0f)
+    {
+        return MoveInfo.ChaseEndSpeed;
+    }
+
     if (ElapsedTime < MoveInfo.MidSpeedTime)
     {
         return FMath::Lerp(MoveInfo.InitSpeed, MoveInfo.MidSpeed, ElapsedTime / MoveInfo.MidSpeedTime);
@@ -169,7 +177,18 @@ FVector UROPProjectileMovementComponent::GetVectorToTarget() const
         return FVector::ZeroVector;
     }
 
-    FVector ToTarget = Target->GetActorLocation() - UpdatedComponent->GetComponentLocation();
+    FVector TargetLocation = Target->GetActorLocation();
+    if (false == MoveInfo.TargetSocketName.IsNone())
+    {
+        const ACharacter* TargetCharacter = Cast<ACharacter>(Target);
+        const USkeletalMeshComponent* TargetMesh = TargetCharacter ? TargetCharacter->GetMesh() : nullptr;
+        if (TargetMesh && TargetMesh->DoesSocketExist(MoveInfo.TargetSocketName))
+        {
+            TargetLocation = TargetMesh->GetSocketLocation(MoveInfo.TargetSocketName);
+        }
+    }
+
+    FVector ToTarget = TargetLocation - UpdatedComponent->GetComponentLocation();
     if (MoveInfo.bHorizontalOnly)
     {
         ToTarget.Z = 0.0f;

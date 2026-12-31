@@ -126,6 +126,14 @@ struct RISEOFP_API FROPProjectileMoveInfo
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chase", meta = (EditCondition = "bChase", ClampMin = "0", Units = "deg"))
     float ChaseTurnRate = 360.0f;
 
+    // 추적이 끝난 뒤의 속도 -> 0이면 원래 속도 그대로
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chase", meta = (EditCondition = "bChase", ClampMin = "0"))
+    float ChaseEndSpeed = 0.0f;
+
+    // 노리는 소켓 / 본 -> 비어 있거나 대상에 없으면 캐릭터 중심
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Direction")
+    FName TargetSocketName;
+
     // 이만큼 날면 터짐 -> 0이면 제한 없음
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "End", meta = (ClampMin = "0", Units = "cm"))
     float MaxDistance = 0.0f;
