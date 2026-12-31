@@ -56,7 +56,14 @@ FTransform UROPAnimNotify_FireProjectile::GetSpawnTransform(const USkeletalMeshC
         return FTransform::Identity;
     }
 
-    const FRotator OwnerYaw(0.0, Owner->GetActorRotation().Yaw, 0.0);
-    const FTransform BaseTransform(OwnerYaw, MeshComp->GetSocketLocation(ProjectileData->SpawnSocketName));
+    FRotator BaseRotation(0.0, Owner->GetActorRotation().Yaw, 0.0);
+    if (ProjectileData->bUseSocketDirection)
+    {
+        const FRotator SocketRotation = MeshComp->GetSocketRotation(ProjectileData->SpawnSocketName).GetNormalized();
+        BaseRotation.Pitch = FMath::Clamp(SocketRotation.Pitch, -ProjectileData->SocketPitchLimit, ProjectileData->SocketPitchLimit);
+        BaseRotation.Yaw = SocketRotation.Yaw;
+    }
+
+    const FTransform BaseTransform(BaseRotation, MeshComp->GetSocketLocation(ProjectileData->SpawnSocketName));
     return FTransform(OffsetRotation, OffsetLocation) * BaseTransform;
 }

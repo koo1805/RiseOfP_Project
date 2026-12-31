@@ -28,7 +28,7 @@ public:
     void StopMove();
 
     // 클라이언트 : 서버가 보낸 속도로만 움직임 (InterpComponent = 부드럽게 따라갈 이펙트)
-    void StartClientMove(USceneComponent* InterpComponent);
+    void StartClientMove(USceneComponent* InterpComponent, float InGravityScale);
 
 private:
     // 출발 뒤 지난 시간으로 지금 속도 계산

@@ -23,7 +23,8 @@ UROPProjectileMovementComponent::UROPProjectileMovementComponent()
 
 void UROPProjectileMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
-    if (IsActive() && UpdatedComponent && MoveInfo.IsMoving())
+    // 포물선은 출발 속도만 정하고 그 뒤는 엔진의 중력 계산에 맡김
+    if (IsActive() && UpdatedComponent && MoveInfo.IsMoving() && MoveInfo.GravityScale <= 0.0f)
     {
         ElapsedTime += DeltaTime;
 
@@ -50,6 +51,7 @@ void UROPProjectileMovementComponent::StartMove(const FROPProjectileMoveInfo& In
 
     MoveInfo = InMoveInfo;
     MoveTarget = InTarget;
+    ProjectileGravityScale = MoveInfo.GravityScale;
     ElapsedTime = 0.0f;
     bChaseEnded = false;
 
@@ -82,8 +84,10 @@ void UROPProjectileMovementComponent::StopMove()
     Deactivate();
 }
 
-void UROPProjectileMovementComponent::StartClientMove(USceneComponent* InterpComponent)
+void UROPProjectileMovementComponent::StartClientMove(USceneComponent* InterpComponent, float InGravityScale)
 {
+    ProjectileGravityScale = InGravityScale;
+
     // 서버 위치를 받을 때 이펙트가 튀지 않고 따라가게
     if (InterpComponent)
     {

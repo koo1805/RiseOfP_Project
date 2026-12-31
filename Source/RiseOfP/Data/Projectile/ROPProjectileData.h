@@ -15,6 +15,7 @@ enum class EROPProjectileHitTiming : uint8
 {
     Explode,    // 터지는 순간 1회
     Overlap,    // 닿는 동안 -> 간격마다 다시 맞음 (간격 0이면 대상당 1회)
+    Direct,     // 가장 먼저 닿은 한 명만 맞고 바로 터짐
 };
 
 // 투사체 위치 기준 판정 도형 (Box / Sphere만 사용)
@@ -64,6 +65,10 @@ struct RISEOFP_API FROPProjectileHitInfo
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "Timing == EROPProjectileHitTiming::Overlap && HitInterval > 0", EditConditionHides, ClampMin = "0"))
     int32 MaxHitCount = 0;
 
+    // 같은 공격자가 쏜 같은 투사체끼리, 이 시간 안에는 같은 대상을 한 번만 맞힘 -> 0이면 투사체마다 따로
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "Timing != EROPProjectileHitTiming::Explode", EditConditionHides, ClampMin = "0", Units = "s"))
+    float SharedHitIgnoreTime = 0.0f;
+
     // 도형이 여러 개 겹쳐도 대상당 1회
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     TArray<FROPProjectileShape> Shapes;
@@ -91,6 +96,10 @@ struct RISEOFP_API FROPProjectileMoveInfo
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Speed", meta = (ClampMin = "0", Units = "s"))
     float FinSpeedTime = 0.0f;
+
+    // 중력 배율 -> 0보다 크면 출발 속도만 쓰고 포물선으로 떨어짐 (속도 3단계와 추적은 쓰지 않음)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Speed", meta = (ClampMin = "0"))
+    float GravityScale = 0.0f;
 
     // 높이를 바꾸지 않고 수평으로만 이동
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Direction")
@@ -186,9 +195,17 @@ class RISEOFP_API UROPProjectileData : public UDataAsset
     GENERATED_BODY()
 
 public:
-    // 생성 위치 소켓 (없으면 메시 위치) -> 회전은 소켓이 아니라 캐릭터 방향 사용
+    // 생성 위치 소켓 (없으면 메시 위치) -> 회전은 캐릭터 방향, bUseSocketDirection을 켜면 소켓 방향
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn")
     FName SpawnSocketName = TEXT("Root");
+
+    // 소켓의 앞(X축) 방향으로 발사
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn")
+    uint8 bUseSocketDirection : 1 = false;
+
+    // 소켓 방향으로 발사할 때 위아래 최대 각도
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (EditCondition = "bUseSocketDirection", ClampMin = "0", ClampMax = "90", Units = "deg"))
+    float SocketPitchLimit = 90.0f;
 
     // 수명 -> 끝나면 터짐
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Life", meta = (ClampMin = "0.01", Units = "s"))
@@ -218,6 +235,10 @@ public:
     // 캐릭터를 맞히면 수명이 남아도 바로 터짐 (겹침 판정용)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     uint8 bExplodeOnCharacterHit : 1 = false;
+
+    // 가드 / 피격 방향을 날아온 쪽이 아니라 공격자 위치로 봄 (공격자 가까이에서 흩뿌리는 투사체용)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
+    uint8 bUseAttackerDirection : 1 = false;
 
     // 폭발 중심과 맞은 점 사이가 벽에 막히면 맞지 않음
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")

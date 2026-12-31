@@ -114,7 +114,7 @@ void AROPProjectileBase::BeginPlay()
 
     if (false == HasAuthority() && ProjectileData->MoveInfo.IsMoving())
     {
-        MovementComponent->StartClientMove(EffectComponent);
+        MovementComponent->StartClientMove(EffectComponent, ProjectileData->MoveInfo.GravityScale);
     }
 }
 
@@ -214,7 +214,7 @@ void AROPProjectileBase::BeginServer()
 
     const bool bHasOverlapHit = ProjectileData->HitInfos.ContainsByPredicate([](const FROPProjectileHitInfo& HitInfo)
         {
-            return EROPProjectileHitTiming::Overlap == HitInfo.Timing;
+            return EROPProjectileHitTiming::Explode != HitInfo.Timing;
         });
 
     const bool bMoving = ProjectileData->MoveInfo.IsMoving();
@@ -227,8 +227,8 @@ void AROPProjectileBase::BeginServer()
 
     if (IsProjectileDebugEnabled())
     {
-        UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f)"),
-            *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw);
+        UE_LOG(LogROPAbility, Log, TEXT("Projectile Spawn : %s (Data : %s, LifeTime : %.2f, Location : %s, Yaw : %.1f, Pitch : %.1f)"),
+            *GetNameSafe(Attacker.Get()), *GetNameSafe(ProjectileData), LifeTime, *GetActorLocation().ToCompactString(), GetActorRotation().Yaw, GetActorRotation().Pitch);
     }
 }
 
@@ -413,16 +413,22 @@ void AROPProjectileBase::CheckOverlap()
         return;
     }
 
-    bool bAnyHit = false;
+    bool bExplodeByHit = false;
     for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
     {
-        if (EROPProjectileHitTiming::Overlap == HitInfo.Timing && ApplyHitInfo(HitInfo, PrevTransform))
+        if (EROPProjectileHitTiming::Explode == HitInfo.Timing || false == ApplyHitInfo(HitInfo, PrevTransform))
         {
-            bAnyHit = true;
+            continue;
+        }
+
+        // 직격은 항상 터짐
+        if (EROPProjectileHitTiming::Direct == HitInfo.Timing || ProjectileData->bExplodeOnCharacterHit)
+        {
+            bExplodeByHit = true;
         }
     }
 
-    if (bAnyHit && ProjectileData->bExplodeOnCharacterHit)
+    if (bExplodeByHit)
     {
         Explode(TEXT("CharacterHit"));
     }
@@ -446,7 +452,8 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
     }
 
     const bool bDebug = IsProjectileDebugEnabled();
-    const bool bOverlap = (EROPProjectileHitTiming::Overlap == HitInfo.Timing);
+    const bool bDirect = (EROPProjectileHitTiming::Direct == HitInfo.Timing);
+    const bool bOverlap = (EROPProjectileHitTiming::Explode != HitInfo.Timing);  // 날아가며 닿는 판정 (겹침, 직격)
     const double Now = World->GetTimeSeconds();
 
     // 공격이 날아온 위치 (폭발은 지금 위치와 같음)
@@ -456,9 +463,21 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
     // -> 방어 유예 중에 대상이 조금 움직여도 앞뒤가 뒤집히지 않음 (벽 검사는 AttackOrigin 그대로)
     constexpr float DirectionOriginDistance = 1000.0f;
     FVector DirectionOrigin = AttackOrigin;
-    if (ProjectileData->MoveInfo.IsMoving())
+    const AActor* AttackerActor = Attacker.Get();
+    if (ProjectileData->bUseAttackerDirection && AttackerActor)
     {
-        DirectionOrigin -= (GetActorLocation() - AttackOrigin).GetSafeNormal() * DirectionOriginDistance;
+        DirectionOrigin = AttackerActor->GetActorLocation();
+    }
+    else if (ProjectileData->MoveInfo.IsMoving())
+    {
+        // 생성된 직후에는 아직 움직이지 않았으므로 출발 방향 사용
+        FVector MoveDirection = (GetActorLocation() - AttackOrigin).GetSafeNormal();
+        if (MoveDirection.IsNearlyZero())
+        {
+            MoveDirection = MovementComponent->Velocity.GetSafeNormal();
+        }
+
+        DirectionOrigin -= MoveDirection * DirectionOriginDistance;
     }
 
     // 1. 판정 도형 (겹침 판정은 지난 틱 도형에서 Sweep -> 빠르게 날아도 건너뛰지 않음, Box는 Sweep 없음)
@@ -477,6 +496,8 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
 
     // 2. 맞은 대상을 먼저 모음 (데미지를 적용하는 도중 액터 목록이 바뀔 수 있음)
     TArray<FROPHitResult> HitResults;
+
+    float FirstSweepTime = TNumericLimits<float>::Max();
 
     for (TActorIterator<AROPCharacterBase> It(World); It; ++It)
     {
@@ -515,6 +536,13 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
                 UE_LOG(LogROPAbility, Log, TEXT("Projectile Dodged : %s -> %s (Row : %s, Reason : %s)"),
                     *GetNameSafe(Attacker.Get()), *GetNameSafe(Target), *HitInfo.SkillHitRowName.ToString(), InvulnerableReason);
             }
+
+            // 직격은 한 번 피하면 이 투사체에는 다시 맞지 않음 (횟수 0 = 맞은 것은 아님)
+            if (bDirect)
+            {
+                OverlapHitRecords.FindOrAdd(Target);
+            }
+
             continue;
         }
 
@@ -528,6 +556,17 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
                     *GetNameSafe(Attacker.Get()), *GetNameSafe(Target), *HitInfo.SkillHitRowName.ToString(), *GetNameSafe(BlockHit.GetActor()));
             }
             continue;
+        }
+
+        // 직격 : 가장 먼저 닿은 대상만 남김
+        if (bDirect)
+        {
+            if (QueryHit.SweepTime >= FirstSweepTime)
+            {
+                continue;
+            }
+            FirstSweepTime = QueryHit.SweepTime;
+            HitResults.Reset();
         }
 
         FROPHitResult& HitResult = HitResults.AddDefaulted_GetRef();
@@ -547,18 +586,31 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
             ? HitResult.ImpactPoint - HitResult.TargetTransform.GetLocation()
             : FVector::ZeroVector;
         ROPHitTarget::SetHitDirection(HitResult, SkillHitRow->HitDirectionBasis, DirectionToAttack, DirectionOrigin);
-
-        if (bOverlap)
-        {
-            FOverlapHitRecord& Record = OverlapHitRecords.FindOrAdd(Target);
-            Record.LastHitTime = Now;
-            ++Record.HitCount;
-        }
     }
 
     // 3. 전달
     for (const FROPHitResult& HitResult : HitResults)
     {
+        if (bOverlap)
+        {
+            AActor* HitTarget = HitResult.Target.Get();
+
+            // 함께 쏜 투사체가 방금 맞힌 대상 -> 데미지 없이 닿은 것으로만 처리
+            if (IsSharedHitIgnored(HitInfo, HitTarget, Now))
+            {
+                if (bDebug)
+                {
+                    UE_LOG(LogROPAbility, Log, TEXT("Projectile Shared Hit Ignored : %s -> %s (Data : %s)"),
+                        *GetNameSafe(HitResult.Attacker.Get()), *GetNameSafe(HitTarget), *GetNameSafe(ProjectileData));
+                }
+                continue;
+            }
+
+            FOverlapHitRecord& Record = OverlapHitRecords.FindOrAdd(HitTarget);
+            Record.LastHitTime = Now;
+            ++Record.HitCount;
+        }
+
         if (bDebug)
         {
             UE_LOG(LogROPAbility, Log, TEXT("Projectile Hit : %s -> %s (Bone : %s, Row : %s, Data : %s)"),
@@ -593,6 +645,32 @@ bool AROPProjectileBase::CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AAc
     }
 
     return Now - Record->LastHitTime >= HitInfo.HitInterval;
+}
+
+bool AROPProjectileBase::IsSharedHitIgnored(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const
+{
+    if (HitInfo.SharedHitIgnoreTime <= 0.0f)
+    {
+        return false;
+    }
+
+    // 끝난 투사체도 기록을 볼 수 있게 잠시 남아 있음 (FinishProjectile)
+    for (TActorIterator<AROPProjectileBase> It(GetWorld()); It; ++It)
+    {
+        const AROPProjectileBase* Other = *It;
+        if (this == Other || Attacker != Other->Attacker || ProjectileData != Other->ProjectileData)
+        {
+            continue;
+        }
+
+        const FOverlapHitRecord* Record = Other->OverlapHitRecords.Find(Target);
+        if (Record && Record->HitCount > 0 && Now - Record->LastHitTime < HitInfo.SharedHitIgnoreTime)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 FGameplayEffectSpecHandle AROPProjectileBase::MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const
@@ -664,7 +742,13 @@ bool AROPProjectileBase::FinishProjectile(const TCHAR* Reason)
     StopMoveSound();
 
     // 방어 유예로 늦게 확정되는 데미지가 이 액터를 가해 액터로 쓰므로 잠시 남겨 둠
-    SetLifeSpan(1.0f);
+    // 함께 쏜 투사체가 맞은 기록을 보는 시간(SharedHitIgnoreTime)이 더 길면 그만큼 남김
+    float RemainTime = 1.0f;
+    for (const FROPProjectileHitInfo& HitInfo : ProjectileData->HitInfos)
+    {
+        RemainTime = FMath::Max(RemainTime, HitInfo.SharedHitIgnoreTime);
+    }
+    SetLifeSpan(RemainTime);
     return true;
 }
 

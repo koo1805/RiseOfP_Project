@@ -103,6 +103,9 @@ private:
     // 겹침 판정으로 지금 (다시) 맞을 수 있는 대상인지
     bool CanOverlapHit(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const;
 
+    // 같은 공격자의 같은 투사체가 방금 맞힌 대상인지 (SharedHitIgnoreTime)
+    bool IsSharedHitIgnored(const FROPProjectileHitInfo& HitInfo, AActor* Target, double Now) const;
+
     // 데미지 스펙 -> 데미지 0이면 빈 핸들 (맞음 처리는 계속)
     FGameplayEffectSpecHandle MakeDamageSpec(const FROPHitResult& HitResult, const FROPSkillHitRow* SkillHitRow) const;
 
