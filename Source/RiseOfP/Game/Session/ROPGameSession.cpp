@@ -5,6 +5,8 @@
 #include <GameFramework/PlayerState.h>
 #include <Kismet/GameplayStatics.h>
 #include <TimerManager.h>
+#include <HAL/PlatformMisc.h>
+#include <EOSSettings.h>
 #include <OnlineSubsystem.h>
 #include <OnlineSubsystemNames.h>
 #include <OnlineSubsystemUtils.h>
@@ -65,6 +67,8 @@ void AROPGameSession::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AROPGameSession::InitOptions(const FString& Options)
 {
     Super::InitOptions(Options);
+
+    ApplyServerCredentials();
 
     if (!UGameplayStatics::HasOption(Options, TEXT("MaxPlayers")))
     {
@@ -175,6 +179,36 @@ void AROPGameSession::RequestSessionAdvertisementRefresh()
         bRefreshScheduled = false;
         RefreshSessionAdvertisement();
     }));
+}
+
+void AROPGameSession::ApplyServerCredentials()
+{
+    FString EpicApp;
+    if (!IsRunningDedicatedServer() || !FParse::Value(FCommandLine::Get(), TEXT("EpicApp="), EpicApp) || EpicApp.IsEmpty())
+    {
+        return;
+    }
+
+    FArtifactSettings* Artifact = GetMutableDefault<UEOSSettings>()->Artifacts.FindByPredicate([&EpicApp](const FArtifactSettings& Element)
+    {
+        return Element.ArtifactName == EpicApp;
+    });
+
+    /* 맵을 옮길 때마다 불린다 → 이미 채웠으면 그대로 둔다 */
+    if (!Artifact || !Artifact->ClientSecret.IsEmpty())
+    {
+        return;
+    }
+
+    const FString Secret = FPlatformMisc::GetEnvironmentVariable(ServerSecretVariable).TrimStartAndEnd();
+    if (Secret.IsEmpty())
+    {
+        UE_LOG(LogROPGame, Error, TEXT("[EOS] Server secret missing : set environment variable %s before starting the server."), ServerSecretVariable);
+        return;
+    }
+
+    Artifact->ClientSecret = Secret;
+    UE_LOG(LogROPGame, Log, TEXT("[EOS] Server credentials loaded from environment : %s"), *EpicApp);
 }
 
 bool AROPGameSession::ShouldUseOnlineSession() const

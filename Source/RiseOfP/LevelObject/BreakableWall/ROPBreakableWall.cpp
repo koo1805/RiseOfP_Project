@@ -40,6 +40,8 @@ AROPBreakableWall::AROPBreakableWall()
     checkf(BreakTrigger, TEXT("[%s], Invalid BreakTrigger"), LOG_CALLINFO);
     BreakTrigger->SetupAttachment(SceneRoot);
     BreakTrigger->SetCollisionProfileName(TEXT("OverlapOnlyPawn"));
+    // 이 프로필은 시야(Visibility)를 막는다. 그대로 두면 벽이 깨지기 전까지 몬스터가 이 구역 너머의 플레이어를 보지 못한다
+    BreakTrigger->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
     BreakTrigger->SetBoxExtent(FVector(500.f, 1000.f, 200.f));
     BreakTrigger->SetCanEverAffectNavigation(false);
 

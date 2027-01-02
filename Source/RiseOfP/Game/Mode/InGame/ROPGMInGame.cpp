@@ -19,9 +19,12 @@
 #include <Spawner/ROPEnemySpawner.h>
 #include <Item/Components/ROPInventoryManagerComponent.h>
 #include <Character/ROPCharacterBase.h>
+#include <Components/CapsuleComponent.h>
 #include <Components/SceneComponent.h>
+#include <GameFramework/CharacterMovementComponent.h>
 #include <GameFramework/PlayerState.h>
 #include <EngineUtils.h>
+#include <TimerManager.h>
 #include <Engine/PlayerStartPIE.h>
 
 #if WITH_EDITOR
@@ -1204,6 +1207,61 @@ void AROPGMInGame::ROPEndBossEntry()
 #if !UE_BUILD_SHIPPING
     ROP_LOG(LogROPGame, Log, TEXT("ROPEndBossEntry"));
     EndBossEntry(true);
+#endif
+}
+
+void AROPGMInGame::ROPGoToBossGate()
+{
+    /* Shipping에서도 서버 창(-NewConsole)의 명령 입력칸으로는 쓸 수 있게 한다. 클라이언트의 ServerExec는 엔진이 Shipping에서 막는다 */
+#if !UE_BUILD_SHIPPING || UE_SERVER
+    UWorld* World = GetWorld();
+    TActorIterator<AROPBossGate> GateIt(World);
+    if (!GateIt || !GameState)
+    {
+        ROP_LOG(LogROPGame, Warning, TEXT("ROPGoToBossGate : no boss gate in this map"));
+        return;
+    }
+
+    /* 막의 설 자리에서 바깥쪽으로 물러난 줄에 가운데, 오른쪽, 왼쪽 순서로 세운다 */
+    constexpr float BackDistance = 250.f;
+    constexpr float SideSpacing = 130.f;
+    const FTransform StandTransform = GateIt->GetStandTransform();
+    const FRotator Facing(0.f, StandTransform.Rotator().Yaw, 0.f);
+    const FVector Forward = Facing.Vector();
+    const FVector Right = FRotationMatrix(Facing).GetUnitAxis(EAxis::Y);
+
+    int32 MovedCount = 0;
+    for (const APlayerState* PlayerState : GameState->PlayerArray)
+    {
+        AROPCharacterBase* PlayerCharacter = PlayerState ? Cast<AROPCharacterBase>(PlayerState->GetPawn()) : nullptr;
+        if (!PlayerCharacter)
+        {
+            continue;
+        }
+
+        const int32 Side = (MovedCount % 2 == 1) ? (MovedCount + 1) / 2 : -MovedCount / 2;
+        FVector Location = StandTransform.GetLocation() - Forward * BackDistance + Right * (SideSpacing * Side);
+
+        /* 설 자리의 높이는 막 앞 바닥 기준이라, 물러난 자리의 바닥을 다시 찾는다 */
+        FHitResult Hit;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(ROPGoToBossGate), false, PlayerCharacter);
+        if (World->LineTraceSingleByObjectType(Hit, Location + FVector(0.f, 0.f, 150.f), Location - FVector(0.f, 0.f, 300.f),
+            FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+        {
+            Location = Hit.ImpactPoint;
+        }
+        Location.Z += PlayerCharacter->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
+
+        PlayerCharacter->GetCharacterMovement()->StopMovementImmediately();
+        PlayerCharacter->TeleportTo(Location, Facing, false, true);
+        if (APlayerController* PlayerController = Cast<APlayerController>(PlayerCharacter->GetController()))
+        {
+            PlayerController->ClientSetRotation(Facing);
+        }
+        ++MovedCount;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("ROPGoToBossGate : moved %d player(s) to [%s]"), MovedCount, *GetNameSafe(*GateIt));
 #endif
 }
 

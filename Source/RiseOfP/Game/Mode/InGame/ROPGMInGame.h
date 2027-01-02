@@ -98,6 +98,10 @@ public:
     UFUNCTION(Exec)
     void ROPEndBossEntry();
 
+    /* 접속한 모든 플레이어를 보스방 입구(막 바깥) 앞에 나란히 세운다. 쓰러진 플레이어도 그대로 옮긴다. Shipping 서버 창에서도 쓸 수 있다 */
+    UFUNCTION(Exec)
+    void ROPGoToBossGate();
+
 private:
     /* 짧은 이름(BossFight)으로 단계를 찾는다. 없으면 false */
     static bool ParseInGamePhase(const FString& PhaseName, EROPInGamePhase& OutPhase);

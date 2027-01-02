@@ -212,7 +212,7 @@ void UROPCostumeComponent::SetPartMesh(const FROPCostumePart& Part, USkeletalMes
 
     if (bKeepAnimation)
     {
-        Component->SetSkeletalMeshWithoutResettingAnimation(TargetMesh);
+        Component->SetSkeletalMesh(TargetMesh, false);
 
         /* 옷마다 PostProcess ABP가 달라 교체 순간 기준 자세가 된다. 시간은 흘리지 않고 지금 자세를 바로 계산한다 */
         if (TargetMesh)

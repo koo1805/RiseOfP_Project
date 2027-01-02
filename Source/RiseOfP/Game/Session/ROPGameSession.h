@@ -46,6 +46,10 @@ private:
 
     TSharedPtr<IOnlineSession, ESPMode::ThreadSafe> GetOnlineSessionInterface() const;
 
+    /* 서버용 EOS 비밀키를 환경 변수(ServerSecretVariable)에서 읽어 EOS 설정에 채운다. EOS를 처음 쓰기 전에 불러야 한다.
+     * ini에 적으면 클라이언트 패키지에도 들어가므로 적지 않는다. */
+    static void ApplyServerCredentials();
+
     /* 광고할 값 계산. */
     bool IsJoinableNow() const;
     int32 GetCurrentPlayerCount() const;
@@ -78,6 +82,8 @@ private:
 
     /* 다음 틱 갱신이 이미 예약됐는지. */
     bool bRefreshScheduled = false;
+
+    static constexpr const TCHAR* ServerSecretVariable = TEXT("ROP_EOS_SERVER_SECRET");
 
 private:
     /* URL 옵션 ?MaxPlayers= 가 없을 때의 최대 인원. (엔진 MaxPlayers는 globalconfig라 설정 파일 값이 우선이므로 여기서 덮는다) */
