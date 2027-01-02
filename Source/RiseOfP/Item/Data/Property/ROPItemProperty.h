@@ -11,6 +11,7 @@
 
 class UROPActionGroupData;
 class UROPActionSetData;
+class UROPProjectileData;
 class UTexture2D;
 /* 아이템 고유 속성 기반 구조체 */
 USTRUCT(BlueprintType)
@@ -222,6 +223,30 @@ struct FROPItemProperty_SlotItem : public FROPItemProperty
     UPROPERTY(EditDefaultsOnly, Category="Item", meta = (Categories = "State"))
     FGameplayTagContainer UseBlockedTags;
     
+};
+
+/* 투척 아이템 속성 : 사용에 성공하면 투사체를 던진다. 공격력은 캐릭터가 아니라 이 값을 쓴다 */
+USTRUCT(BlueprintType, DisplayName = "Throwable")
+struct FROPItemProperty_Throwable : public FROPItemProperty
+{
+    GENERATED_BODY()
+
+public:
+    /* 던질 투사체 (속도, 판정 크기, 메시) */
+    UPROPERTY(EditDefaultsOnly, Category = "Throwable")
+    TObjectPtr<UROPProjectileData> ProjectileData = nullptr;
+
+    /* 물리 공격력 (원작 값 그대로. 전체 배율은 BPGA_QuickSlotUse의 ThrowPowerRatio) */
+    UPROPERTY(EditDefaultsOnly, Category = "Throwable", meta = (ClampMin = "0.0"))
+    float PhysicalAttack = 0.f;
+
+    /* 속성 공격력 (수류탄, 장판). 속성 종류는 히트 데이터가 정한다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Throwable", meta = (ClampMin = "0.0"))
+    float ElementAttack = 0.f;
+
+    /* 강인도 공격력 (무기의 ToughPower와 같은 값) */
+    UPROPERTY(EditDefaultsOnly, Category = "Throwable", meta = (ClampMin = "0.0"))
+    float ToughPower = 1.f;
 };
 
 /* GameplayAbility 부여 속성 */

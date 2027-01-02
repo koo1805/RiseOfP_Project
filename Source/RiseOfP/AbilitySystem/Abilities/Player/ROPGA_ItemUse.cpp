@@ -8,13 +8,18 @@
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Animation/AnimMontage.h"
 #include "Character/Components/ROPActionGroupComponent.h"
+#include <Character/Components/ROPTargetLockComponent.h>
+#include <Components/SkeletalMeshComponent.h>
 #include "Data/ActionGroup/ROPActionGroupData.h"
+#include <Data/Projectile/ROPProjectileData.h>
 #include "FunctionLibrary/ROPGameplayFunctionLibrary.h"
+#include <GameFramework/Character.h>
 #include "GlobalDefines/ROPGameplayTags.h"
 #include "GlobalDefines/ROPLogDefines.h"
 #include "Item/Components/ROPInventoryManagerComponent.h"
 #include "Item/Data/ROPItemData.h"
 #include "Item/Subsystem/ROPItemSubsystem.h"
+#include <Projectile/ROPProjectileBase.h>
 
 UROPGA_ItemUse::UROPGA_ItemUse()
 {
@@ -285,10 +290,13 @@ void UROPGA_ItemUse::StartInstantUse(const FROPItemProperty_SlotItem& SlotItemPr
     /* 몽타주가 없는 아이템 : 바로 사용하고 끝낸다 (검증은 UseItem 안에서) */
     if (HasAuthority(&CurrentActivationInfo))
     {
+        /*
         if (UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo()))
         {
             InventoryManagerComponent->UseItem(UsingEntryId, 1);
-        }
+        }       //*/
+
+        UseItemOnServer();
     }
 
     EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
@@ -431,10 +439,74 @@ void UROPGA_ItemUse::OnUseItemEvent(FGameplayEventData Payload)
         BeginHoldEffect();
         return;
     }
+    /*
     if (UROPInventoryManagerComponent* Inv = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo()))
     {
         Inv->UseItem(UsingEntryId, 1);
+    }       //*/
+    UseItemOnServer();
+}
+
+void UROPGA_ItemUse::UseItemOnServer()
+{
+    UROPInventoryManagerComponent* InventoryManagerComponent = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(GetOwningActorFromActorInfo());
+    if (!InventoryManagerComponent)
+    {
+        return;
     }
+
+    /* 마지막 1개를 쓰면 항목이 사라지므로 투척 정보는 쓰기 전에 복사해 둔다 */
+    TOptional<FROPItemProperty_Throwable> Throwable;
+    const FROPInventoryEntry* Entry = InventoryManagerComponent->FindEntry(UsingEntryId);
+    const UROPItemSubsystem* ItemSubsystem = UROPItemSubsystem::Get(GetAvatarActorFromActorInfo());
+    const UROPItemData* ItemData = (Entry && ItemSubsystem) ? ItemSubsystem->GetItemData(Entry->ItemId) : nullptr;
+    if (const FROPItemProperty_Throwable* Property = ItemData ? ItemData->GetItemProperty<FROPItemProperty_Throwable>() : nullptr)
+    {
+        Throwable = *Property;
+    }
+
+    if (InventoryManagerComponent->UseItem(UsingEntryId, 1) && Throwable.IsSet())
+    {
+        ThrowProjectile(Throwable.GetValue());
+    }
+}
+
+void UROPGA_ItemUse::ThrowProjectile(const FROPItemProperty_Throwable& Throwable)
+{
+    const UROPProjectileData* ProjectileData = Throwable.ProjectileData;
+    ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+    if (!ProjectileData || !Character)
+    {
+        UE_LOG(LogROPAbility, Warning, TEXT("[%s] Throw failed (ProjectileData : %s)"), *GetName(), *GetNameSafe(ProjectileData));
+        return;
+    }
+
+    /* 잠금 대상 우선, 없으면 앞쪽 가까운 적. 둘 다 없으면 정면으로 던진다 */
+    AActor* Target = nullptr;
+    if (const UROPTargetLockComponent* TargetLock = UROPGameplayFunctionLibrary::GetTargetLockComponent(Character))
+    {
+        Target = TargetLock->GetLockedTarget();
+        if (!IsValid(Target))
+        {
+            Target = TargetLock->FindNearestTargetInFront(ProjectileData->MoveInfo.MaxDistance, ThrowAimHalfAngle);
+        }
+    }
+
+    FROPHitAttackPower AttackPower;
+    AttackPower.Physical = Throwable.PhysicalAttack * ThrowPowerRatio;
+    AttackPower.Element = Throwable.ElementAttack * ThrowPowerRatio;
+
+    FROPProjectileLaunchParams Params;
+    Params.Data = ProjectileData;
+    Params.Attacker = Character;
+    Params.Target = Target;
+    Params.bFindNearestTarget = false;
+    Params.DamageEffectClass = ThrowDamageEffectClass;
+    Params.AttackPower = AttackPower;
+    Params.ToughPower = Throwable.ToughPower;
+    Params.SpawnTransform = FTransform(FRotator(0.0, Character->GetActorRotation().Yaw, 0.0), Character->GetMesh()->GetSocketLocation(ProjectileData->SpawnSocketName));
+
+    AROPProjectileBase::SpawnProjectile(Params);
 }
 
 void UROPGA_ItemUse::OnUseItemMontageFinished()

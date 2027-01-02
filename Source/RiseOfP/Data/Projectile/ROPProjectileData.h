@@ -8,6 +8,7 @@
 // 전방 선언
 class UNiagaraSystem;
 class USoundBase;
+class UStaticMesh;
 
 // 투사체 판정 시점 (직격/겹침/주기는 그 투사체를 만들 때 추가)
 UENUM(BlueprintType)
@@ -112,6 +113,10 @@ struct RISEOFP_API FROPProjectileMoveInfo
     // 대상 쪽으로 출발할 때 앞 방향에서 좌우로 틀 수 있는 최대 각도
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Direction", meta = (EditCondition = "bAimAtTarget", ClampMin = "0", ClampMax = "180", Units = "deg"))
     float AimYawLimit = 180.0f;
+
+    // 출발 방향에서 위로 더 올리는 각도 (던지는 투사체)
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Direction", meta = (ClampMin = "-89", ClampMax = "89", Units = "deg"))
+    float LaunchPitch = 0.0f;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Chase")
     uint8 bChase : 1 = false;
@@ -236,6 +241,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     uint8 bExplodeOnCharacterHit : 1 = false;
 
+    // 캐릭터가 이 거리 안에 닿으면 데미지 없이 터지기만 함 (수류탄) -> 0이면 사용 안 함
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (ClampMin = "0", Units = "cm"))
+    float ExplodeContactRadius = 0.0f;
+
     // 가드 / 피격 방향을 날아온 쪽이 아니라 공격자 위치로 봄 (공격자 가까이에서 흩뿌리는 투사체용)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit")
     uint8 bUseAttackerDirection : 1 = false;
@@ -247,6 +256,17 @@ public:
     // 벽 검사를 시작하는 높이 (바닥에서 터지는 투사체가 바닥에 막히지 않게)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit", meta = (EditCondition = "bCheckOcclusion", Units = "cm"))
     float OcclusionStartHeight = 0.0f;
+
+    // 날아가는 메시 (톱니, 수류탄) -> 있으면 클라이언트에 복제됨
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mesh")
+    TObjectPtr<UStaticMesh> Mesh;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mesh")
+    FTransform MeshTransform = FTransform::Identity;
+
+    // 1초에 도는 각도
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mesh")
+    FRotator MeshRotationRate = FRotator::ZeroRotator;
 
     // 투사체에 붙는 이펙트 -> 있으면 클라이언트에 복제됨 (연출이 몽타주에 있으면 비워 둠)
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
@@ -277,5 +297,5 @@ public:
     TObjectPtr<USoundBase> ExplodeSound;
 
     // 클라이언트에 보여 주거나 들려줄 것이 있는지 -> 있으면 복제
-    bool HasPresentation() const { return Effect || ExplodeEffect || MoveSound || ExplodeSound; }
+    bool HasPresentation() const { return Mesh || Effect || ExplodeEffect || MoveSound || ExplodeSound; }
 };

@@ -23,8 +23,11 @@
 #include <AbilitySystemGlobals.h>
 #include <Components/AudioComponent.h>
 #include <Components/SceneComponent.h>
+#include <Components/StaticMeshComponent.h>
+#include <Engine/StaticMesh.h>
 #include <Engine/World.h>
 #include <EngineUtils.h>
+#include <GameFramework/RotatingMovementComponent.h>
 #include <GameplayEffect.h>
 #include <HAL/IConsoleManager.h>
 #include <Kismet/GameplayStatics.h>
@@ -59,6 +62,9 @@ AROPProjectileBase::AROPProjectileBase()
     SetReplicatingMovement(true);
 
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("RootComponent")));
+
+    VisualRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VisualRoot"));
+    VisualRoot->SetupAttachment(GetRootComponent());
 
     MovementComponent = CreateDefaultSubobject<UROPProjectileMovementComponent>(TEXT("MovementComponent"));
 }
@@ -109,12 +115,13 @@ void AROPProjectileBase::BeginPlay()
         return;
     }
 
+    CreateMesh();
     CreateEffect();
     PlayMoveSound();
 
     if (false == HasAuthority() && ProjectileData->MoveInfo.IsMoving())
     {
-        MovementComponent->StartClientMove(EffectComponent, ProjectileData->MoveInfo.GravityScale);
+        MovementComponent->StartClientMove(VisualRoot, ProjectileData->MoveInfo.GravityScale);
     }
 }
 
@@ -175,6 +182,8 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
     AttackerTeam = FGenericTeamId::GetTeamIdentifier(Params.Attacker);
     TargetActor = Params.Target;
     DamageEffectClass = Params.DamageEffectClass;
+    ToughPower = Params.ToughPower;
+    bFindNearestTarget = Params.bFindNearestTarget;
 
     UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Params.Attacker);
     if (nullptr == AttackerASC)
@@ -187,6 +196,12 @@ void AROPProjectileBase::InitProjectile(const FROPProjectileLaunchParams& Params
     // 속성은 히트 데이터에 속성 타입이 있을 때만 계산에 들어감
     AttackPower.Physical = AttackerASC->GetNumericAttribute(UROPAttributeSetCommon::GetAttackPowerAttribute());
     AttackPower.Element = AttackPower.Physical;
+
+    // 투척 아이템 : 캐릭터 공격력 대신 아이템 값
+    if (Params.AttackPower.IsSet())
+    {
+        AttackPower = Params.AttackPower.GetValue();
+    }
 
     if (!Params.DamageEffectClass)
     {
@@ -260,7 +275,7 @@ void AROPProjectileBase::CreateEffect()
     }
 
     // User 값을 넣은 뒤에 켬
-    EffectComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(ProjectileData->Effect, GetRootComponent(), NAME_None,
+    EffectComponent = UNiagaraFunctionLibrary::SpawnSystemAttached(ProjectileData->Effect, VisualRoot, NAME_None,
         ProjectileData->EffectOffset, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, false, false);
     if (nullptr == EffectComponent)
     {
@@ -307,12 +322,49 @@ void AROPProjectileBase::DestroyEffect()
     }
 }
 
+void AROPProjectileBase::CreateMesh()
+{
+    if (nullptr == ProjectileData->Mesh || NM_DedicatedServer == GetNetMode())
+    {
+        return;
+    }
+
+    // 판정은 서버가 도형으로 따로 하므로 충돌은 끔
+    MeshComponent = NewObject<UStaticMeshComponent>(this);
+    MeshComponent->SetStaticMesh(ProjectileData->Mesh);
+    MeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    MeshComponent->SetGenerateOverlapEvents(false);
+    MeshComponent->SetupAttachment(VisualRoot);
+    MeshComponent->SetRelativeTransform(ProjectileData->MeshTransform);
+    MeshComponent->RegisterComponent();
+
+    if (ProjectileData->MeshRotationRate.IsNearlyZero())
+    {
+        return;
+    }
+
+    URotatingMovementComponent* RotatingMovement = NewObject<URotatingMovementComponent>(this);
+    RotatingMovement->SetUpdatedComponent(MeshComponent);
+    RotatingMovement->RotationRate = ProjectileData->MeshRotationRate;
+    RotatingMovement->RegisterComponent();
+}
+
+void AROPProjectileBase::HideMesh()
+{
+    // 액터가 곧 사라지므로 숨기기만 함
+    if (MeshComponent)
+    {
+        MeshComponent->SetVisibility(false);
+    }
+}
+
 void AROPProjectileBase::OnRep_Exploded()
 {
     if (bExploded)
     {
         MovementComponent->StopMove();
         RemoveEffect();
+        HideMesh();
         StopMoveSound();
         PlayExplodeEffect();
     }
@@ -431,7 +483,55 @@ void AROPProjectileBase::CheckOverlap()
     if (bExplodeByHit)
     {
         Explode(TEXT("CharacterHit"));
+        return;
     }
+
+    // 닿으면 터지기만 함 -> 데미지는 폭발 판정이 줌
+    FVector ContactLocation;
+    if (ProjectileData->ExplodeContactRadius > 0.0f && FindContact(ContactLocation))
+    {
+        SetActorLocation(ContactLocation);
+        Explode(TEXT("Contact"));
+    }
+}
+
+bool AROPProjectileBase::FindContact(FVector& OutLocation) const
+{
+    FROPProjectileShape Shape;
+    Shape.ShapeType = EROPHitCheckShapeType::Sphere;
+    Shape.SphereRadius = ProjectileData->ExplodeContactRadius;
+
+    const FROPHitCheckWorldShape FromShape = Shape.BuildWorldShape(PrevTransform);
+    const FROPHitCheckWorldShape WorldShape = Shape.BuildWorldShape(GetActorTransform());
+
+    bool bContact = false;
+    float FirstSweepTime = 1.0f;
+    for (TActorIterator<AROPCharacterBase> It(GetWorld()); It; ++It)
+    {
+        UROPHurtboxComponent* Hurtbox = ROPHitTarget::GetHittableHurtbox(Attacker.Get(), AttackerTeam, *It, true);
+        if (nullptr == Hurtbox)
+        {
+            continue;
+        }
+
+        TArray<FROPHurtboxWorldShape> HurtboxShapes;
+        Hurtbox->GetWorldShapes(HurtboxShapes);
+
+        // 벽 너머의 캐릭터는 제외
+        FROPHurtboxQueryHit QueryHit;
+        FHitResult BlockHit;
+        if (false == ROPHitCheck::QueryHurtbox(WorldShape, &FromShape, HurtboxShapes, QueryHit)
+            || ROPHitTarget::IsBlockedByWall(GetWorld(), PrevTransform.GetLocation(), QueryHit.ImpactPoint, Attacker.Get(), *It, BlockHit))
+        {
+            continue;
+        }
+
+        bContact = true;
+        FirstSweepTime = FMath::Min(FirstSweepTime, QueryHit.SweepTime);
+    }
+
+    OutLocation = FMath::Lerp(PrevTransform.GetLocation(), GetActorLocation(), FMath::Clamp(FirstSweepTime, 0.0f, 1.0f));
+    return bContact;
 }
 
 bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform)
@@ -574,6 +674,7 @@ bool AROPProjectileBase::ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, cons
         HitResult.Target = Target;
         HitResult.Attacker = Attacker;
         HitResult.bMonsterProjectile = bMonsterAttacker;
+        HitResult.ProjectileToughPower = ToughPower;
         HitResult.ProjectileOrigin = DirectionOrigin;
         HitResult.TargetTransform = Target->GetActorTransform();
         HitResult.HitServerTime = Now;
@@ -739,6 +840,7 @@ bool AROPProjectileBase::FinishProjectile(const TCHAR* Reason)
     // 클라이언트에 바로 알림
     ForceNetUpdate();
     RemoveEffect();
+    HideMesh();
     StopMoveSound();
 
     // 방어 유예로 늦게 확정되는 데미지가 이 액터를 가해 액터로 쓰므로 잠시 남겨 둠
@@ -766,6 +868,9 @@ void AROPProjectileBase::SpawnChild()
     Params.Target = TargetActor.Get();
     Params.DamageEffectClass = DamageEffectClass;
     Params.SpawnTransform = GetActorTransform();
+    Params.bFindNearestTarget = bFindNearestTarget;
+    Params.ToughPower = ToughPower;
+    Params.AttackPower = AttackPower;
 
     // 맞은 기록을 이어받음 -> 바뀌는 순간 바로 다시 맞지 않게
     if (AROPProjectileBase* Child = SpawnProjectile(Params))
@@ -815,6 +920,11 @@ AActor* AROPProjectileBase::FindMoveTarget() const
     if (nullptr != Target && false == UROPGameplayFunctionLibrary::IsDownedOrDead(Target))
     {
         return Target;
+    }
+
+    if (false == bFindNearestTarget)
+    {
+        return nullptr;
     }
 
     AActor* BestTarget = nullptr;

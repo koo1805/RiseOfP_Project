@@ -629,6 +629,12 @@ float UROPGA_HitReact::CalculateToughDamage(const FROPHitResult& HitResult, cons
         return AlwaysBreakToughDamage;
     }
 
+    // 투척 아이템은 들고 있는 무기가 아니라 아이템의 ToughPower
+    if (HitResult.ProjectileToughPower.IsSet())
+    {
+        return Ratio * HitResult.ProjectileToughPower.GetValue();
+    }
+
     // 리전암으로 때렸으면 들고 있는 무기가 아니라 장착한 리전암의 ToughPower
     if (EROPHitSource::LegionArm == HitResult.HitSource)
     {

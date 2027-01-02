@@ -16,6 +16,7 @@ class UROPProjectileData;
 class UROPProjectileMovementComponent;
 class UNiagaraComponent;
 class UAudioComponent;
+class UStaticMeshComponent;
 
 struct FROPHitResult;
 struct FROPProjectileHitInfo;
@@ -31,6 +32,13 @@ struct FROPProjectileLaunchParams
 
     // 노리는 대상 (추적, 출발 방향) -> 없으면 가장 가까운 상대
     AActor* Target = nullptr;
+
+    // 대상이 없을 때 가장 가까운 상대를 노릴지 -> 끄면 앞으로 날아감 (투척 아이템)
+    uint8 bFindNearestTarget : 1 = true;
+
+    // 공격력 / 강인도 공격력 -> 비워 두면 공격자와 무기 값 (투척 아이템만 넣음)
+    TOptional<FROPHitAttackPower> AttackPower;
+    TOptional<float> ToughPower;
 };
 
 /*  투사체 (서버에서 생성하고 판정)
@@ -81,6 +89,10 @@ private:
     void RemoveEffect();
     void DestroyEffect();
 
+    // 날아가는 메시 (데디케이티드 서버에는 없음)
+    void CreateMesh();
+    void HideMesh();
+
     // 터질 때 이펙트와 소리 (데디케이티드 서버에는 없음)
     void PlayExplodeEffect() const;
 
@@ -96,6 +108,9 @@ private:
 
     // 겹침 판정 : 지난 틱 위치 -> 지금 위치
     void CheckOverlap();
+
+    // 캐릭터에 닿았는지 (ExplodeContactRadius) -> 닿은 순간의 투사체 위치
+    bool FindContact(FVector& OutLocation) const;
 
     // 판정 하나를 처리 -> 맞은 대상이 있으면 true (FromTransform : 겹침 판정의 시작 위치)
     bool ApplyHitInfo(const FROPProjectileHitInfo& HitInfo, const FTransform& FromTransform);
@@ -148,6 +163,8 @@ private:
     TWeakObjectPtr<AActor> Attacker;
     FGenericTeamId AttackerTeam;
     FROPHitAttackPower AttackPower;
+    TOptional<float> ToughPower;
+    uint8 bFindNearestTarget : 1 = true;
 
     // 발사 때 만든 스펙 -> 맞을 때마다 복사해서 데미지를 넣음
     FGameplayEffectSpecHandle DamageSpecTemplate;
@@ -174,6 +191,13 @@ private:
     // 제거가 아니라 실제로 터져서 끝났는지 -> bExploded와 함께 전달
     UPROPERTY(Transient, Replicated)
     uint8 bPlayExplodeEffect : 1 = false;
+
+    // 이펙트와 메시가 붙는 곳 -> 클라이언트에서 서버 위치로 부드럽게 따라감
+    UPROPERTY(VisibleAnywhere, Category = "Projectile")
+    TObjectPtr<USceneComponent> VisualRoot;
+
+    UPROPERTY(Transient)
+    TObjectPtr<UStaticMeshComponent> MeshComponent;
 
     UPROPERTY(Transient)
     TObjectPtr<UNiagaraComponent> EffectComponent;

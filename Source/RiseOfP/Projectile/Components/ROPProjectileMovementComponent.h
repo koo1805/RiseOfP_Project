@@ -41,6 +41,9 @@ private:
     // 투사체 -> 대상 (수평 이동이면 높이 제외)
     FVector GetVectorToTarget() const;
 
+    // 중력으로 떨어지는 만큼 계산해서 대상에 맞는 위 각도 -> 닿을 수 없으면 false
+    bool CalculateBallisticPitch(const FVector& ToTarget, double& OutPitch) const;
+
 private:
     FROPProjectileMoveInfo MoveInfo;
     TWeakObjectPtr<AActor> MoveTarget;

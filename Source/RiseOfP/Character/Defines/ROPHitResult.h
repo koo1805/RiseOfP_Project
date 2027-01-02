@@ -55,6 +55,9 @@ public:
     // 몬스터가 쏜 투사체인지 -> 공격자가 사라진 뒤에도 강인도 계산에 사용
     bool bMonsterProjectile = false;
 
+    // 투사체가 따로 가진 강인도 공격력 (투척 아이템) -> 비어 있으면 들고 있는 무기 값
+    TOptional<float> ProjectileToughPower;
+
     // 투사체 위치 (근접은 비워 둠)
     TOptional<FVector> ProjectileOrigin;
 #pragma endregion

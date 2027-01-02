@@ -63,6 +63,8 @@ void UROPProjectileMovementComponent::StartMove(const FROPProjectileMoveInfo& In
 
     // 대상 쪽으로 출발 (앞 방향에서 AimYawLimit까지만)
     const FVector ToTarget = GetVectorToTarget();
+    bool bBallisticAim = false;
+
     if (MoveInfo.bAimAtTarget && false == ToTarget.IsNearlyZero())
     {
         const FRotator ForwardRotation = Direction.Rotation();
@@ -70,12 +72,45 @@ void UROPProjectileMovementComponent::StartMove(const FROPProjectileMoveInfo& In
         const float DeltaYaw = FMath::FindDeltaAngleDegrees(ForwardRotation.Yaw, TargetRotation.Yaw);
         const float ClampedYaw = FMath::Clamp(DeltaYaw, -MoveInfo.AimYawLimit, MoveInfo.AimYawLimit);
 
-        Direction = FRotator(TargetRotation.Pitch, ForwardRotation.Yaw + ClampedYaw, 0.0).Vector();
+        // 포물선이면 떨어지는 만큼 계산해서 대상에 맞춤
+        double Pitch = TargetRotation.Pitch;
+        bBallisticAim = CalculateBallisticPitch(ToTarget, Pitch);
+
+        Direction = FRotator(Pitch, ForwardRotation.Yaw + ClampedYaw, 0.0).Vector();
+    }
+
+    // 위로 더 올림 (포물선으로 대상을 맞추는 중이면 이미 계산에 들어 있음)
+    if (false == bBallisticAim && false == FMath::IsNearlyZero(MoveInfo.LaunchPitch))
+    {
+        FRotator LaunchRotation = Direction.Rotation();
+        LaunchRotation.Pitch = FMath::Clamp(LaunchRotation.Pitch + MoveInfo.LaunchPitch, -89.0, 89.0);
+        Direction = LaunchRotation.Vector();
     }
 
     Velocity = Direction * CalculateSpeed();
     UpdateComponentVelocity();
     Activate(true);
+}
+
+bool UROPProjectileMovementComponent::CalculateBallisticPitch(const FVector& ToTarget, double& OutPitch) const
+{
+    const double Gravity = -GetGravityZ();
+    const double Distance = ToTarget.Size2D();
+    if (Gravity <= 0.0 || Distance < 1.0)
+    {
+        return false;
+    }
+
+    // 두 각도 중 낮은 쪽 (곧게 날아가는 쪽)
+    const double SpeedSq = FMath::Square(static_cast<double>(CalculateSpeed()));
+    const double Root = SpeedSq * SpeedSq - Gravity * (Gravity * Distance * Distance + 2.0 * ToTarget.Z * SpeedSq);
+    if (Root < 0.0)
+    {
+        return false;
+    }
+
+    OutPitch = FMath::RadiansToDegrees(FMath::Atan2(SpeedSq - FMath::Sqrt(Root), Gravity * Distance));
+    return true;
 }
 
 void UROPProjectileMovementComponent::StopMove()

@@ -9,6 +9,7 @@
 
 struct FROPItemProperty_SlotItem;
 class UAnimMontage;
+class UGameplayEffect;
 class UROPInventoryManagerComponent;
 /**
  * 아이템 사용 어빌리티 (퀵슬롯 단축키와 인벤토리 메뉴가 같이 쓴다)
@@ -60,7 +61,13 @@ private:
     
     // 아이템 사용 후 효과 적용 Notify까지 대기
     void WaitUseItemEvent();
-    
+
+    /* 서버 : 1개 사용. 투척 아이템이면 사용에 성공했을 때 던진다 */
+    void UseItemOnServer();
+
+    /* 서버 : 투사체 생성 (잠금 대상 -> 앞쪽 가까운 적 -> 정면) */
+    void ThrowProjectile(const FROPItemProperty_Throwable& Throwable);
+
     // Hold 사용 효과 종료(서버)
     void EndHoldEffect(bool bConsume);
     
@@ -123,4 +130,16 @@ private:
     /* Hold 입력 해제 후 넘어갈 섹션 이름 */
     UPROPERTY(EditDefaultsOnly, Category = "UseItem")
     FName HoldEndSectionName = TEXT("End");
+
+    /* 투척 아이템이 맞았을 때 적용할 데미지 GE (콤보 공격의 HitDamageEffectClass와 같은 것) */
+    UPROPERTY(EditDefaultsOnly, Category = "UseItem|Throw")
+    TSubclassOf<UGameplayEffect> ThrowDamageEffectClass;
+
+    /* 투척 아이템 공격력 전체 배율 (아이템에는 원작 값을 넣고 여기서 한 번에 맞춘다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UseItem|Throw", meta = (ClampMin = "0.0"))
+    float ThrowPowerRatio = 1.0f;
+
+    /* 잠금 대상이 없을 때 앞쪽 이 각도(도) 안의 가장 가까운 적을 노린다 */
+    UPROPERTY(EditDefaultsOnly, Category = "UseItem|Throw", meta = (ClampMin = "0.0", ClampMax = "180.0"))
+    float ThrowAimHalfAngle = 30.0f;
 };
