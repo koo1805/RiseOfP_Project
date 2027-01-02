@@ -37,20 +37,6 @@ void AROPSnowfallActor::BeginPlay()
 	SnowComponent->Activate(true);
 }
 
-bool AROPSnowfallActor::IsInsideBlocker(const FVector& WorldLocation) const
-{
-	for (const FROPSnowBlockerBox& Box : BlockerBoxes)
-	{
-		const FVector Local = Box.Transform.InverseTransformPositionNoScale(WorldLocation);
-		const FVector Ext = Box.Extent + FVector(BlockerMargin);
-		if (FMath::Abs(Local.X) <= Ext.X && FMath::Abs(Local.Y) <= Ext.Y && FMath::Abs(Local.Z) <= Ext.Z)
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 void AROPSnowfallActor::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -72,10 +58,5 @@ void AROPSnowfallActor::Tick(float DeltaSeconds)
 		return;
 	}
 
-	const FVector CameraLocation = Camera->GetCameraLocation();
-	SnowComponent->SetWorldLocation(CameraLocation + CameraOffset);
-
-	const float Target = IsInsideBlocker(CameraLocation) ? 0.0f : 1.0f;
-	CurrentScale = FMath::FInterpConstantTo(CurrentScale, Target, DeltaSeconds, FadeSpeed);
-	SnowComponent->SetVariableFloat(TEXT("SpawnScale"), CurrentScale);
+	SnowComponent->SetWorldLocation(Camera->GetCameraLocation());
 }

@@ -283,3 +283,24 @@ FString UROPNiagaraEditorLibrary::DescribeUserParameters(UNiagaraSystem* System)
 	}
 	return Report.IsEmpty() ? TEXT("no user parameters") : Report;
 }
+
+FString UROPNiagaraEditorLibrary::SetEmitterGpuFixedBounds(UNiagaraSystem* System, FName EmitterName, FVector BoundsMin, FVector BoundsMax)
+{
+	const FNiagaraEmitterHandle* Handle = FindHandle(System, EmitterName);
+	FVersionedNiagaraEmitterData* Data = Handle != nullptr ? Handle->GetEmitterData() : nullptr;
+	UNiagaraEmitter* Emitter = Handle != nullptr ? Handle->GetInstance().Emitter.Get() : nullptr;
+	if (Data == nullptr || Emitter == nullptr)
+	{
+		return FString::Printf(TEXT("emitter %s not found"), *EmitterName.ToString());
+	}
+	Emitter->Modify();
+	Data->SimTarget = ENiagaraSimTarget::GPUComputeSim;
+	Data->CalculateBoundsMode = ENiagaraEmitterCalculateBoundMode::Fixed;
+	Data->FixedBounds = FBox(BoundsMin, BoundsMax);
+	FPropertyChangedEvent Event(FVersionedNiagaraEmitterData::StaticStruct()->FindPropertyByName(GET_MEMBER_NAME_CHECKED(FVersionedNiagaraEmitterData, SimTarget)), EPropertyChangeType::ValueSet);
+	Emitter->PostEditChangeVersionedProperty(Event, Handle->GetInstance().Version);
+	System->RequestCompile(true);
+	System->WaitForCompilationComplete(true, false);
+	System->MarkPackageDirty();
+	return FString::Printf(TEXT("%s: GPU, fixed bounds %s .. %s"), *EmitterName.ToString(), *BoundsMin.ToString(), *BoundsMax.ToString());
+}

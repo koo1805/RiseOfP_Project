@@ -325,6 +325,10 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment, "Item.Categories.Equipment");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Weapon, "Item.Categories.Equipment.Weapon");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_LegionArm, "Item.Categories.Equipment.LegionArm");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Costume, "Item.Categories.Equipment.Costume");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Costume_Body, "Item.Categories.Equipment.Costume.Body");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Costume_Head, "Item.Categories.Equipment.Costume.Head");
+    UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Equipment_Costume_Eyewear, "Item.Categories.Equipment.Costume.Eyewear");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable, "Item.Categories.Consumable");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic, "Item.Categories.Consumable.Basic");
     UE_DEFINE_GAMEPLAY_TAG(Item_Categories_Consumable_Basic_PulseCell, "Item.Categories.Consumable.Basic.PulseCell");
@@ -347,6 +351,13 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_WeaponSub, "Item.EquipmentSlots.WeaponSub");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_LegionArm, "Item.EquipmentSlots.LegionArm");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_LegionArm_1, "Item.EquipmentSlots.LegionArm.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume, "Item.EquipmentSlots.Costume");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Body, "Item.EquipmentSlots.Costume.Body");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Body_1, "Item.EquipmentSlots.Costume.Body.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Head, "Item.EquipmentSlots.Costume.Head");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Head_1, "Item.EquipmentSlots.Costume.Head.1");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Eyewear, "Item.EquipmentSlots.Costume.Eyewear");
+    UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_Costume_Eyewear_1, "Item.EquipmentSlots.Costume.Eyewear.1");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots, "Item.EquipmentSlots.QuickSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots, "Item.EquipmentSlots.QuickSlots.UpperSlots");
     UE_DEFINE_GAMEPLAY_TAG(Item_EquipmentSlots_QuickSlots_UpperSlots_1, "Item.EquipmentSlots.QuickSlots.UpperSlots.1");
@@ -435,5 +446,6 @@ namespace ROPGameplayTags
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Mark_RoseSword_ExplodeHandle, "GameplayCue.Mark.RoseSword.ExplodeHandle");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Character_HitFx, "GameplayCue.Character.HitFx");
     UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Buff_Fable_StaminaUp, "GameplayCue.Buff.Fable.StaminaUp");
+    UE_DEFINE_GAMEPLAY_TAG(GameplayCue_Item_Recharge, "GameplayCue.Item.Recharge");
 #pragma endregion
 }

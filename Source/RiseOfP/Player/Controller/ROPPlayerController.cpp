@@ -37,8 +37,9 @@
 #include <NiagaraFunctionLibrary.h>
 #include <NiagaraSystem.h>
 
-/* 디버깅 명령어용으로 추가한 include 구문 - Growth 작업 */
+/* 디버깅 명령어용으로 추가한 include 구문 */
 #include "AbilitySystem/Attributes/ROPAttributeSetCommon.h"
+#include "Engine/AssetManager.h"
 #include "Player/Currency/ROPCurrencyManagerComponent.h"
 #include "Player/Growth/ROPGrowthManagerComponent.h"
 
@@ -834,6 +835,57 @@ void AROPPlayerController::ROPEquipItem(const FString& ItemAssetName)
     const FGameplayTag SlotTag = Equippable->AllowedEquipmentSlots.First();
     const bool bEquipped = Entry && Inventory->EquipItem(Entry->EntryId, SlotTag);
     ClientMessage(FString::Printf(TEXT("ROPEquipItem : %s -> %s (%s)"), *ItemAssetName, *SlotTag.ToString(), bEquipped ? TEXT("equipped") : TEXT("failed")));
+#endif
+}
+
+void AROPPlayerController::ROPAddItem(const FString& ItemAssetName)
+{
+#if !UE_BUILD_SHIPPING
+    /* 빈 이름은 모든 아이템과 맞으므로 막는다 */
+    if (ItemAssetName.IsEmpty())
+    {
+        ClientMessage(TEXT("ROPAddItem : item name is empty"));
+        return;
+    }
+
+    if (ForwardTestCommandToServer(FString::Printf(TEXT("ROPAddItem %s"), *ItemAssetName)))
+    {
+        return;
+    }
+
+    UROPInventoryManagerComponent* Inventory = UROPGameplayFunctionLibrary::GetInventoryManagerComponent(PlayerState);
+    const UAssetManager* AssetManager = UAssetManager::GetIfInitialized();
+    if (nullptr == Inventory || nullptr == AssetManager)
+    {
+        ClientMessage(TEXT("ROPAddItem : no inventory"));
+        return;
+    }
+
+    /* 정확한 이름이 있으면 하나만, 없으면 그 글자로 시작하는 아이템 전부 */
+    TArray<FPrimaryAssetId> ItemIds;
+    const FPrimaryAssetId ExactId = UROPItemData::MakeItemId(FName(*ItemAssetName));
+    if (AssetManager->GetPrimaryAssetPath(ExactId).IsValid())
+    {
+        ItemIds.Add(ExactId);
+    }
+    else
+    {
+        const FString Prefix = ItemAssetName.StartsWith(TEXT("DA_")) ? ItemAssetName : TEXT("DA_") + ItemAssetName;
+        AssetManager->GetPrimaryAssetIdList(UROPItemData::GetItemAssetType(), ItemIds);
+        ItemIds.RemoveAll([&Prefix](const FPrimaryAssetId& ItemId)
+            {
+                return !ItemId.PrimaryAssetName.ToString().StartsWith(Prefix);
+            });
+    }
+
+    /* 이미 가진 단일 보유 아이템(의상 등)은 AddItem이 0을 돌려준다 */
+    int32 AddedCount = 0;
+    for (const FPrimaryAssetId& ItemId : ItemIds)
+    {
+        AddedCount += Inventory->AddItem(ItemId);
+    }
+
+    ClientMessage(FString::Printf(TEXT("ROPAddItem : %s -> %d found, %d added"), *ItemAssetName, ItemIds.Num(), AddedCount));
 #endif
 }
 

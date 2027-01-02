@@ -1,4 +1,5 @@
 ﻿#include "ROPWidgetActiveWeapon.h"
+#include <Animation/WidgetAnimation.h>
 #include <Components/Image.h>
 #include <Engine/GameInstance.h>
 #include <Engine/Texture2D.h>
@@ -7,12 +8,15 @@
 #include <Types/MVVMViewModelContext.h>
 #include <GlobalDefines/ROPLogDefines.h>
 #include <UI/ViewModel/ROPViewModelActiveWeapon.h>
+#include <UI/Widget/Common/ROPWidgetKeyButton.h>
 #include <UI/Widget/HUD/ROPWidgetDurabilityGauge.h>
+#include <UI/Widget/HUD/ROPWidgetFableSlotUnit.h>
 
 void UROPWidgetActiveWeapon::NativeConstruct()
 {
     Super::NativeConstruct();
 
+    CollectFableWidgets();
     BindViewModel();
 }
 
@@ -46,6 +50,7 @@ void UROPWidgetActiveWeapon::BindViewModel()
 
         ViewModel->AddFieldValueChangedDelegate(FDescriptor::WeaponIcon, Delegate);
         ViewModel->AddFieldValueChangedDelegate(FDescriptor::Durability, Delegate);
+        ViewModel->AddFieldValueChangedDelegate(FDescriptor::Fable, Delegate);
     }
     else
     {
@@ -54,6 +59,9 @@ void UROPWidgetActiveWeapon::BindViewModel()
 
     RefreshIcon();
     RefreshDurability();
+
+    ShownFable.Reset();
+    RefreshFable();
 }
 
 void UROPWidgetActiveWeapon::UnbindViewModel()
@@ -71,6 +79,7 @@ void UROPWidgetActiveWeapon::HandleViewModelFieldChanged(UObject* Object, UE::Fi
 
     if (FieldId == FDescriptor::WeaponIcon)      { RefreshIcon(); }
     else if (FieldId == FDescriptor::Durability) { RefreshDurability(); }
+    else if (FieldId == FDescriptor::Fable)      { RefreshFable(); }
 }
 
 void UROPWidgetActiveWeapon::RefreshIcon()
@@ -168,3 +177,126 @@ void UROPWidgetActiveWeapon::SetPartIcon(UImage* Part, const TSoftObjectPtr<UTex
     }
     SetPartVisible(Part, !Icon.IsNull());
 }
+
+#pragma region [Fable]
+void UROPWidgetActiveWeapon::CollectFableWidgets()
+{
+    auto FindUnits = [this](const TCHAR* Prefix, int32 Count, TArray<TWeakObjectPtr<UROPWidgetFableSlotUnit>>& OutUnits)
+    {
+        OutUnits.Reset();
+        for (int32 Index = 1; Index <= Count; ++Index)
+        {
+            OutUnits.Add(Cast<UROPWidgetFableSlotUnit>(GetWidgetFromName(*FString::Printf(TEXT("%s%d"), Prefix, Index))));
+        }
+    };
+    auto FindKey = [this](const TCHAR* Name) { return Cast<UROPWidgetKeyButton>(GetWidgetFromName(Name)); };
+
+    FindUnits(TEXT("BladeUnit_"), 4, BladeWidgets.Units);
+    BladeWidgets.Keys = { FindKey(TEXT("Btn_Fable_Blade_0")), FindKey(TEXT("Btn_Fable_Blade_1")), FindKey(TEXT("Btn_Fable_Blade_2")) };
+    BladeWidgets.Arrows = { nullptr, GetWidgetFromName(TEXT("Img_Fable_Arrow_1")), GetWidgetFromName(TEXT("Img_Fable_Arrow_2")) };
+    BladeWidgets.TypeIcon = Cast<UImage>(GetWidgetFromName(TEXT("Icon_FableType_Blade")));
+    BladeWidgets.BuffEffect = GetWidgetFromName(TEXT("FX_Abnormal_Blade"));
+    BladeWidgets.KeyGroup = GetWidgetFromName(TEXT("Group_Blade_FableBtn"));
+
+    FindUnits(TEXT("HandleUnit_"), 3, HandleWidgets.Units);
+    HandleWidgets.Keys = { FindKey(TEXT("Btn_Fable_Handle_0")), FindKey(TEXT("Btn_Fable_Handle_1")) };
+    HandleWidgets.Arrows = { nullptr, GetWidgetFromName(TEXT("Img_Fable_Arrow")) };
+    HandleWidgets.TypeIcon = Cast<UImage>(GetWidgetFromName(TEXT("Icon_FableType_Handle")));
+    HandleWidgets.BuffEffect = GetWidgetFromName(TEXT("FX_Abnormal_Handle"));
+    HandleWidgets.KeyGroup = GetWidgetFromName(TEXT("Group_Handle_FableBtn"));
+}
+
+void UROPWidgetActiveWeapon::RefreshFable()
+{
+    const FROPActiveWeaponFable New = ViewModel ? ViewModel->GetFable() : FROPActiveWeaponFable();
+    const bool bFirst = !ShownFable.IsSet();
+    const FROPActiveWeaponFable Old = ShownFable.Get(FROPActiveWeaponFable());
+    ShownFable = New;
+
+    SetPartVisible(Fable, New.Blade.bValid || New.Handle.bValid);
+
+    /* 칸 수나 페이블아츠가 바뀐 쪽만 번쩍인다 */
+    const bool bCommonChanged = !bFirst && (Old.EntryId != New.EntryId || Old.Units != New.Units);
+    auto IsSideChanged = [bFirst, bCommonChanged](const FROPWeaponFableSide& OldSide, const FROPWeaponFableSide& NewSide)
+    {
+        return !bFirst && (bCommonChanged || OldSide.StartAction != NewSide.StartAction || OldSide.ActiveCount != NewSide.ActiveCount);
+    };
+    const bool bBladeChanged = IsSideChanged(Old.Blade, New.Blade);
+    const bool bHandleChanged = IsSideChanged(Old.Handle, New.Handle);
+
+    RefreshFableSide(BladeWidgets, New.Blade, New.BladeKey, bBladeChanged);
+    RefreshFableSide(HandleWidgets, New.Handle, New.HandleKey, bHandleChanged);
+
+    /* 손잡이는 가드 키를 누른 채 누른다 */
+    const float HandleOpacity = New.Handle.EnabledKeyCount > 0 ? 1.f : DisabledKeyOpacity;
+    if (Btn_Fable_Guard)
+    {
+        Btn_Fable_Guard->SetKeyButton(New.GuardKey, FText::GetEmpty());
+        Btn_Fable_Guard->SetRenderOpacity(HandleOpacity);
+    }
+    if (Img_Plus_1)
+    {
+        Img_Plus_1->SetRenderOpacity(HandleOpacity);
+    }
+
+    /* 배경 번쩍임 : 쓰는 중이거나 칸이 줄어든 때에는 재생하지 않는다 */
+    if (!New.bInUse && New.Units >= Old.Units)
+    {
+        if (bBladeChanged && New.Blade.ActiveCount > 0 && Ani_FableActive_Blade)
+        {
+            PlayAnimation(Ani_FableActive_Blade);
+        }
+        if (bHandleChanged && New.Handle.ActiveCount > 0 && Ani_FableActive_Handle)
+        {
+            PlayAnimation(Ani_FableActive_Handle);
+        }
+    }
+}
+
+void UROPWidgetActiveWeapon::RefreshFableSide(const FFableSideWidgets& Widgets, const FROPWeaponFableSide& Side, FName KeyName, bool bChanged) const
+{
+    for (int32 Index = 0; Index < Widgets.Units.Num(); ++Index)
+    {
+        if (UROPWidgetFableSlotUnit* Unit = Widgets.Units[Index].Get())
+        {
+            SetPartVisible(Unit, Side.bValid && Index < Side.SlotCount);
+            Unit->SetActive(Index < Side.ActiveCount, bChanged);
+            if (bChanged && Index < Side.JustConsumed)
+            {
+                Unit->PlayUse();
+            }
+        }
+    }
+
+    const int32 KeyCount = Side.InputStyle == EROPFableInputStyle::Combo ? Widgets.Keys.Num() : 1;
+    for (int32 Index = 0; Index < Widgets.Keys.Num(); ++Index)
+    {
+        const float Opacity = Index < Side.EnabledKeyCount ? 1.f : DisabledKeyOpacity;
+        if (UROPWidgetKeyButton* Key = Widgets.Keys[Index].Get())
+        {
+            SetPartVisible(Key, Index < KeyCount);
+            Key->SetKeyButton(KeyName, FText::GetEmpty());
+            Key->SetHoldGuide(Side.InputStyle == EROPFableInputStyle::Hold);
+            Key->SetRenderOpacity(Opacity);
+        }
+        if (UWidget* Arrow = Widgets.Arrows[Index].Get())
+        {
+            SetPartVisible(Arrow, Index < KeyCount);
+            Arrow->SetRenderOpacity(Opacity);
+        }
+    }
+
+    SetPartVisible(Widgets.KeyGroup.Get(), Side.bValid);
+    SetPartVisible(Widgets.BuffEffect.Get(), Side.bValid && Side.bBuffActive);
+
+    if (UImage* TypeIcon = Widgets.TypeIcon.Get())
+    {
+        const TObjectPtr<UTexture2D>* Icon = Side.bValid ? FableTypeIcons.Find(Side.Type) : nullptr;
+        if (Icon && *Icon)
+        {
+            TypeIcon->SetBrushFromTexture(*Icon, false);
+        }
+        SetPartVisible(TypeIcon, Icon && *Icon);
+    }
+}
+#pragma endregion

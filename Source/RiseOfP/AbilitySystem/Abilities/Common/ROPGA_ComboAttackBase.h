@@ -47,6 +47,9 @@ class RISEOFP_API UROPGA_ComboAttackBase : public UROPGameplayAbility
 public:
     UROPGA_ComboAttackBase();
 
+    /* 이 ASC에서 지금 실행 중인 콤보 어빌리티 중 그 콤보 표(Combo.*)를 쓰는 것의 현재 동작 이름. 없으면 NAME_None (UI 등 어빌리티 밖에서 조회용) */
+    static FName FindCurrentActionName(const UAbilitySystemComponent* ASC, const FGameplayTag& TableTag);
+
 public:
     virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, 
                                 const FGameplayAbilityActorInfo* ActorInfo, 

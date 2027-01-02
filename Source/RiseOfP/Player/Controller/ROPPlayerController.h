@@ -263,6 +263,12 @@ public:
     UFUNCTION(Exec)
     void ROPEquipItem(const FString& ItemAssetName);
     
+    /* 아이템을 인벤토리에 넣는다 (장착하지 않는다). 이름이 정확히 맞으면 그 아이템 하나,
+       아니면 그 글자로 시작하는 아이템을 모두 넣는다 ("DA_"는 빼도 된다).
+       예 : ROPAddItem DA_Costume_Body_01 / ROPAddItem Costume_Head / ROPAddItem Costume (의상 전부) */
+    UFUNCTION(Exec)
+    void ROPAddItem(const FString& ItemAssetName);
+    
     /* 내 에르고를 더한다 (음수면 뺀다). 예 : ROPAddErgo 5000 */
     UFUNCTION(Exec)
     void ROPAddErgo(int32 Amount);

@@ -21,6 +21,8 @@
 #include <Character/Components/ROPHurtboxComponent.h>
 #include <Character/Components/ROPPendingHitComponent.h>
 #include <Character/Components/ROPHeadTagComponent.h>
+#include <Character/Components/ROPCostumeComponent.h>
+
 
 static TAutoConsoleVariable<int32> CVarROPInteractionDebug(
     TEXT("ROP.Debug.Interaction"),
@@ -80,6 +82,10 @@ AROPPlayerCharacter::AROPPlayerCharacter(const FObjectInitializer& ObjectInitial
     check(nullptr != NameplateComponent);
     NameplateComponent->SetupAttachment(GetCapsuleComponent());
     NameplateComponent->SetDisplayRules(true, true, 4000.f);
+    
+    /* 의상 (장비 컴포넌트가 복제한 의상을 각 머신에서 메시에 적용) */
+    CostumeComponent = CreateDefaultSubobject<UROPCostumeComponent>(TEXT("CostumeComponent"));
+    check(nullptr != CostumeComponent);
 
     bServerBoneRefresh = true;
 

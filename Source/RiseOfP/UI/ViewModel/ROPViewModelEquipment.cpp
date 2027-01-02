@@ -124,7 +124,7 @@ void UROPViewModelEquipment::RequestUnequipSelectedSlot()
 {
     const UROPViewModelInventory* InventoryVM = InventoryViewModel.Get();
     UROPInventoryManagerComponent* Inventory = InventoryVM ? InventoryVM->GetBoundInventory() : nullptr;
-    if (!Inventory || !GetSlotItem(SelectedSlotTag))
+    if (!Inventory || !CanUnequipSelectedSlot())
     {
         return;
     }
@@ -150,6 +150,11 @@ UROPViewModelInventoryItem* UROPViewModelEquipment::GetSlotItem(const FGameplayT
         return Info.SlotTag == SlotTag;
     });
     return Found ? Found->Item.Get() : nullptr;
+}
+
+bool UROPViewModelEquipment::CanUnequipSelectedSlot() const
+{
+    return GetSlotItem(SelectedSlotTag) && UROPInventoryManagerComponent::CanUnequipSlot(SelectedSlotTag);
 }
 
 FText UROPViewModelEquipment::GetCategoryText(const UROPViewModelInventoryItem* Item) const
@@ -181,6 +186,9 @@ void UROPViewModelEquipment::Refresh()
             ROPGameplayTags::Item_EquipmentSlots_LegionArm,
             ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots,
             ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots,
+            ROPGameplayTags::Item_EquipmentSlots_Costume_Head,
+            ROPGameplayTags::Item_EquipmentSlots_Costume_Eyewear,
+            ROPGameplayTags::Item_EquipmentSlots_Costume_Body,
         };
 
         for (const FGameplayTag& GroupTag : GroupTags)

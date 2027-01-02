@@ -12,6 +12,7 @@ class AROPPlayerState;
 class APlayerState;
 class UROPCoopRules;
 class AROPBossGate;
+class AROPEnemySpawner;
 class UROPBossEncounterComponent;
 class AController;
 enum class EROPPlayerLifeState : uint8;
@@ -238,6 +239,23 @@ private:
 
     /* 이번 보스전에 들어올 때 쓴 막 (입장이 끝난 뒤에도 기억한다. 페이즈 전환 때 플레이어를 다시 세울 자리를 여기서 얻는다) */
     TWeakObjectPtr<AROPBossGate> BossFightGate;
+#pragma endregion
+
+#pragma region [Spawner Reward]
+    /*
+     * 몬스터 스포너 전멸 보상 (서버)
+     *  - 시작할 때 월드의 스포너를 찾아 구독해 두고, 전멸 이벤트를 받으면 스포너가 들고 있는 소모품을 접속한 전원에게 충전해 준다
+     *  - 획득 알림은 띄우지 않는다. 수량이 늘어난 플레이어에게만 충전 연출(GameplayCue.Item.Recharge)을 실행한다
+     *  - 탐험·보스전이 아니면(전멸, 귀환 중) 주지 않는다
+     */
+private:
+    /* 월드의 스포너를 찾아 전멸 이벤트를 구독한다 (StartPlay에서 한 번) */
+    void BindEnemySpawners();
+
+    void HandleSpawnerEnemiesDead(AROPEnemySpawner* Spawner);
+
+    /* 접속 중인 모든 플레이어에게 같은 소모품을 각각 충전해 준다 (최대 수량까지, 기절·사망한 플레이어 포함) */
+    void RechargeAllPlayers(const TArray<FROPDropItem>& Items);
 #pragma endregion
 
 #pragma region [Clear]

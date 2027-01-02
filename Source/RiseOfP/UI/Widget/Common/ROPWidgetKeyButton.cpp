@@ -51,6 +51,17 @@ void UROPWidgetKeyButton::SetKeyButton(FName InKeyImageRowName, const FText& InL
     RefreshKeyButton();
 }
 
+void UROPWidgetKeyButton::SetHoldGuide(bool bHold)
+{
+    for (UWidget* HoldWidget : { HoldGroup.Get(), static_cast<UWidget*>(QuadrangleBG.Get()), static_cast<UWidget*>(Img_Arrow.Get()) })
+    {
+        if (HoldWidget)
+        {
+            HoldWidget->SetVisibility(bHold ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        }
+    }
+}
+
 void UROPWidgetKeyButton::RefreshKeyButton()
 {
     /* 아무것도 지정하지 않은 인스턴스는 위젯 BP에 배치한 모습 그대로 둔다 (원작 로직이 채우던 다른 화면의 버튼들) */

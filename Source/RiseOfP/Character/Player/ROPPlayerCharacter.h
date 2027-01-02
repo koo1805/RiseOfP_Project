@@ -11,6 +11,7 @@
 #include <Engine/TimerHandle.h>
 #include "ROPPlayerCharacter.generated.h"
 
+class UROPCostumeComponent;
 /* 전방 선언 */
 class UROPSpringArmComponent;
 class UCameraComponent;
@@ -173,4 +174,8 @@ private:
     /* 머리 위 이름표 (이름 + 체력바). 다른 플레이어 화면에만 보인다. 위젯은 캐릭터 BP에서 지정 */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UROPHeadTagComponent> NameplateComponent;
+
+    /* 장착한 의상(옷, 모자, 안경)을 메시에 적용 */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UROPCostumeComponent> CostumeComponent;
 };

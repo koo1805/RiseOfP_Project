@@ -36,9 +36,15 @@ public:
     UFUNCTION(BlueprintCallable, Category = "AnimData|Functioin")
     void PlayHitAdditive(FVector2D Direction, float PlayRate = 1.f);
 
+    /* 몸 전체를 올릴 높이 (메시 공간, cm) */
+    float GetBodyRaiseHeight() const { return BodyRaiseHeight; }
+
 private:
     /* 한 발: 트레이스 → 목표 높이(메시 원점 대비) / 바닥 회전 */
     bool TraceFoot(FName Bone, const FVector& MeshOrigin, float& OutHeight, FRotator& OutRotation, float& OutPlantWeight) const;
+
+    /* 보이는 바닥이 캡슐 바닥보다 높은 곳(LIKOnly 지면)에서 몸 전체를 올린다 (플레이어, 몬스터 공용). 게임 스레드 */
+    void UpdateBodyRaise(float DeltaSeconds);
 
     /* 공격 높이 보정 (시험): 공격 몽타주 동안 대상 높이에 맞춰 상체(LookAt UpperBody)를 숙인다. 게임 스레드 */
     void UpdateAttackHeightAdjust(float DeltaSeconds);
@@ -208,6 +214,9 @@ private:
 
     /* 골반 내림량(0 ~ −IKMaxPelvisOffset): 낮은 쪽 발까지만 내림. IKPelvisOffset.Z와 같고, 발 오프셋 = 발 높이 − 이 값 */
     float PelvisHeight = 0.f;
+
+    /* 몸 올림 (0 이상). 프록시가 복사해 최종 자세의 Root 본에 더한다 */
+    float BodyRaiseHeight = 0.f;
 
 private:
     /*

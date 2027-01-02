@@ -15,8 +15,11 @@
 #include <Components/ScrollBoxSlot.h>
 #include <Components/SizeBox.h>
 #include <Components/TextBlock.h>
+#include <Components/Image.h>
 #include <Components/TileView.h>
+#include <Engine/Texture2D.h>
 #include <Blueprint/WidgetTree.h>
+
 
 UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer)
@@ -30,6 +33,9 @@ UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitial
     SlotBindings.Emplace(TEXT("Belt2_0"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_1, 2);
     SlotBindings.Emplace(TEXT("Belt2_1"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_2, 2);
     SlotBindings.Emplace(TEXT("Belt2_2"), ROPGameplayTags::Item_EquipmentSlots_QuickSlots_LowerSlots_3, 2);
+    SlotBindings.Emplace(TEXT("Slot_Costume_Head"), ROPGameplayTags::Item_EquipmentSlots_Costume_Head_1, 3);
+    SlotBindings.Emplace(TEXT("Slot_Costume_Eye"), ROPGameplayTags::Item_EquipmentSlots_Costume_Eyewear_1, 3);
+    SlotBindings.Emplace(TEXT("Slot_Costume_Body"), ROPGameplayTags::Item_EquipmentSlots_Costume_Body_1, 3);
 
     UnusedWidgetNames = {
         TEXT("Slot_Weapon_3"),
@@ -37,7 +43,7 @@ UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitial
         TEXT("SubTitle_Gear"), TEXT("Slot_Ear_1"), TEXT("Slot_Ear_2"), TEXT("Slot_Ear_3"), TEXT("Slot_Ear_4"), TEXT("Slot_Ear_5"),
         TEXT("SubTitle_Frame"), TEXT("Slot_Upper"), TEXT("Slot_Head"), TEXT("Slot_Lower"), TEXT("Slot_Foot"),
         TEXT("Belt1_3"), TEXT("Belt1_4"), TEXT("Belt2_3"), TEXT("Belt2_4"),
-        TEXT("List_InvenItemLarge"), TEXT("List_InvenWeapon"), TEXT("UIW_HasItem_Counter"),
+        TEXT("List_InvenWeapon"), TEXT("UIW_HasItem_Counter"),
         TEXT("Inven_SlotChangeTab"), TEXT("Inven_BeltPouchTab"), TEXT("Img_WeaponSlot"),
         TEXT("Btn_Rotate_L"), TEXT("Btn_Rotate_R"), TEXT("Btn_Scroll"), TEXT("Btn_ChaInfo"),
     };
@@ -46,6 +52,8 @@ UROPWidgetEquipment::UROPWidgetEquipment(const FObjectInitializer& ObjectInitial
     SubTitleTexts.Add(TEXT("SubTitle_SlaveArm"), NSLOCTEXT("ROPEquipment", "LegionArm", "리전 암"));
     SubTitleTexts.Add(TEXT("SubTitle_Belt_1"), NSLOCTEXT("ROPEquipment", "BeltRow1", "상단 벨트"));
     SubTitleTexts.Add(TEXT("SubTitle_Belt_2"), NSLOCTEXT("ROPEquipment", "BeltRow2", "하단 벨트"));
+    SubTitleTexts.Add(TEXT("SubTitle_Head"), NSLOCTEXT("ROPEquipment", "CostumeHead", "모자·가면 / 안경"));
+    SubTitleTexts.Add(TEXT("SubTitle_Body"), NSLOCTEXT("ROPEquipment", "CostumeBody", "의상"));
 }
 
 void UROPWidgetEquipment::NativeOnInitialized()
@@ -318,6 +326,23 @@ void UROPWidgetEquipment::InitSubTitles()
         }
         Text->SetText(Pair.Value);
     }
+
+    for (const TPair<FName, TSoftObjectPtr<UTexture2D>>& Pair : SubTitleIcons)
+    {
+        if (Pair.Value.IsNull())
+        {
+            continue;
+        }
+
+        const UUserWidget* SubTitleWidget = Cast<UUserWidget>(GetWidgetFromName(Pair.Key));
+        UImage* IconImage = SubTitleWidget ? Cast<UImage>(SubTitleWidget->GetWidgetFromName(SubTitleIconName)) : nullptr;
+        if (!IconImage)
+        {
+            UE_LOG(LogROPGame, Warning, TEXT("Equipment[%s] subtitle icon [%s] not found"), *GetName(), *Pair.Key.ToString());
+            continue;
+        }
+        IconImage->SetBrushFromSoftTexture(Pair.Value, false);
+    }
 }
 
 TArray<TArray<FGameplayTag>> UROPWidgetEquipment::BuildSlotRows() const
@@ -480,6 +505,19 @@ void UROPWidgetEquipment::InitCandidateSections()
 
         List->OnItemClicked().AddUObject(this, &ThisClass::HandleCandidateClicked);
     }
+    
+    LargeCandidateList = Cast<UTileView>(GetWidgetFromName(TEXT("List_InvenItemLarge")));
+    if (LargeCandidateList)
+    {
+        /* 원작 BP는 휠 배율이 0이라 마우스 휠로 움직이지 않는다 */
+        LargeCandidateList->SetWheelScrollMultiplier(1.f);
+        LargeCandidateList->SetVisibility(ESlateVisibility::Collapsed);
+        LargeCandidateList->OnItemClicked().AddUObject(this, &ThisClass::HandleCandidateClicked);
+    }
+    else
+    {
+        UE_LOG(LogROPGame, Warning, TEXT("Equipment[%s] large candidate list not found"), *GetName());
+    }
 
     if (CandidateSections.IsEmpty())
     {
@@ -521,17 +559,18 @@ USizeBox* UROPWidgetEquipment::WrapInSizeBox(UTileView* List)
 TArray<TArray<UROPViewModelInventoryItem*>> UROPWidgetEquipment::BuildCandidateGroups() const
 {
     TArray<TArray<UROPViewModelInventoryItem*>> Groups;
-    if (!EquipmentViewModel || CandidateSections.IsEmpty())
+    const bool bLarge = UsesLargeCandidateList();
+    if (!EquipmentViewModel || (!bLarge && CandidateSections.IsEmpty()))
     {
         return Groups;
     }
 
-    /* 후보는 이미 섹션 순서로 정렬돼 있으므로 값이 바뀌는 곳에서 나눈다 */
+    /* 후보는 이미 섹션 순서로 정렬돼 있으므로 값이 바뀌는 곳에서 나눈다. 큰 칸 목록은 하나뿐이라 나누지 않는다 */
     int32 LastOrder = INDEX_NONE;
     for (const TObjectPtr<UROPViewModelInventoryItem>& Item : EquipmentViewModel->GetCandidates())
     {
         const int32 Order = EquipmentViewModel->GetSectionOrder(Item.Get());
-        if (Groups.IsEmpty() || (Order != LastOrder && Groups.Num() < CandidateSections.Num()))
+        if (Groups.IsEmpty() || (!bLarge && Order != LastOrder && Groups.Num() < CandidateSections.Num()))
         {
             Groups.AddDefaulted();
         }
@@ -539,6 +578,12 @@ TArray<TArray<UROPViewModelInventoryItem*>> UROPWidgetEquipment::BuildCandidateG
         Groups.Last().Add(Item.Get());
     }
     return Groups;
+}
+
+bool UROPWidgetEquipment::UsesLargeCandidateList() const
+{
+    return LargeCandidateList && EquipmentViewModel
+        && EquipmentViewModel->GetSelectedSlotTag().MatchesTag(ROPGameplayTags::Item_EquipmentSlots_Costume);
 }
 
 void UROPWidgetEquipment::RefreshSelectMode()
@@ -574,11 +619,12 @@ void UROPWidgetEquipment::RefreshSelectMode()
 void UROPWidgetEquipment::RefreshCandidates()
 {
     const TArray<TArray<UROPViewModelInventoryItem*>> Groups = BuildCandidateGroups();
+    const bool bLarge = UsesLargeCandidateList();
 
     for (int32 Index = 0; Index < CandidateSections.Num(); ++Index)
     {
         const FROPCandidateSection& Section = CandidateSections[Index];
-        const bool bShow = Groups.IsValidIndex(Index);
+        const bool bShow = !bLarge && Groups.IsValidIndex(Index);
 
         TArray<UObject*> Items;
         if (bShow)
@@ -611,6 +657,23 @@ void UROPWidgetEquipment::RefreshCandidates()
             Section.SubTitle->SetVisibility(bShow ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
         }
     }
+    
+    if (LargeCandidateList)
+    {
+        const bool bShowLarge = bLarge && !Groups.IsEmpty();
+
+        TArray<UObject*> Items;
+        if (bShowLarge)
+        {
+            for (UROPViewModelInventoryItem* Item : Groups[0])
+            {
+                Items.Add(Item);
+            }
+        }
+
+        LargeCandidateList->SetListItems(Items);
+        LargeCandidateList->SetVisibility(bShowLarge ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
 
     if (NoContents)
     {
@@ -624,12 +687,13 @@ void UROPWidgetEquipment::RefreshSelectedCandidate()
 {
     UROPViewModelInventoryItem* Candidate = EquipmentViewModel ? EquipmentViewModel->GetSelectedCandidate() : nullptr;
     const TArray<TArray<UROPViewModelInventoryItem*>> Groups = BuildCandidateGroups();
+    const bool bLarge = UsesLargeCandidateList();
 
     /* 고른 아이템이 있는 섹션만 선택하고 나머지 섹션의 선택은 푼다 */
     for (int32 Index = 0; Index < CandidateSections.Num(); ++Index)
     {
         const FROPCandidateSection& Section = CandidateSections[Index];
-        if (!Candidate || !Groups.IsValidIndex(Index) || !Groups[Index].Contains(Candidate))
+        if (bLarge || !Candidate || !Groups.IsValidIndex(Index) || !Groups[Index].Contains(Candidate))
         {
             Section.List->ClearSelection();
             continue;
@@ -650,6 +714,19 @@ void UROPWidgetEquipment::RefreshSelectedCandidate()
         }
     }
 
+    if (LargeCandidateList)
+    {
+        if (bLarge && Candidate)
+        {
+            LargeCandidateList->SetSelectedItem(Candidate);
+            LargeCandidateList->RequestScrollItemIntoView(Candidate);
+        }
+        else
+        {
+            LargeCandidateList->ClearSelection();
+        }
+    }
+    
     RefreshItemInfo();
 }
 
@@ -676,8 +753,8 @@ void UROPWidgetEquipment::RefreshEquipButtons()
 
     if (Btn_Unequip)
     {
-        /* 선택한 슬롯에 아이템이 있을 때만 */
-        const bool bShow = bCanSelect && EquipmentViewModel->GetSlotItem(EquipmentViewModel->GetSelectedSlotTag()) != nullptr;
+        /* 선택한 슬롯에 아이템이 있고, 비워 둘 수 있는 슬롯일 때만 (옷은 바꾸기만 한다) */
+        const bool bShow = bCanSelect && EquipmentViewModel->CanUnequipSelectedSlot();
         Btn_Unequip->SetKeyButton(UnequipKeyImageName, NSLOCTEXT("ROPEquipment", "Unequip", "해제"));
         Btn_Unequip->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
@@ -798,8 +875,14 @@ bool UROPWidgetEquipment::IsSelectingItem() const
 
 bool UROPWidgetEquipment::CanSelectItemForSlot() const
 {
-    return EquipmentViewModel
-        && EquipmentViewModel->GetSelectedSlotTag().MatchesTag(ROPGameplayTags::Item_EquipmentSlots_QuickSlots);
+    if (!EquipmentViewModel)
+    {
+        return false;
+    }
+
+    const FGameplayTag SlotTag = EquipmentViewModel->GetSelectedSlotTag();
+    return SlotTag.MatchesTag(ROPGameplayTags::Item_EquipmentSlots_QuickSlots)
+        || SlotTag.MatchesTag(ROPGameplayTags::Item_EquipmentSlots_Costume);
 }
 #pragma endregion
 

@@ -3,6 +3,7 @@
 
 #include "ROPAnimStructs.h"
 #include <GameFramework/Character.h>
+#include <Animation/ROPAnimInstance.h>
 #include <Character/Components/ROPCharacterMovementComponent.h>
 
 FROPAnimInstanceProxy::FROPAnimInstanceProxy(UAnimInstance* InAnimInstance)
@@ -33,6 +34,27 @@ void FROPAnimInstanceProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delta
     FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
 
     UpdateOwnerInfo();
+
+    const UROPAnimInstance* ROPAnimInstance = Cast<UROPAnimInstance>(InAnimInstance);
+    BodyRaiseHeight = ROPAnimInstance ? ROPAnimInstance->GetBodyRaiseHeight() : 0.f;
+}
+
+bool FROPAnimInstanceProxy::Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode)
+{
+    //레이어 등 다른 루트는 엔진 기본 경로로
+    if (InRootNode != GetRootNode() || FMath::IsNearlyZero(BodyRaiseHeight))
+    {
+        return FAnimInstanceProxy::Evaluate_WithRoot(Output, InRootNode);
+    }
+
+    EvaluateAnimationNode_WithRoot(Output, InRootNode);
+
+    const FCompactPoseBoneIndex RootBone(0);
+    if (Output.Pose.IsValidIndex(RootBone))
+    {
+        Output.Pose[RootBone].AddToTranslation(FVector(0.f, 0.f, BodyRaiseHeight));
+    }
+    return true;
 }
 
 void FROPAnimInstanceProxy::UpdateOwnerInfo()

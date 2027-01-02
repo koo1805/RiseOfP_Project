@@ -120,6 +120,9 @@ private:
 
     /* 후보를 섹션별로 나눈다 (섹션 위젯 수를 넘으면 마지막 섹션에 모은다) */
     TArray<TArray<UROPViewModelInventoryItem*>> BuildCandidateGroups() const;
+    
+    /* 지금 슬롯의 후보를 큰 칸 목록으로 보이는지 (의상) */
+    bool UsesLargeCandidateList() const;
 
     /* 슬롯 보기 ↔ 아이템 고르기 화면 전환 */
     void RefreshSelectMode();
@@ -138,7 +141,7 @@ private:
 
     bool IsSelectingItem() const;
 
-    /* 아이템을 고를 수 있는 슬롯인지 (지금은 퀵슬롯만) */
+    /* 아이템을 고를 수 있는 슬롯인지 (퀵슬롯, 의상) */
     bool CanSelectItemForSlot() const;
 #pragma endregion
 
@@ -167,6 +170,14 @@ protected:
     /* 섹션 소제목 위젯(UIW_SubTitle) 안의 글자 위젯 이름 */
     UPROPERTY(EditDefaultsOnly, Category = "Equipment")
     FName CandidateSubTitleTextName = TEXT("Text_SubTitle");
+    
+    /* 소제목 위젯 이름 → 아이콘. 없는 소제목은 아이콘 자리를 비워 둔다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    TMap<FName, TSoftObjectPtr<UTexture2D>> SubTitleIcons;
+
+    /* 소제목 위젯(UIW_SecondTitle_Icon) 안의 아이콘 위젯 이름 */
+    UPROPERTY(EditDefaultsOnly, Category = "Equipment")
+    FName SubTitleIconName = TEXT("Img_Icon");
 
     /* 후보가 없을 때 */
     UPROPERTY(meta = (BindWidgetOptional))
@@ -245,6 +256,10 @@ private:
     /* 후보 목록 - 소모품 중에서도 하위 태그가 존재 (ex. 기본 아이템, 투척물, ...) */
     UPROPERTY(Transient)
     TArray<FROPCandidateSection> CandidateSections;
+    
+    /* 큰 칸 후보 목록 (List_InvenItemLarge). 스스로 스크롤하므로 섹션처럼 SizeBox로 감싸지 않는다 */
+    UPROPERTY(Transient)
+    TObjectPtr<UTileView> LargeCandidateList;
     
 private:
     /* ESC 메뉴에서 연 창인지. 장착하거나 뒤로 가면 슬롯 보기 대신 창을 닫는다 */

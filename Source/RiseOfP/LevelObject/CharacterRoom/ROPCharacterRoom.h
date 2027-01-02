@@ -15,7 +15,7 @@ class USkeletalMeshComponent;
 class AROPCharacterBase;
 
 /**
- * 장비 창·리전 암 화면 뒤에 내 캐릭터를 보여 주는 방 (원작 맵 CH_StatRoom_P).
+ * 장비 창·리전 암 화면·캐릭터 정보 창 뒤에 내 캐릭터를 보여 주는 방 (원작 맵 CH_StatRoom_P).
  *
  * 벽과 조명이 든 별도 레벨(CH_StatRoom_P)에 하나 놓는다. AROPHUD가 그 레벨을 클라이언트마다 맵에서 떨어진 자리에 불러온다
  * (서버는 이 레벨을 모른다, 복제 없음). 화면이 떠 있는 동안에만 레벨을 보이게 한다.
@@ -108,6 +108,10 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "CharacterRoom|Pose")
     TObjectPtr<UAnimSequenceBase> DefaultLegionArmPose;
 
+    /* 캐릭터 정보 창 자세 */
+    UPROPERTY(EditDefaultsOnly, Category = "CharacterRoom|Pose")
+    TObjectPtr<UAnimSequenceBase> CharacterInfoPose;
+
     /* 리전 암 화면을 열 때와 팔을 바꿀 때 한 번 재생하는 동작 : 리전 암 아이템마다. 시작과 끝이 DefaultLegionArmPose와 같은 자세다 */
     UPROPERTY(EditDefaultsOnly, Category = "CharacterRoom|Pose", meta = (AllowedTypes = "ROPItem"))
     TMap<FPrimaryAssetId, TObjectPtr<UAnimSequenceBase>> LegionArmIntros;
@@ -116,7 +120,7 @@ protected:
     UPROPERTY(EditDefaultsOnly, Category = "CharacterRoom|Rotation", meta = (ClampMin = "0.1"))
     float LegionArmDragDistancePerDegree = 13.f;
 
-    /* 장비 창에서 1도 돌리는 데 끄는 거리 (픽셀, 원작 값) */
+    /* 장비 창과 캐릭터 정보 창에서 1도 돌리는 데 끄는 거리 (픽셀, 원작 값) */
     UPROPERTY(EditDefaultsOnly, Category = "CharacterRoom|Rotation", meta = (ClampMin = "0.1"))
     float EquipmentDragDistancePerDegree = 5.f;
 
@@ -174,5 +178,9 @@ protected:
     /* 리전 암 화면 카메라 (원작 Cam_Slave_Equip) */
     UPROPERTY(VisibleAnywhere, Category = "Components")
     TObjectPtr<UCineCameraComponent> LegionArmCamera;
+
+    /* 캐릭터 정보 창 카메라 (원작 Cam_BS) */
+    UPROPERTY(VisibleAnywhere, Category = "Components")
+    TObjectPtr<UCineCameraComponent> CharacterInfoCamera;
 #pragma endregion
 };

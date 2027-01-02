@@ -6,9 +6,16 @@
 #include "AI/Defines/ROPAIEnums.h"
 #include "Engine/TargetPoint.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
+#include "Item/Defines/ROPItemStructs.h"
 #include "ROPEnemySpawner.generated.h"
 
+class AROPCharacterBase;
 class AROPMonsterBase;
+class AROPEnemySpawner;
+
+/* 스폰한 몬스터가 모두 죽었다 (서버) */
+DECLARE_MULTICAST_DELEGATE_OneParam(FROPOnAllEnemiesDead, AROPEnemySpawner* /* Spawner */);
 
 USTRUCT()
 struct FROPEnemySpawnEntry
@@ -58,7 +65,8 @@ protected:
     virtual void BeginPlay() override;
     
 public:
-    void SpawnEnemies();
+    /* 서버 : 목록의 몬스터를 모두 스폰한다. InitialTarget이 있으면 감지를 기다리지 않고 바로 그 대상에게 달려든다 */
+    void SpawnEnemies(AROPCharacterBase* InitialTarget = nullptr);
     
 private:
     AROPMonsterBase* SpawnEnemy(TSubclassOf<AROPMonsterBase> MonsterClass,
@@ -77,6 +85,10 @@ private:
     UPROPERTY(EditAnywhere, Category="SpawnerSetting")
     TArray<FROPEnemySpawnEntry> SpawnEnemyEntries;
     
+    /* 게임이 시작될 때 바로 스폰할지. 끄면 밖에서 SpawnEnemies를 부를 때 스폰한다 (깨지는 벽 등) */
+    UPROPERTY(EditAnywhere, Category="SpawnerSetting")
+    bool bSpawnOnBeginPlay = true;
+    
     UPROPERTY(EditAnywhere, Category="SpawnerSetting")
     float SpawnRangeRadius = 500.0f;
     
@@ -85,4 +97,37 @@ private:
     
     UPROPERTY(EditAnywhere, Category="SpawnerSetting")
     float MaxFloorHeightDiff = 200.0f;
+
+#pragma region [Clear Reward]
+    /*
+     * 전멸 보상 (서버)
+     *  - 실제로 스폰된 몬스터만 기억한다. 스폰에 실패한 수는 세지 않으며, 한 마리도 스폰되지 않으면 이벤트도 없다
+     *  - 사망(State.Dead)하거나 사망 없이 제거되면(맵 밖으로 떨어짐) 목록에서 빼고, 비면 OnAllEnemiesDead를 낸다
+     *  - 스포너는 보상 내용만 들고 있고, 지급은 이벤트를 받은 GameMode(AROPGMInGame)가 한다
+     */
+public:
+    const TArray<FROPDropItem>& GetClearRewards() const { return ClearRewards; }
+
+    FROPOnAllEnemiesDead OnAllEnemiesDead;
+
+private:
+    /* 스폰한 몬스터의 사망과 제거를 구독한다 */
+    void WatchEnemy(AROPMonsterBase* Monster);
+
+    void HandleEnemyDeadTagChanged(const FGameplayTag Tag, int32 NewCount, TWeakObjectPtr<AROPMonsterBase> Monster);
+
+    UFUNCTION()
+    void HandleEnemyDestroyed(AActor* DestroyedActor);
+
+    /* 살아 있는 목록에서 뺀다. 마지막 한 마리였으면 전멸을 알린다 */
+    void RemoveAliveEnemy(const AActor* Enemy);
+
+private:
+    /* 스폰한 몬스터를 모두 잡으면 접속한 플레이어 전원에게 각각 충전해 주는 소모품 (비우면 보상 없음)
+       획득 알림 대신 충전 연출이 나오므로 퀵슬롯에서 수량이 보이는 기본 소모품(펄스전지)만 넣는다. 그 밖의 아이템은 드랍 표로 준다 */
+    UPROPERTY(EditAnywhere, Category="SpawnerSetting|Clear Reward")
+    TArray<FROPDropItem> ClearRewards;
+
+    TArray<TWeakObjectPtr<AROPMonsterBase>> AliveEnemies;
+#pragma endregion
 };

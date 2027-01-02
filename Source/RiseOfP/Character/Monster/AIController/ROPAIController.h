@@ -38,6 +38,10 @@ public:
        빈 목록을 넣으면 해제. 쓰러진 대상을 빼는 것은 지금처럼 대상 선정 서비스가 한다 */
     void SetForcedCandidates(const TArray<AROPCharacterBase*>& InCandidates);
 
+    /* 스폰하자마자 이 대상에게 달려들게 한다 (서버). 시야가 대상을 찾기까지 1~2초 걸리는 것을 메우는 용도라
+       AlertDuration 뒤에는 해제하고 그다음부터는 평소처럼 감지한다 */
+    void AlertTo(AROPCharacterBase* Target, float AlertDuration = 3.f);
+
 protected:
     // 빙의하면 몬스터의 BehaviorTree를 실행하고, 빙의가 풀리면 멈춘다 (서버)
     virtual void OnPossess(APawn* InPawn) override;

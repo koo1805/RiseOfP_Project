@@ -35,6 +35,45 @@ struct FROPActionProperty_FableCost : public FROPActionProperty
     int32 ConsumeUnits = 1;
 };
 
+/* 페이블아츠 종류 (원작 ELActionCategory E_FABLE_ARTS / _DEF / _UTIL). HUD 무기 칸의 아이콘을 고른다 */
+UENUM(BlueprintType)
+enum class EROPFableArtType : uint8
+{
+    Attack,
+    Defense,
+    Utility
+};
+
+/* 페이블아츠 키를 누르는 방식 (원작 ELInputTypeHudOnly). HUD 무기 칸의 키 안내를 고른다 */
+UENUM(BlueprintType)
+enum class EROPFableInputStyle : uint8
+{
+    /* 한 번 누름 */
+    Press,
+    /* 다시 눌러 이어 감 (F > F > F) */
+    Combo,
+    /* 누르고 있기 */
+    Hold
+};
+
+/**
+ * HUD 무기 칸에 보일 페이블아츠 정보 (표시 전용)
+ * 페이블아츠 콤보 표(Combo.FableArt)의 시작 동작에 넣는다. 이 속성이 없는 시작 동작은 HUD에 보이지 않는다.
+ * 아이템이 아니라 동작에 두는 이유 : 같은 무기라도 상태에 따라 시작 동작이 바뀐다 (변형 대검 : 접힘 = 누르고 있기, 펼침 = 3연속)
+ * 필요한 칸 수는 여기에 적지 않는다 (Fable Cost에서 읽는다)
+ */
+USTRUCT(BlueprintType, DisplayName = "Fable Display")
+struct FROPActionProperty_FableDisplay : public FROPActionProperty
+{
+    GENERATED_BODY()
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fable")
+    EROPFableArtType Type = EROPFableArtType::Attack;
+
+    UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Fable")
+    EROPFableInputStyle InputStyle = EROPFableInputStyle::Press;
+};
+
 /**
  * 리전암 게이지 비용 (원작 SkillInfo._require_slave_magazine_point, SkillHitInfo._consume_slave_magazine)
  *  - RequireGauge : 시작하거나 다음 동작으로 넘어갈 때 게이지가 이만큼 있어야 한다

@@ -142,6 +142,33 @@ FName UROPGA_ComboAttackBase::FindRunningComboAction(const FGameplayAbilityActor
     return NAME_None;
 }
 
+FName UROPGA_ComboAttackBase::FindCurrentActionName(const UAbilitySystemComponent* ASC, const FGameplayTag& TableTag)
+{
+    if (!ASC)
+    {
+        return NAME_None;
+    }
+
+    for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+    {
+        if (!Spec.IsActive())
+        {
+            continue;
+        }
+
+        for (const UGameplayAbility* Instance : Spec.GetAbilityInstances())
+        {
+            const UROPGA_ComboAttackBase* Combo = Cast<UROPGA_ComboAttackBase>(Instance);
+            if (Combo && Combo->ComboTableTag == TableTag && !Combo->GetCurrentActionName().IsNone())
+            {
+                return Combo->GetCurrentActionName();
+            }
+        }
+    }
+
+    return NAME_None;
+}
+
 bool UROPGA_ComboAttackBase::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const
 {
     if (!Super::ShouldAbilityRespondToEvent(ActorInfo, Payload))

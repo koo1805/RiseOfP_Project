@@ -3,10 +3,15 @@
 
 #include "ROPEnemySpawner.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
 #include "NavigationSystem.h"
 #include "Character/Monster/ROPMonsterBase.h"
+#include "Character/Monster/AIController/ROPAIController.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GlobalDefines/ROPGameplayTags.h"
+#include "GlobalDefines/ROPLogDefines.h"
 
 /* Initial Behavior를 랜덤 혹은 선택해서 반환하는 유틸 함수 */
 namespace
@@ -50,14 +55,14 @@ void AROPEnemySpawner::BeginPlay()
     Super::BeginPlay();
     
     // 클라이언트면 스폰을 직접 하지 않음 -> 서버만 실행
-    if (GetNetMode() != NM_Client)
+    if (bSpawnOnBeginPlay && GetNetMode() != NM_Client)
     {
         SpawnEnemies();
     }
     
 }
 
-void AROPEnemySpawner::SpawnEnemies()
+void AROPEnemySpawner::SpawnEnemies(AROPCharacterBase* InitialTarget)
 {
     // 배열이 비어있으면 소환 안함
     if (SpawnEnemyEntries.Num() == 0)
@@ -121,6 +126,17 @@ void AROPEnemySpawner::SpawnEnemies()
             }
         }
     }
+
+    if (InitialTarget)
+    {
+        for (const TWeakObjectPtr<AROPMonsterBase>& Enemy : AliveEnemies)
+        {
+            if (AROPAIController* AIController = Enemy.IsValid() ? Enemy->GetController<AROPAIController>() : nullptr)
+            {
+                AIController->AlertTo(InitialTarget);
+            }
+        }
+    }
 }
 
 AROPMonsterBase* AROPEnemySpawner::SpawnEnemy(TSubclassOf<AROPMonsterBase> MonsterClass,
@@ -142,8 +158,59 @@ AROPMonsterBase* AROPEnemySpawner::SpawnEnemy(TSubclassOf<AROPMonsterBase> Monst
     Monster->FinishSpawning(SpawnTransform);
 
     // 충돌 때문에 스폰 마무리 중 제거될 수 있음
-    return IsValid(Monster) ? Monster : nullptr;
+    if (!IsValid(Monster))
+    {
+        return nullptr;
+    }
+
+    WatchEnemy(Monster);
+    return Monster;
 }
+
+#pragma region [Clear Reward]
+void AROPEnemySpawner::WatchEnemy(AROPMonsterBase* Monster)
+{
+    AliveEnemies.Add(Monster);
+
+    Monster->OnDestroyed.AddDynamic(this, &ThisClass::HandleEnemyDestroyed);
+
+    if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Monster))
+    {
+        ASC->RegisterGameplayTagEvent(ROPGameplayTags::State_Dead, EGameplayTagEventType::NewOrRemoved)
+            .AddUObject(this, &ThisClass::HandleEnemyDeadTagChanged, TWeakObjectPtr<AROPMonsterBase>(Monster));
+    }
+}
+
+void AROPEnemySpawner::HandleEnemyDeadTagChanged(const FGameplayTag Tag, int32 NewCount, TWeakObjectPtr<AROPMonsterBase> Monster)
+{
+    if (NewCount > 0)
+    {
+        RemoveAliveEnemy(Monster.Get());
+    }
+}
+
+void AROPEnemySpawner::HandleEnemyDestroyed(AActor* DestroyedActor)
+{
+    RemoveAliveEnemy(DestroyedActor);
+}
+
+void AROPEnemySpawner::RemoveAliveEnemy(const AActor* Enemy)
+{
+    /* 이미 뺀 몬스터면 무시한다 (사망한 뒤 시체가 제거될 때) */
+    const int32 NumRemoved = AliveEnemies.RemoveAll([Enemy](const TWeakObjectPtr<AROPMonsterBase>& Alive)
+    {
+        return Alive.Get(true) == Enemy;
+    });
+
+    if (!Enemy || NumRemoved == 0 || !AliveEnemies.IsEmpty())
+    {
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("All enemies dead : Spawner[%s] Rewards[%d]"), *GetName(), ClearRewards.Num());
+    OnAllEnemiesDead.Broadcast(this);
+}
+#pragma endregion
 
 AROPMonsterBase* AROPEnemySpawner::SpawnAtRandomLocation(TSubclassOf<AROPMonsterBase> MonsterClass, EROPMonsterInitialBehavior InitialBehavior)
 {

@@ -214,6 +214,9 @@ namespace
     const FName DownLoopSectionName(TEXT("Loop"));
     const FName DownLyingSectionName(TEXT("Lying"));
 
+    // 강인도가 깨졌을 때의 전용 경직 동작 이름 (원작 _tough_motion_type이 E_SPECIAL인 몬스터, 원작 오타 그대로)
+    const FName SpecialToughActionName(TEXT("ToughSpeicialHit"));
+
     // 몬스터가 때리면 항상 깨짐 (팀 결정 전 임시)
     constexpr float AlwaysBreakToughDamage = 1000000.f;
 
@@ -395,6 +398,9 @@ void UROPGA_HitReact::StartHitReact()
     // 가드 피격 : 이동 정지 + 가드 유지
     BeginGuardReact(HitMotion);
 
+    // 전용 경직 : 끝날 때까지 슈퍼아머 + 강인도 면역
+    SetSpecialToughTags(SpecialToughActionName == ActionName);
+
     // 피격 몽타주의 입력 구간 추적 : 재생 직후 같은 프레임에 구간이 열릴 수 있어 재생 전에 만든다
     InputWindowTask = UROPAbilityTask_TrackInputWindow::CreateTrackInputWindowTask(this, HitMontage);
     if (InputWindowTask)
@@ -505,6 +511,7 @@ void UROPGA_HitReact::EndAbility(const FGameplayAbilitySpecHandle Handle, const 
 
         EndGuardReact();
         SetDownTag(false);
+        SetSpecialToughTags(false);
         DownStage = EROPDownStage::None;
         DownLyingMontage = nullptr;
         DownGetupMontage = nullptr;
@@ -690,6 +697,17 @@ UAnimMontage* UROPGA_HitReact::FindHitReactMontage(const AActor* Character, EROP
         }
 
         return nullptr;
+    }
+
+    // 액션 그룹에 전용 경직이 있으면 모션/방향과 상관없이 그 몽타주 (튕김은 강인도와 무관해서 제외)
+    const bool bRepulseMotion = EROPHitMotionType::Repulse == HitMotion || EROPHitMotionType::ObjectRepulse == HitMotion;
+    if (false == bRepulseMotion)
+    {
+        if (UAnimMontage* Montage = ActionGroupComponent->GetMontage(SpecialToughActionName))
+        {
+            OutActionName = SpecialToughActionName;
+            return Montage;
+        }
     }
 
     // 찾을 앞부분 : 이 모션 -> (넉백 계열) 약한 넉백 -> 기본 피격
@@ -902,6 +920,31 @@ void UROPGA_HitReact::SetDownTag(bool bAdd)
     }
 
     bDownTagAdded = bAdd;
+}
+
+void UROPGA_HitReact::SetSpecialToughTags(bool bAdd)
+{
+    if (bSpecialToughTagsAdded == bAdd)
+    {
+        return;
+    }
+
+    if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+    {
+        for (const FGameplayTag& Tag : { ROPGameplayTags::State_SuperArmor.GetTag(), ROPGameplayTags::State_Immune_Tough.GetTag() })
+        {
+            if (bAdd)
+            {
+                ASC->AddLooseGameplayTag(Tag);
+            }
+            else
+            {
+                ASC->RemoveLooseGameplayTag(Tag);
+            }
+        }
+    }
+
+    bSpecialToughTagsAdded = bAdd;
 }
 
 void UROPGA_HitReact::BeginGuardReact(EROPHitMotionType HitMotion)

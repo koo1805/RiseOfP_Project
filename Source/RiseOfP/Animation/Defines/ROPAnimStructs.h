@@ -33,6 +33,9 @@ protected:
     //매 애니메이션 프레임마다 호출(GameThread에서만 호출)
     virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 
+    //ABP 그래프가 만든 최종 자세에 몸 올림(BodyRaiseHeight)을 더한다 (애니메이션 스레드)
+    virtual bool Evaluate_WithRoot(FPoseContext& Output, FAnimNode_Base* InRootNode) override;
+
 private:
     void UpdateOwnerInfo();
 
@@ -57,6 +60,9 @@ private:
 
     /* 이동 상태 플래그(Sprinting, Guarding, Focus 등 실제 상태) */
     EROPMovementStateFlags MovementStateFlag = EROPMovementStateFlags::None;
+
+    /* Root 본을 위로 올릴 높이 (메시 공간, cm). UROPAnimInstance가 계산, 0 = 그대로 */
+    float BodyRaiseHeight = 0.f;
 
     //Owner 캐릭터 및 MovementComponent에 대한 캐싱된 약 포인터
     //절대로 애니메이션 스레드에서 이 객체에 직접 접근하지 말것

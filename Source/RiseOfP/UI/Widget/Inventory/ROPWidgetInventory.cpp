@@ -47,6 +47,9 @@ UROPWidgetInventory::UROPWidgetInventory(const FObjectInitializer& ObjectInitial
     /* 장비 창에 탭이 늘면 여기에 추가한다 */
     EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_Weapons, ROPGameplayTags::Item_EquipmentSlots_Weapons_1);
     EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_QuickSlots, ROPGameplayTags::Item_EquipmentSlots_QuickSlots_UpperSlots_1);
+    EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_Costume_Head, ROPGameplayTags::Item_EquipmentSlots_Costume_Head_1);
+    EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_Costume_Eyewear, ROPGameplayTags::Item_EquipmentSlots_Costume_Eyewear_1);
+    EquipStartSlots.Add(ROPGameplayTags::Item_EquipmentSlots_Costume_Body, ROPGameplayTags::Item_EquipmentSlots_Costume_Body_1);
 }
 
 void UROPWidgetInventory::NativeOnInitialized()

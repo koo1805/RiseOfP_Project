@@ -29,6 +29,7 @@ enum class EROPCharacterRoomView : uint8
     None      UMETA(DisplayName = "None"),       // 방을 보여 주지 않음
     Equipment UMETA(DisplayName = "Equipment"),  // 장비 창 : 전신, 무기를 든 자세
     LegionArm UMETA(DisplayName = "Legion Arm"), // 리전 암 화면 : 상반신, 팔을 든 자세
+    CharacterInfo UMETA(DisplayName = "Character Info"), // 캐릭터 정보 창 : 얼굴 쪽 상반신, 무기 없이 서 있는 자세
 };
 
 /*

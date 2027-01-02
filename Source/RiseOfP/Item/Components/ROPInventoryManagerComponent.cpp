@@ -732,6 +732,55 @@ bool UROPInventoryManagerComponent::RestoreSavedInventory(const TArray<FROPInven
 
     return true;
 }
+
+bool UROPInventoryManagerComponent::GrantMissingStartingCostumes()
+{
+    /* 구성되기 전이면 시작 아이템 지급이나 복원이 처리한다 */
+    if (!HasAuthority() || ActiveSlots.IsEmpty())
+    {
+        return false;
+    }
+
+    bool bChanged = false;
+    for (const FROPInitialItemEntry& InitialItem : InitialItems)
+    {
+        const UROPItemData* ItemData = LoadItemData(InitialItem.ItemId);
+        if (!ItemData || !ItemData->GetBasicInfo().ItemCategory.MatchesTag(ROPGameplayTags::Item_Categories_Equipment_Costume))
+        {
+            continue;
+        }
+
+        /* 의상은 단일 보유라 이미 있으면 0을 돌려준다 */
+        const bool bGranted = AddItem(InitialItem.ItemId, InitialItem.Quantity) > 0;
+        bChanged |= bGranted;
+
+        /* 입고 있는 의상은 바꾸지 않는다 */
+        const FGameplayTag& SlotTag = InitialItem.EquipSlotTag;
+        if (!SlotTag.IsValid() || GetEquippedEntry(SlotTag))
+        {
+            continue;
+        }
+
+        /* 이미 가진 모자·안경은 일부러 벗은 것일 수 있으므로 다시 씌우지 않는다. 옷 칸은 비워 둘 수 없다 */
+        if (!bGranted && !SlotTag.MatchesTag(ROPGameplayTags::Item_EquipmentSlots_Costume_Body))
+        {
+            continue;
+        }
+
+        const FROPInventoryEntry* Entry = FindEntryByItemId(InitialItem.ItemId);
+        if (Entry && EquipItem(Entry->EntryId, SlotTag))
+        {
+            bChanged = true;
+        }
+        else
+        {
+            UE_LOG(LogROPItem, Warning, TEXT("[%s] Starting costume equip fail : %s -> %s"), ANSI_TO_TCHAR(__FUNCTION__),
+                *InitialItem.ItemId.ToString(), *SlotTag.ToString());
+        }
+    }
+
+    return bChanged;
+}
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -754,7 +803,8 @@ void UROPInventoryManagerComponent::RequestEquipItem(const FGuid& EntryId, const
 
 void UROPInventoryManagerComponent::RequestUnequipItem(const FGameplayTag& SlotTag)
 {
-    if (!AcceptsSlotRequest(SlotTag))
+    /* 서버 RPC도 이 함수를 거치므로 클라이언트와 서버가 모두 검사한다 */
+    if (!AcceptsSlotRequest(SlotTag) || !CanUnequipSlot(SlotTag))
     {
         return;
     }
@@ -1028,6 +1078,11 @@ const FROPInventoryEntry* UROPInventoryManagerComponent::FindEntryByItemId(const
     {
         return Item.ItemId == ItemId;
     });
+}
+
+bool UROPInventoryManagerComponent::CanUnequipSlot(const FGameplayTag& SlotTag)
+{
+    return !SlotTag.MatchesTag(ROPGameplayTags::Item_EquipmentSlots_Costume_Body);
 }
 #pragma endregion
 

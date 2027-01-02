@@ -120,11 +120,11 @@ struct FROPDropItem
 
 public:
     /* 아이템 ID */
-    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (AllowedTypes = "ROPItem"))
+    UPROPERTY(EditAnywhere, Category = "Drop", meta = (AllowedTypes = "ROPItem"))
     FPrimaryAssetId ItemId;
 
     /* 수량 */
-    UPROPERTY(EditDefaultsOnly, Category = "Drop", meta = (ClampMin = "1", UIMin = "1"))
+    UPROPERTY(EditAnywhere, Category = "Drop", meta = (ClampMin = "1", UIMin = "1"))
     int32 Quantity = 1;
 };
 

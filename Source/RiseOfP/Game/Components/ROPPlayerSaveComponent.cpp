@@ -139,12 +139,16 @@ void UROPPlayerSaveComponent::SetupNewPlayer(AROPPlayerState* PlayerState, const
         ? PlayerDataSubsystem->TakePreparedLogin(SavePlayerId, SaveData) : EROPPlayerDataLoadResult::Failed;
 
     bool bCanSave = false;
+    bool bCostumeGranted = false;
     switch (Result)
     {
         case EROPPlayerDataLoadResult::Loaded:
         {
             /* 접속도 호텔에 들어오는 것이므로 맵을 옮길 때와 같이 소모품을 보충한다 */
             bCanSave = FROPPlayerSaveConverter::Apply(SaveData, *PlayerState, true);
+
+            /* 기본 의상이 생기기 전에 저장한 계정 */
+            bCostumeGranted = bCanSave && InventoryManagerComponent->GrantMissingStartingCostumes();
             break;
         }
         case EROPPlayerDataLoadResult::NewPlayer:
@@ -194,7 +198,8 @@ void UROPPlayerSaveComponent::SetupNewPlayer(AROPPlayerState* PlayerState, const
         bCanSave);
 
     WatchChanges(PlayerState);
-    if (Result == EROPPlayerDataLoadResult::NewPlayer)
+    /* 지급은 변경 구독보다 먼저 일어나므로 직접 저장을 요청한다 */
+    if (Result == EROPPlayerDataLoadResult::NewPlayer || bCostumeGranted)
     {
         MarkChanged(PlayerState);
     }

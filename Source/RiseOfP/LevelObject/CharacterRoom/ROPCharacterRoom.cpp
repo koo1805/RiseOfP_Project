@@ -11,6 +11,8 @@
 #include <CineCameraComponent.h>
 #include <Components/SkeletalMeshComponent.h>
 #include <Components/StaticMeshComponent.h>
+#include <Engine/SkeletalMesh.h>
+#include <Engine/StaticMesh.h>
 #include <GameFramework/PlayerController.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -35,6 +37,9 @@ AROPCharacterRoom::AROPCharacterRoom()
 
     LegionArmCamera = CreateDefaultSubobject<UCineCameraComponent>(TEXT("LegionArmCamera"));
     LegionArmCamera->SetupAttachment(SceneRoot);
+
+    CharacterInfoCamera = CreateDefaultSubobject<UCineCameraComponent>(TEXT("CharacterInfoCamera"));
+    CharacterInfoCamera->SetupAttachment(SceneRoot);
 }
 
 #pragma region [Override]
@@ -136,6 +141,7 @@ void AROPCharacterRoom::ApplyCamera()
 {
     EquipmentCamera->SetActive(CurrentView == EROPCharacterRoomView::Equipment);
     LegionArmCamera->SetActive(CurrentView == EROPCharacterRoomView::LegionArm);
+    CharacterInfoCamera->SetActive(CurrentView == EROPCharacterRoomView::CharacterInfo);
 }
 
 void AROPCharacterRoom::EnterView()
@@ -251,7 +257,8 @@ FPrimaryAssetId AROPCharacterRoom::GetShownWeaponId() const
 
 FGameplayTag AROPCharacterRoom::GetExcludedSlotTag() const
 {
-    return CurrentView == EROPCharacterRoomView::Equipment ? FGameplayTag(ROPGameplayTags::Item_EquipmentSlots_Weapons) : FGameplayTag();
+    /* 장비 창은 무기를 따로 만들고, 캐릭터 정보 창은 무기 없이 서 있는다 */
+    return CurrentView == EROPCharacterRoomView::LegionArm ? FGameplayTag() : FGameplayTag(ROPGameplayTags::Item_EquipmentSlots_Weapons);
 }
 
 void AROPCharacterRoom::RefreshWeaponActor()
@@ -401,6 +408,10 @@ UAnimSequenceBase* AROPCharacterRoom::FindPose() const
     if (CurrentView == EROPCharacterRoomView::LegionArm)
     {
         return DefaultLegionArmPose;
+    }
+    if (CurrentView == EROPCharacterRoomView::CharacterInfo)
+    {
+        return CharacterInfoPose;
     }
 
     const TObjectPtr<UAnimSequenceBase>* Pose = WeaponPoses.Find(GetShownWeaponId());

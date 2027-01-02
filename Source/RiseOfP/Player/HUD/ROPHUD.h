@@ -15,6 +15,8 @@
 
 class UROPGrowthUILayoutData;
 class UROPViewModelGrowth;
+class UROPCharacterInfoUILayoutData;
+class UROPViewModelCharacterInfo;
 class UROPViewModelItemAcquired;
 class UROPViewModelBossStatus;
 class UROPViewModelScreenFade;
@@ -547,6 +549,10 @@ private:
     /* 강화 창 내용 (HUD와 같은 수명. 창을 닫아도 응답 대기가 이어진다) */
     UPROPERTY()
     TObjectPtr<UROPViewModelGrowth> GrowthViewModel;
+
+    /* 캐릭터 정보 창 내용 */
+    UPROPERTY()
+    TObjectPtr<UROPViewModelCharacterInfo> CharacterInfoViewModel;
     
     /* 떠 있는 화면 (뜬 순서, 맨 뒤 = 맨 위 = 입력을 받는 화면) */
     UPROPERTY()
@@ -747,6 +753,14 @@ protected:
     /* 강화 창에 보일 스탯 이름·아이콘, 미리보기 줄 */
     UPROPERTY(EditDefaultsOnly, Category = "UI|Growth")
     TObjectPtr<UROPGrowthUILayoutData> GrowthLayoutData;
+
+    /* 위젯이 전역 컬렉션에서 캐릭터 정보 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetCharacterInfo::InfoViewModelName과 같아야 한다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|CharacterInfo")
+    FName CharacterInfoViewModelName = TEXT("CharacterInfo");
+
+    /* 캐릭터 정보 창에 보일 능력치 줄 (기본 능력의 이름은 GrowthLayoutData를 같이 쓴다) */
+    UPROPERTY(EditDefaultsOnly, Category = "UI|CharacterInfo")
+    TObjectPtr<UROPCharacterInfoUILayoutData> CharacterInfoLayoutData;
     
     /* 위젯이 전역 컬렉션에서 획득 알림 뷰모델을 찾을 때 쓰는 이름 (UROPWidgetItemAcquiredPopup::ViewModelName과 같아야 한다) */
     UPROPERTY(EditDefaultsOnly, Category = "UI|ViewModel")

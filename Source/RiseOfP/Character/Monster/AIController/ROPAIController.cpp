@@ -25,6 +25,10 @@
 
 AROPAIController::AROPAIController()
 {
+    /* 퍼셉션은 컨트롤러가 등록될 때(빙의 전) 이미 있는 캐릭터를 이 팀 기준으로 거른다.
+       나중에 정하면 그때까지 팀이 없어서, 게임 도중에 스폰된 몬스터가 다른 몬스터를 적으로 감지한다 */
+    SetGenericTeamId(static_cast<uint8>(TeamId::Monster));
+
     PerceptionComp = CreateDefaultSubobject<UAIPerceptionComponent>(TEXT("AIPerception"));
     SetPerceptionComponent(*PerceptionComp);
 
@@ -102,7 +106,6 @@ void AROPAIController::RunAI()
 
     // 플레이어 감지 델리게이트 추가 (RunAI를 다시 불러도 중복 연결되지 않게)
     PerceptionComp->OnPerceptionUpdated.AddUniqueDynamic(this, &AROPAIController::PerceptionUpdated);
-    SetGenericTeamId(static_cast<uint8>(TeamId::Monster));
 }
 
 void AROPAIController::StopAI()
@@ -373,6 +376,17 @@ void AROPAIController::SetForcedCandidates(const TArray<AROPCharacterBase*>& InC
     }
 
     RefreshCandidates();
+}
+
+void AROPAIController::AlertTo(AROPCharacterBase* Target, float AlertDuration)
+{
+    SetForcedCandidates({ Target });
+
+    FTimerHandle AlertTimerHandle;
+    GetWorldTimerManager().SetTimer(AlertTimerHandle, FTimerDelegate::CreateWeakLambda(this, [this]()
+    {
+        SetForcedCandidates({});
+    }), AlertDuration, false);
 }
 
 void AROPAIController::RefreshCandidates()

@@ -147,6 +147,10 @@ public:
     /* 저장해 둔 인벤토리로 교체한다 (저장소에서 불러온 플레이어 데이터). bRefill : 맵 이동처럼 기본 아이템과 가방을 보충할지
      * 장착할 수 없는 슬롯은 해제하고, 활성 슬롯이 없거나 잘못된 묶음은 첫 슬롯을 활성화한다. BeginPlay 전이면 false */
     bool RestoreSavedInventory(const TArray<FROPInventoryEntry>& SavedEntries, const TArray<FROPActiveEquipmentSlot>& SavedActiveSlots, bool bRefill);
+    
+    /* 저장된 인벤토리에 빠진 기본 의상(InitialItems의 의상)을 채운다. 저장한 뒤에 기본 의상이 추가된 계정을 위한 것
+     * 입고 있는 의상은 바꾸지 않는다. 지급하거나 장착한 것이 있으면 true */
+    bool GrantMissingStartingCostumes();
 #pragma endregion
 
 #pragma region[Client Request Functions]
@@ -235,6 +239,9 @@ public:
      * -> 맴버 함수 FindEntryByItemIdMutable와 같은 동작
      */
     const FROPInventoryEntry* FindEntryByItemId(const FPrimaryAssetId& ItemId) const;
+    
+    /* 창에서 해제해 비워 둘 수 있는 슬롯인지. 옷은 다른 옷으로 바꾸기만 한다 (장비 창의 해제 버튼 표시도 이 값을 본다) */
+    static bool CanUnequipSlot(const FGameplayTag& SlotTag);
 #pragma endregion
 
 #pragma region[Member Functions]

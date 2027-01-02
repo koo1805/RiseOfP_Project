@@ -21,6 +21,10 @@ class RISEOFPEDITOR_API UROPNiagaraEditorLibrary : public UBlueprintFunctionLibr
 	GENERATED_BODY()
 
 public:
+	/** Switches an emitter to GPU simulation with fixed bounds (cm; world-space emitters: relative to the component). Recompiles, marks dirty. */
+	UFUNCTION(BlueprintCallable, Category = "ROP|Niagara")
+	static FString SetEmitterGpuFixedBounds(UNiagaraSystem* System, FName EmitterName, FVector BoundsMin, FVector BoundsMax);
+
 	/**
 	 * Sets the Ribbon ID binding of every ribbon renderer of the emitter to AttributeName (full name, e.g.
 	 * "Particles.RibbonIndex"; an int32 or NiagaraID particle attribute written by the emitter), recompiles the system

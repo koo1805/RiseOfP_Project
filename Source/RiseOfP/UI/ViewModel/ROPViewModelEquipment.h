@@ -88,6 +88,9 @@ public:
     /* 슬롯에 장착된 아이템. 빈 슬롯이거나 없는 슬롯이면 nullptr */
     UROPViewModelInventoryItem* GetSlotItem(const FGameplayTag& SlotTag) const;
     
+    /* 선택한 슬롯을 해제할 수 있는지 : 아이템이 있고, 비워 둘 수 있는 슬롯 */
+    bool CanUnequipSelectedSlot() const;
+    
     /* 정보 창에 보일 분류 문구 (인벤토리 섹션 제목) */
     FText GetCategoryText(const UROPViewModelInventoryItem* Item) const;
     

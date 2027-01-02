@@ -126,6 +126,9 @@ private:
     // 다운 태그(State.Reaction.Down) 붙이기/떼기 (서버·조작 중인 클라이언트 각자 루즈 태그)
     void SetDownTag(bool bAdd);
 
+    // 전용 경직 중 면역 태그(State.SuperArmor, State.Immune.Tough) 붙이기/떼기 : 경직 중에 또 깨져 처음부터 다시 시작하지 않게 (원작과 같음)
+    void SetSpecialToughTags(bool bAdd);
+
     // 가드 피격 상태 시작/끝 : 이동 정지(서버/클라이언트 각자) + 가드 구간 유지(서버만, 가드 브레이크 제외)
     void BeginGuardReact(EROPHitMotionType HitMotion);
     void EndGuardReact();
@@ -193,6 +196,7 @@ private:
 
     EROPDownStage DownStage = EROPDownStage::None;
     uint8 bDownTagAdded : 1 = false;
+    uint8 bSpecialToughTagsAdded : 1 = false;
 
     uint8 bGuardImmobileAdded : 1 = false;
     uint8 bGuardWindowOpened : 1 = false;

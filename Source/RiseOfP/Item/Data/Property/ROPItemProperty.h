@@ -160,6 +160,26 @@ public:
     TArray<FROPLegionArmFeature> Features;
 };
 
+/* 의상 관련 속성. 어느 부위인지는 Equippable의 슬롯(Item.EquipmentSlots.Costume.*)으로 정한다 */
+USTRUCT(BlueprintType, DisplayName = "Costume")
+struct FROPItemProperty_Costume : public FROPItemProperty
+{
+    GENERATED_BODY()
+
+public:
+    /* 입었을 때 보일 메시. 옷은 몸 메시를 교체하고, 모자·안경은 몸에 덧붙인다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Costume")
+    TSoftObjectPtr<USkeletalMesh> Mesh;
+
+    /* 기본 머리카락을 숨길지. 모자·가면은 메시에 머리카락이 들어 있거나 머리를 다 덮으므로 켠다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Costume")
+    bool bHideHair = false;
+
+    /* 같이 낀 안경을 숨길지 (원작 _hide_acc). 장착은 유지되고 보이지만 않는다 */
+    UPROPERTY(EditDefaultsOnly, Category = "Costume")
+    bool bHideEyewear = false;
+};
+
 // 아이템 사용 방법의 분기 처리를 위한 Enum -> 그라인더의 경우 홀드를 통해 아이템 사용
 UENUM()
 enum class EROPItemUseMode : uint8

@@ -67,6 +67,7 @@
 
 #include "AbilitySystem/Component/ROPAbilitySystemComponent.h"
 #include "UI/ViewModel/ROPViewModelGrowth.h"
+#include <UI/ViewModel/ROPViewModelCharacterInfo.h>
 
 AROPHUD::AROPHUD()
 {
@@ -178,6 +179,10 @@ void AROPHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
     if (GrowthViewModel)
     {
         GrowthViewModel->UnbindGrowth();
+    }
+    if (CharacterInfoViewModel)
+    {
+        CharacterInfoViewModel->UnbindPlayer();
     }
     if (ItemAcquiredViewModel)
     {
@@ -503,6 +508,12 @@ void AROPHUD::BindInputComponent()
     {
         InputConfigsChangedHandle = ROPInputComponent->OnBoundInputConfigsChanged.AddUObject(this, &ThisClass::OnBoundInputConfigsChanged);
         BoundInputComponent = ROPInputComponent;
+
+        /* 무기 칸의 페이블아츠 키 안내 */
+        if (ActiveWeaponViewModel)
+        {
+            ActiveWeaponViewModel->SetInputComponent(ROPInputComponent);
+        }
     }
 }
 
@@ -644,6 +655,11 @@ void AROPHUD::CreateViewModels()
     }
     GrowthViewModel->SetLayout(GrowthLayoutData);
     Register(UROPViewModelGrowth::StaticClass(), GrowthViewModelName, GrowthViewModel);
+
+    /* 캐릭터 정보 창 (컴포넌트 연결은 PlayerState가 정해질 때) */
+    CharacterInfoViewModel = NewObject<UROPViewModelCharacterInfo>(this);
+    CharacterInfoViewModel->SetLayout(GrowthLayoutData, CharacterInfoLayoutData);
+    Register(UROPViewModelCharacterInfo::StaticClass(), CharacterInfoViewModelName, CharacterInfoViewModel);
     
     /* 아이템 획득 알림 (컴포넌트 연결은 PlayerState가 정해질 때) */
     ItemAcquiredViewModel = NewObject<UROPViewModelItemAcquired>(this);
@@ -710,6 +726,7 @@ void AROPHUD::ReleaseViewModels()
                                                         EquipmentViewModel,
                                                         CurrencyViewModel,
                                                         GrowthViewModel,
+                                                        CharacterInfoViewModel,
                                                         ItemAcquiredViewModel,
                                                         BossStatusViewModel,
                                                         ScreenFadeViewModel,
@@ -765,6 +782,7 @@ void AROPHUD::ReleaseViewModels()
 
     CurrencyViewModel = nullptr;
     GrowthViewModel = nullptr;
+    CharacterInfoViewModel = nullptr;
     ItemAcquiredViewModel = nullptr;
     BossStatusViewModel = nullptr;
     if (AlertKillViewModel)
@@ -1429,6 +1447,13 @@ void AROPHUD::OnPlayerStateChanged(APlayerState* PrevState, APlayerState* Curren
             ROPPlayerState ? ROPPlayerState->GetGrowthManagerComponent() : nullptr,
             ROPPlayerState ? ROPPlayerState->GetCurrencyManagerComponent() : nullptr,
             ASC);
+    }
+
+    /* 캐릭터 정보 : 강화 컴포넌트와 ASC에 연결 (없으면 해제) */
+    if (CharacterInfoViewModel)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(CurrentState);
+        CharacterInfoViewModel->BindPlayer(ROPPlayerState ? ROPPlayerState->GetGrowthManagerComponent() : nullptr, ASC);
     }
     
     /* 획득 알림 : PlayerState의 인벤토리 컴포넌트에 연결 (없으면 해제) */

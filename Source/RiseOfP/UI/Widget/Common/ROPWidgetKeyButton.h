@@ -46,6 +46,9 @@ public:
     UFUNCTION(BlueprintCallable, Category = "KeyButton")
     void SetKeyButton(FName InKeyImageRowName, const FText& InLabelText);
 
+    /* "누르고 있기" 표시(키 둘레 테두리 + 위쪽 화살표)를 켜고 끈다 (원작 SetHoldControlGuide) */
+    void SetHoldGuide(bool bHold);
+
 private:
     /* KeyImageRowName / LabelText를 위젯에 넣는다 */
     void RefreshKeyButton();
@@ -73,6 +76,16 @@ protected:
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UImage> Icon;
+
+    /* 누르고 있기 표시 : 묶음, 그 안의 테두리, 키 위 화살표 */
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UWidget> HoldGroup;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UImage> QuadrangleBG;
+
+    UPROPERTY(meta = (BindWidgetOptional))
+    TObjectPtr<UImage> Img_Arrow;
 
     UPROPERTY(meta = (BindWidgetOptional))
     TObjectPtr<UWidget> TextGroup;

@@ -11,6 +11,7 @@
 #include <Animation/AnimMontage.h>
 #include <Animation/AnimNotifyState/ROPAnimNotifyState_HitCheckBase.h>
 #include <Character/Components/ROPTargetLockComponent.h>
+#include <Character/Monster/ROPMonsterBase.h>
 #include <Character/Interface/ROPTargetLockInterface.h>
 #include <FunctionLibrary/ROPGameplayFunctionLibrary.h>
 #include <GlobalDefines/ROPLogDefines.h>
@@ -187,6 +188,15 @@ void UROPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 {
     Super::NativeUpdateAnimation(DeltaSeconds);
 
+    /* 보이는 바닥이 몸이 선 바닥보다 높은 곳(LIKOnly 지면)에서 몸 전체를 올린다 */
+    UpdateBodyRaise(DeltaSeconds);
+
+    /* 몬스터 ABP에는 발 IK 노드가 없다 : 몸 전체 높이만 맞춘다 */
+    if (Cast<AROPMonsterBase>(TryGetPawnOwner()))
+    {
+        return;
+    }
+
     /* 발 IK 계산(게임 스레드, 월드 트레이스) */
     const ACharacter* Character = Cast<ACharacter>(TryGetPawnOwner());
     const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
@@ -196,7 +206,8 @@ void UROPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
     {
         /* 기준 높이 = 메시 원점(애니메이션의 발바닥 평면). 캡슐 바닥은 이동 컴포넌트가 바닥에서 ~2cm 띄워 두고
            메시는 그만큼 내려 놓았을 수 있어, 캡슐 기준이면 평지에서도 발이 묻혔다. */
-        const FVector MeshOrigin = Mesh->GetComponentLocation();
+        /* 몸 올림은 IK가 끝난 자세에 더해지므로(프록시), 발과 골반은 올라간 바닥을 기준으로 잰다 */
+        const FVector MeshOrigin = Mesh->GetComponentLocation() + FVector(0.f, 0.f, BodyRaiseHeight * Mesh->GetComponentScale().Z);
         float WL = 0.f, WR = 0.f;
         if (!TraceFoot(IKFootBoneL, MeshOrigin, TargetL, TargetRotL, WL)) { TargetL = 0.f; }
         if (!TraceFoot(IKFootBoneR, MeshOrigin, TargetR, TargetRotR, WR)) { TargetR = 0.f; }
@@ -207,7 +218,7 @@ void UROPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
         TargetRotR = TargetRotR * WR;
     }
 
-    /* 골반: 낮은 발에 맞춰 내린다(올리지는 않음) */
+    /* 골반: 낮은 발에 맞춰 내린다(올리는 것은 몸 전체 올림이 맡는다) */
     const float TargetPelvis = FMath::Clamp(FMath::Min3(TargetL, TargetR, 0.f), -IKMaxPelvisOffset, 0.f);
     PelvisHeight = FMath::FInterpTo(PelvisHeight, TargetPelvis, DeltaSeconds, IKInterpSpeed);
     FootHeightL = FMath::FInterpTo(FootHeightL, TargetL, DeltaSeconds, IKInterpSpeed);
@@ -226,6 +237,37 @@ void UROPAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
     }
 
     UpdateAttackHeightAdjust(DeltaSeconds);
+}
+
+void UROPAnimInstance::UpdateBodyRaise(float DeltaSeconds)
+{
+    const ACharacter* Character = Cast<ACharacter>(TryGetPawnOwner());
+    const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+    const UWorld* World = GetWorld();
+
+    float TargetHeight = 0.f;
+    if (Character && Mesh && World && false == Character->GetCharacterMovement()->IsFalling())
+    {
+        // 몸 가운데 한 점만 잰다 : 캡슐 가운데는 막는 물체 위에 올 수 없고 경사에서도 0에 가깝다.
+        // 앞뒤 점을 섞으면 바위 끝에서 덜 올라가고, 옆의 막는 물체 높이가 섞일 수 있다
+        static constexpr float BodyRaiseTraceUp = 80.f;
+        static constexpr float MaxBodyRaise = 70.f;
+
+        const FVector MeshOrigin = Mesh->GetComponentLocation();
+        const FVector Start = MeshOrigin + FVector(0.f, 0.f, BodyRaiseTraceUp);
+        const FVector End = MeshOrigin - FVector(0.f, 0.f, IKTraceDown);
+
+        FHitResult Hit;
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(ROPBodyRaise), true, Character);
+        if (World->LineTraceSingleByChannel(Hit, Start, End, IKTraceChannel, Params))
+        {
+            // 올리기만 한다. 메시 스케일을 나눠 Root 본(메시 공간) 값으로
+            const float MeshScaleZ = FMath::Max(Mesh->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER);
+            TargetHeight = FMath::Clamp(Hit.ImpactPoint.Z - MeshOrigin.Z, 0.f, MaxBodyRaise) / MeshScaleZ;
+        }
+    }
+
+    BodyRaiseHeight = FMath::FInterpTo(BodyRaiseHeight, TargetHeight, DeltaSeconds, IKInterpSpeed);
 }
 
 void UROPAnimInstance::UpdateAttackHeightAdjust(float DeltaSeconds)

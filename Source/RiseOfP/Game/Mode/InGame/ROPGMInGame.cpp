@@ -11,10 +11,13 @@
 #include <Data/Coop/ROPCoopSettings.h>
 #include <AbilitySystemBlueprintLibrary.h>
 #include <AbilitySystemComponent.h>
+#include <AbilitySystemGlobals.h>
 #include <GameFramework/Pawn.h>
 #include <GlobalDefines/ROPGameplayTags.h>
 #include <LevelObject/BossGate/ROPBossGate.h>
 #include <Game/Components/ROPBossEncounterComponent.h>
+#include <Spawner/ROPEnemySpawner.h>
+#include <Item/Components/ROPInventoryManagerComponent.h>
 #include <Character/ROPCharacterBase.h>
 #include <Components/SceneComponent.h>
 #include <GameFramework/PlayerState.h>
@@ -164,6 +167,7 @@ void AROPGMInGame::StartPlay()
     Super::StartPlay();
 
     BindBossGates();
+    BindEnemySpawners();
 
     /* 마지막 페이즈 보스까지 죽으면 클리어 */
     BossEncounterComponent->OnAllBossesDefeated.AddUObject(this, &ThisClass::NotifyBossDefeated);
@@ -826,6 +830,85 @@ void AROPGMInGame::OnClearDepartureFinished()
     if (!TravelToHotel())
     {
         ROP_LOG(LogROPGame, Error, TEXT("Clear : could not return to hotel."));
+    }
+}
+#pragma endregion
+
+#pragma region [Spawner Reward]
+void AROPGMInGame::BindEnemySpawners()
+{
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return;
+    }
+
+    int32 NumSpawners = 0;
+    for (TActorIterator<AROPEnemySpawner> It(World); It; ++It)
+    {
+        It->OnAllEnemiesDead.AddUObject(this, &ThisClass::HandleSpawnerEnemiesDead);
+        ++NumSpawners;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Enemy spawners bound : %d"), NumSpawners);
+}
+
+void AROPGMInGame::HandleSpawnerEnemiesDead(AROPEnemySpawner* Spawner)
+{
+    if (!Spawner || Spawner->GetClearRewards().IsEmpty())
+    {
+        return;
+    }
+
+    const EROPInGamePhase Phase = GetInGamePhase();
+    if (Phase != EROPInGamePhase::Exploring && Phase != EROPInGamePhase::BossFight)
+    {
+        ROP_LOG(LogROPGame, Log, TEXT("Spawner reward skipped : Spawner[%s] Phase[%s]"),
+            *GetNameSafe(Spawner), *UEnum::GetValueAsString(Phase));
+        return;
+    }
+
+    ROP_LOG(LogROPGame, Log, TEXT("Spawner reward granted : Spawner[%s] Items[%d]"),
+        *GetNameSafe(Spawner), Spawner->GetClearRewards().Num());
+    RechargeAllPlayers(Spawner->GetClearRewards());
+}
+
+void AROPGMInGame::RechargeAllPlayers(const TArray<FROPDropItem>& Items)
+{
+    if (!GameState)
+    {
+        return;
+    }
+
+    for (APlayerState* PlayerState : GameState->PlayerArray)
+    {
+        const AROPPlayerState* ROPPlayerState = Cast<AROPPlayerState>(PlayerState);
+        if (!ROPPlayerState || ROPPlayerState->IsInactive() || ROPPlayerState->IsOnlyASpectator())
+        {
+            continue;
+        }
+
+        UROPInventoryManagerComponent* InventoryManagerComponent = ROPPlayerState->GetInventoryManagerComponent();
+        if (!InventoryManagerComponent)
+        {
+            continue;
+        }
+
+        /* GrantItems와 달리 획득 알림을 보내지 않는다 (퀵슬롯 수량은 인벤토리 복제로 바뀐다) */
+        int32 AddedCount = 0;
+        for (const FROPDropItem& Item : Items)
+        {
+            AddedCount += InventoryManagerComponent->AddItem(Item.ItemId, Item.Quantity);
+        }
+
+        ROP_LOG(LogROPGame, Log, TEXT("Recharge : Player[%s] Added[%d]"), *GetNameSafe(ROPPlayerState), AddedCount);
+
+        /* 이미 가득 차서 늘어난 것이 없으면 연출도 없다 */
+        UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(ROPPlayerState);
+        if (AddedCount > 0 && ASC)
+        {
+            ASC->ExecuteGameplayCue(ROPGameplayTags::GameplayCue_Item_Recharge, FGameplayCueParameters());
+        }
     }
 }
 #pragma endregion
